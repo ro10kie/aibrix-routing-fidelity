@@ -31,7 +31,30 @@ Dated entries, newest first. Failed attempts stay in the log.
 - How the laptop gets engine KV state (`docs/design.md`, section 5.1). Decided: run a vLLM CPU spike in week 1, capped at one day. If it fails, wait for real engines on rented GPUs. Build a harness-side fake publisher in week 2.
 - Still open: whether the harness is written in Go or Python (`docs/design.md`, section 5.2).
 
-**Next**
+**Next (week-1 plan, agreed 2026-11-28)**
 
-- Write the skeleton for `README.md`.
-- Draft the week-1 plan.
+- 11-28:
+  - Start Docker Desktop and size its VM.
+  - Fork AIBrix and clone it to `../aibrix`.
+- 11-29:
+  - Reproduce the mock `/tokenize` empty-prompt rejection; if confirmed, search for duplicates and file the issue.
+  - Write reading notes on the KV-event path.
+  - Agent: local cluster scripts.
+- 11-30:
+  - vLLM CPU spike, capped at one day.
+  - Write reading notes on the routing path.
+- 12-01:
+  - Decide the harness language.
+  - Write the workload generator.
+  - Agent: load-generator skeleton.
+- 12-02:
+  - Record the routing decision for each request.
+  - Compare with engine prefix-cache hits if the spike worked.
+  - Follow up on triage.
+- 12-03:
+  - If the issue is accepted: write the smallest fix and a regression test.
+  - Otherwise: keep reading the code for logic violations.
+- 12-04:
+  - Week-1 checkpoint.
+  - Decide whether to stay on AIBrix or switch to llm-d-router.
+- If more than three days behind: cut the load-state comparison and keep the cache-index comparison.
