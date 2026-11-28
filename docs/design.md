@@ -40,7 +40,7 @@ TODO: harness components, the workload generator, fault injectors, the compariso
 
 ### 5.1 Source of engine KV state on the laptop
 
-Status: **proposed by the agent on 2026-11-28; pending the owner's decision.**
+Status: **decided by the owner on 2026-11-28: follow the recommendation below.**
 
 **Problem.** The mocked vLLM app (`development/app/app.py`, `simulator.py`) has no ZMQ or KV-event code, so it publishes no KV events. With the mock alone, the laptop cluster cannot test whether the gateway's cache index matches engine state. The mock's `/tokenize` also fails the gateway's remote-tokenizer probe (section 3), and without the simulator its token IDs do not depend on content.
 
@@ -68,7 +68,11 @@ Status: **proposed by the agent on 2026-11-28; pending the owner's decision.**
 - (3) changes the checkpoint in practice: the replay item would depend on maintainer triage and an upstream merge.
 - (4) does not narrow the replay item, but it pulls week-2 core work (the injector) into week 1, which would overload week 1. That is why it is placed in week 2.
 
-**Rejected alternatives.** TODO: filled in after the owner decides.
+**Rejected alternatives.**
+
+- (1) as the plan for week 1: rejected because week 1 would test no index state, and week 2 would have to carry too much. It stays as the fallback if the CPU spike fails.
+- (3): rejected because week 1 would depend on maintainer triage, and the change is an upstream feature the question does not need.
+- (4) in week 1: rejected because it pulls week-2 core work into week 1. It is kept for week 2.
 
 ### 5.2 Harness language
 

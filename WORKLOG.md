@@ -26,10 +26,10 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 - Docker Desktop was not running, so nothing was run locally.
 
-**Open decisions (owner)**
+**Decisions**
 
-- How the laptop gets engine KV state: `docs/design.md`, section 5.1. The agent recommends a vLLM CPU spike capped at one day, with a harness-side fake publisher in week 2.
-- Harness language, Go or Python: `docs/design.md`, section 5.2.
+- How the laptop gets engine KV state (`docs/design.md`, section 5.1). Decided: run a vLLM CPU spike in week 1, capped at one day. If it fails, wait for real engines on rented GPUs. Build a harness-side fake publisher in week 2.
+- Still open: whether the harness is written in Go or Python (`docs/design.md`, section 5.2).
 
 **Next**
 
