@@ -22,9 +22,15 @@ Dated entries, newest first. Failed attempts stay in the log.
 - KV-event fault handling has had many recent fixes (#3140, #3203, #3385, #3114, #3125). Fault-only defects may be harder to find than planned.
 - The vLLM CPU image for arm64 exists (`vllm/vllm-openai-cpu:v0.34.0-arm64`). Whether it runs under Docker Desktop with KV events enabled has not been tested.
 
+- Set up the local environment:
+  - Forked AIBrix and cloned it to `../aibrix` (`origin` is the fork, `upstream` is `vllm-project/aibrix`).
+  - Pinned AIBrix commit: `5eb34877ee63`, the same commit the source reading used.
+  - Docker Desktop is running with a VM of about 9.7 GiB of memory and 10 CPUs.
+  - kind is installed.
+
 **Failed or not done**
 
-- Docker Desktop was not running, so nothing was run locally.
+- Nothing has been run on a cluster yet.
 
 **Decisions**
 
