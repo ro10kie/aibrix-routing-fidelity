@@ -42,4 +42,4 @@ TODO: prerequisites, cluster setup, and one command per result.
 
 ## License
 
-MIT.
+MIT. See [`LICENSE`](LICENSE).
