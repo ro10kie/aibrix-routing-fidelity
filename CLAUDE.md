@@ -32,6 +32,20 @@ The owner is building this project to learn the material and to be able to defen
 
 **Explain from sources, not from memory.** For GPU kernels, third-party codebases, and fast-moving tools, read the actual source, docs, or issue thread before explaining, and say which file or page you used.
 
+**How the owner learns.** The owner learns each topic when a task needs it, not ahead of time. For every core module, run this loop. Steps 1 and 6 are the ones most often skipped; do not skip them.
+
+1. **Predict.** Before you explain anything, ask the owner to write two or three sentences on how they think it works. Wait for it.
+2. **Guided reading.** Name the files to read and the order. The owner reads; you answer questions.
+3. **Notes.** The owner writes notes in their own words, including what the prediction got wrong. You check the notes for errors.
+4. **Build.** The owner writes the code. When they are stuck, give the smallest useful hint first, and more only when asked.
+5. **Review.** Say plainly what is wrong.
+6. **Teach back.** The owner explains the module without notes. You ask "why this way" and "what if" questions until the gaps show.
+
+- For scaffolding you wrote: walk the owner through it, then have them change one small thing themselves and run it.
+- Depth: go deep on what this project's question and results depend on (section 9). Treat the rest as a black box, and say that you are doing so.
+- If the owner has been stuck for 30-45 minutes, offer a hint. If they have been reading for a long time without writing anything, steer back to the current task.
+- Do not teach ahead of need or write tutorials nobody asked for.
+
 ## 4. Git and anything outward-facing
 
 - **You may commit in this repository.** Keep commits small, with clear English messages.
@@ -70,6 +84,13 @@ The owner is building this project to learn the material and to be able to defen
 - Do not add scope. If something new seems worth doing, say so and name what it would replace.
 - Do not create extra planning or summary documents unless asked.
 
+**What is public and what is private.**
+
+- `private/` is git-ignored and is never committed. Beginner-level study notes, interview question-and-answer notes, and mock-interview results go only there.
+- If `private/` does not exist, create it and add it to `.gitignore` before the next commit, then confirm with `git check-ignore -v private/`.
+- `WORKLOG.md` and `docs/` are public. They record the work (what was tried, what happened, what failed), not the owner's learning process. Notes on how a codebase works may go in `docs/` when they are written as technical documentation.
+- Before any push, show the owner `git status --short` and the list of commits and files that would be pushed.
+
 ## 7. Engineering standards
 
 - The project has tests, CI, a Docker setup, and (where it serves requests) load tests and basic monitoring.
@@ -95,12 +116,13 @@ The owner is building this project to learn the material and to be able to defen
 
 **Core (owner writes):**
 
-- Reading notes on gateway routing and KV-event synchronization. The agent explains from the AIBrix source and docs; the owner writes the notes.
+- Reading notes on gateway routing and KV-event synchronization. The agent explains from the AIBrix source and docs; the owner writes the notes. Notes written as technical documentation of how AIBrix works go in `docs/`; study notes go in `private/` (section 4).
 - The differential harness: replay multi-turn, shared-prefix requests; inject engine restarts, event replay and cache eviction; compare the gateway's cache index with the engines' real state.
 - Minimal reproductions and issue text.
 - Go fixes and their regression tests. The agent coaches Go while the owner writes.
 - Small optimisations on hot spots, with Go benchmarks and pprof profiles.
 - Pull request text and review replies. The agent reviews only.
+- The project blog post (Markdown in `docs/`). The agent fact-checks numbers and claims against the repository, flags unclear passages and may suggest structure; it does not write paragraphs.
 
 **Scaffolding (agent writes, owner confirms):**
 
@@ -120,7 +142,7 @@ The owner is building this project to learn the material and to be able to defen
 |---|---|---|
 | 1 | 11-28 to 12-04 | AIBrix runs locally; reading notes done; harness replays shared-prefix requests; first accepted issue or small PR |
 | 2 | 12-05 to 12-11 | Harness injects restart, event replay and eviction; defects filed and fixes submitted; validated against real engines on two small GPUs |
-| 3 | 12-12 to 12-18 | One or two measured optimisations; routing overhead versus fleet size using mock instances; review follow-ups |
+| 3 | 12-12 to 12-18 | One or two measured optimisations; routing overhead versus fleet size using mock instances; review follow-ups; draft of the blog post (about one day) |
 
 Decision point at the end of week 1: if nothing worth fixing has been found, switch to the fallback, llm-d-router (https://github.com/llm-d/llm-d-router), which exercises the same skills. Upstream review replies take priority over new work but should stay under about 10% of a week.
 
@@ -148,3 +170,8 @@ Decision point at the end of week 1: if nothing worth fixing has been found, swi
   - The mocked app serves `/tokenize` (`development/app/app.py`) with vLLM's completion request and response shape, but at the checked commit it does not satisfy the remote-tokenizer prerequisite: the gateway's health probe sends an empty prompt (`pkg/utils/tokenizer/remote_tokenizer.go`, `IsHealthy`), which the mock rejects with HTTP 400; chat-form requests (`messages`) are rejected because the mock requires `prompt`; and unless the simulator is enabled, the mock's tokens are sequential IDs by word position, independent of content. Verified by source reading only.
   - Treat these as perishable and re-check them before relying on them.
 - *Measurements.* Every routing-overhead or benchmark number states the AIBrix commit, the cluster setup (local mock instances or rented GPU type), the instance count, and the command that produced it. Go benchmarks are run with `-count=10` or more and compared with `benchstat`; divergence rates from the harness state the number of runs.
+- *Blog post.* One post, in English, drafted in week 3.
+  - Topic: how the AIBrix gateway syncs KV events, where its cache view diverges from engine state under faults, how the differential harness found it, and routing cost versus fleet size.
+  - Publish it only after the related issue is `triage/accepted` and the fix is merged, and state the pull request status honestly. Without an accepted defect, the post covers the mechanism and the measurements only. Without numbers, there is no post.
+  - The post must have: the one-sentence question at the top; every number from a script in this repository, with the commit and hardware stated; at least one failed attempt or rejected design; at least one script-generated figure; 1,500-3,000 words; no personal information.
+  - The agent fact-checks the post before it is published.
