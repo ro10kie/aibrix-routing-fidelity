@@ -49,6 +49,9 @@ spec:
             # No torch.compile: it raised peak memory past the limit at startup.
             - --compilation-config={"mode":0}
             - --kv-events-config={"enable_kv_cache_events":true,"publisher":"zmq","endpoint":"tcp://*:5557","replay_endpoint":"tcp://*:5558"}
+            # Per-request prefix-cache hits in the response (usage.prompt_tokens_details.cached_tokens),
+            # for requests that overlap (docs/design.md, section 4).
+            - --enable-prompt-tokens-details
           env:
             - name: HF_HOME
               value: /hf-cache
