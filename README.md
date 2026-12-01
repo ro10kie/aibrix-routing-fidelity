@@ -26,19 +26,9 @@ No results yet. Each table here will be produced by a script in this repository 
 
 TODO: prerequisites, cluster setup, and one command per result.
 
-## Authorship and verification
+## Verification
 
-- **Written by the owner:**
-  - the differential harness (workload generation, fault injection, comparison against engine state);
-  - the reading notes;
-  - the issue text, the upstream fixes and their regression tests;
-  - the optimisations and their benchmarks.
-- **Written with AI assistance:**
-  - the scaffolding (local cluster scripts, the load-generator skeleton, the real-engine environment, CI and Docker setup);
-  - the first drafts of the repository documents.
-
-  AI-written commits carry an AI co-author trailer.
-- **How results are verified:** TODO, filled in as the harness and its tests exist.
+TODO: how each result is verified, filled in as the harness and its tests exist.
 
 ## License
 
