@@ -1,0 +1,51 @@
+# The control plane from ../aibrix with KV-event sync turned on in the gateway,
+# for runs against engines that publish KV events (cluster/vllm/).
+#
+# - KV-event sync needs all three env vars. Cache initialisation rejects it
+#   unless the remote tokenizer is on and the tokenizer type is "remote"
+#   (pkg/cache/kv_event_manager_zmq.go); AIBrix's deployment sets the type to
+#   "character".
+# - -vmodule=router=4 turns on verbosity 4 in the two router.go files only
+#   (pkg/plugins/gateway/algorithms/router.go and .../prefixcache/router.go):
+#   per request, the strategy actually used, the target pod and the
+#   prefix-match percentage seen for every pod. The harness joins these lines
+#   to its requests by request ID. A global -v=4 does not work: metric-refresh
+#   lines every 50 ms rotate the container log within seconds.
+# - Auto-blend off (both load-balance weights 0). By default a bare
+#   "prefix-cache" request is routed as "prefix-cache:5,load-balance:4"
+#   (appendLoadBalanceBlend in pkg/plugins/gateway/algorithms/router.go), which
+#   scores pods through ScoreAll and logs no per-pod match. With the blend off,
+#   the prefix-cache router's own Route runs and logs prefix_cache_matched_pods
+#   or prefix_cache_fallback_least_request_count. This changes routing from the
+#   default; see docs/design.md, section 4 (proposed, not yet confirmed).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../aibrix
+
+patches:
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: aibrix-gateway-plugins
+        namespace: aibrix-system
+      spec:
+        template:
+          spec:
+            containers:
+              - name: gateway-plugin
+                args:
+                  - -vmodule=router=4
+                env:
+                  - name: AIBRIX_PREFIX_CACHE_KV_EVENT_SYNC_ENABLED
+                    value: "true"
+                  - name: AIBRIX_PREFIX_CACHE_USE_REMOTE_TOKENIZER
+                    value: "true"
+                  - name: AIBRIX_PREFIX_CACHE_TOKENIZER_TYPE
+                    value: remote
+                  - name: AIBRIX_ROUTING_AUTO_BLEND_LOAD_BALANCE_WEIGHT
+                    value: "0"
+                  - name: AIBRIX_ROUTING_AUTO_BLEND_PREFIX_CACHE_LOAD_BALANCE_WEIGHT
+                    value: "0"

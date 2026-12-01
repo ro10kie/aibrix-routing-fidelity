@@ -21,16 +21,11 @@ else
   echo "already in the node"
 fi
 
-log "Turning on KV-event sync and the remote tokenizer in the gateway"
-# All three are required. Cache initialisation rejects KV sync unless the
-# remote tokenizer is on and the tokenizer type is "remote"
-# (pkg/cache/kv_event_manager_zmq.go); AIBrix's deployment sets the type to
-# "character", and the KV-event-sync doc does not mention it. The tokenizer
-# endpoint is discovered per pod (port 8000 of pods labelled as vLLM).
-$K -n aibrix-system set env deployment/aibrix-gateway-plugins \
-  AIBRIX_PREFIX_CACHE_KV_EVENT_SYNC_ENABLED=true \
-  AIBRIX_PREFIX_CACHE_USE_REMOTE_TOKENIZER=true \
-  AIBRIX_PREFIX_CACHE_TOKENIZER_TYPE=remote
+log "Turning on KV-event sync in the gateway (cluster/aibrix-kvsync)"
+# The tokenizer endpoint is discovered per pod (port 8000 of pods labelled as
+# vLLM). --force-conflicts takes over env fields an earlier `kubectl set env`
+# may own.
+$K apply -k "$HERE/../aibrix-kvsync" --server-side --force-conflicts >/dev/null
 $K -n aibrix-system rollout status --timeout=5m deployment/aibrix-gateway-plugins
 
 log "Deploying vLLM engines (the first start downloads the model)"
