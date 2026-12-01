@@ -1,0 +1,60 @@
+# AIBrix control plane for the local kind cluster, built from the pinned fork
+# checkout at ../aibrix (see cluster/up.sh for the commit).
+#
+# It is AIBrix's own config/default with three components removed that the
+# gateway's cache and load view does not need, to save laptop memory and image
+# builds:
+#   - metadata-service (Python; serves /v1/models, /v1/files, /v1/batches),
+#   - gpu-optimizer (uses the metadata-service image),
+#   - kuberay-operator (multi-node Ray workloads).
+# Kept: controller-manager, gateway-plugins, Redis, webhook, CRDs.
+# Consequence: /v1/models through the gateway has no backend.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../../../aibrix/config/default
+
+patches:
+  - patch: |-
+      $patch: delete
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: aibrix-metadata-service
+        namespace: aibrix-system
+  - patch: |-
+      $patch: delete
+      apiVersion: v1
+      kind: Service
+      metadata:
+        name: aibrix-metadata-service
+        namespace: aibrix-system
+  - patch: |-
+      $patch: delete
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: aibrix-gpu-optimizer
+        namespace: aibrix-system
+  - patch: |-
+      $patch: delete
+      apiVersion: v1
+      kind: Service
+      metadata:
+        name: aibrix-gpu-optimizer
+        namespace: aibrix-system
+  - patch: |-
+      $patch: delete
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: aibrix-kuberay-operator
+        namespace: aibrix-system
+  - patch: |-
+      $patch: delete
+      apiVersion: v1
+      kind: Service
+      metadata:
+        name: aibrix-kuberay-operator
+        namespace: aibrix-system

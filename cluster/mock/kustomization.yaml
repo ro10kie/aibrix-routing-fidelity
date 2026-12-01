@@ -1,0 +1,25 @@
+# Mocked vLLM engines for the local kind cluster: AIBrix's mock deployment
+# template (model llama2-7b, 3 replicas) from the pinned fork at ../aibrix,
+# without the aibrix-runtime sidecar, so no runtime image has to be built.
+# The service account, roles and Service the template needs are in
+# components.yaml next to this file.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../../../aibrix/development/app/config/templates/deployment
+  - components.yaml
+
+patches:
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: mock-llama2-7b
+        namespace: default
+      spec:
+        template:
+          spec:
+            containers:
+              - name: aibrix-runtime
+                $patch: delete

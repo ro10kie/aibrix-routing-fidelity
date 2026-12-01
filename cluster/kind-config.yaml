@@ -1,0 +1,7 @@
+# One-node kind cluster for the laptop. AIBrix's CI uses a control-plane plus
+# one worker (hack/ci/kind-config.yaml); one node saves memory, and nothing
+# here depends on scheduling across nodes.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
