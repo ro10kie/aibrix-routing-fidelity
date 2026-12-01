@@ -42,6 +42,15 @@ Dated entries, newest first. Failed attempts stay in the log.
   - `restart_repro_test.go` is a Go test against `pkg/kvevent` at `5eb34877ee63`. It sends `OnPodUpdate` the two updates of an in-place restart (NotReady, then Ready with `restartCount` 0 -> 1, same IP) and expects one `RemovePrefix` for the pod.
     - It fails for that reason: `purges = []`.
     - `run-unit-test.sh` runs it in Docker, reusing the apt layers and the Go module cache of the gateway image build. The second run downloaded no modules; the first run's downloads were not checked.
+  - A fourth `repro.sh` run, on the other engine pod, reproduced it again (4 of 4 in all).
+- Upstream check against `vllm-project/aibrix` main at `5405744311d9` (17 commits after the pin):
+  - None of those commits touch `pkg/kvevent` or `pkg/cache/kvcache`. The Go test fails the same way on `5405744311d9`.
+  - No open or closed issue or pull request reports this window. Searched: restart, restartCount, OnPodUpdate, stale prefix, publisher restart, AllBlocksCleared, purge prefix cache, container restart, and similar terms.
+  - Closest related work:
+    - #3140 added the seq-0 reset and notes that a missed zero batch cannot be detected.
+    - #2287, closed by #2735, is the same shape for a cache reset or sleep without a restart. It also notes that vLLM publishes KV events only from inside a scheduler step.
+    - #3402 keeps a pod's subscription and prefixes when it only loses readiness, so a fix must tell a container restart apart from a readiness flap.
+  - The pull-request template now requires live-cluster evidence for routing changes from external contributors. Local kind clusters qualify.
 
 **Failed or not done**
 
