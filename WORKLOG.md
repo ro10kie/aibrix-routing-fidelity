@@ -16,6 +16,17 @@ Dated entries, newest first. Failed attempts stay in the log.
 - vLLM CPU spike (`docs/design.md`, section 5.1). It worked. `cluster/vllm/up.sh` adds two vLLM 0.34.0 CPU engines (`vllm/vllm-openai-cpu:v0.34.0-arm64`, model `HuggingFaceTB/SmolLM2-135M-Instruct`) that publish KV events, and turns on KV-event sync in the gateway.
   - The gateway subscribed to both engines, and the startup replay succeeded for both.
   - Six chat requests with a 674-token shared system prompt all went to the same pod. That pod: 3200 prefix-cache hits out of 4048 queried tokens, and one `BlockStored` batch received by the gateway, with 0 missed. The other pod served nothing. One run, checked by hand.
+- First part of the harness (Python, `harness/`): a seeded multi-turn, shared-prefix workload and a sequential replay (`uv run python -m harness.replay`). Each request records:
+  - the routing decision (`target-pod`);
+  - the gateway's per-pod prefix-match percentage, from its log, joined by `request-id`;
+  - each engine's prefix-cache counter change.
+
+  Unit tests: `uv run --group dev pytest` (9 tests).
+- Gateway configuration for the harness in `cluster/aibrix-kvsync`: KV-event sync on, `-vmodule=router=4`, and auto-blend off.
+- Replay with 4 sessions, 2 shared prefixes and 3 turns (12 requests, seed 0) on freshly restarted engines:
+  - The two prefixes went to different pods.
+  - For all 12 requests, the gateway's match percentage on the chosen pod equalled the engine's hits converted to the same scale. For example, the gateway reported 85 and the engine hit 768 of 912 tokens: 6 of 7 full 128-token blocks.
+  - One run. No divergence is claimed: the comparison definition (`docs/design.md`, section 4) is a proposal awaiting confirmation.
 
 **Decisions**
 
@@ -35,6 +46,10 @@ Dated entries, newest first. Failed attempts stay in the log.
   - With `--compilation-config={"mode":0}` and a 4 GiB limit, one engine uses about 2.7 GiB of anonymous memory plus about 1 GiB of reclaimable file cache.
   - Two engines leave the node at about 8.3 of 9.7 GiB. A third pod does not fit, so the Deployment uses the `Recreate` strategy.
   - `VLLM_ENABLE_V1_MULTIPROCESSING=0` did not merge the engine-core process into the API server in this image, so it was removed.
+- A bare `prefix-cache` request is routed as `prefix-cache:5,load-balance:4` by default (auto-blend, `appendLoadBalanceBlend` in `pkg/plugins/gateway/algorithms/router.go`). The blended path scores pods through `ScoreAll` and logs no per-pod prefix match. With both auto-blend load-balance weights at 0, the prefix-cache router's own `Route` runs and logs `matched_pods` per request.
+- A global `-v=4` on the gateway does not work for this. Metric-refresh lines every 50 ms rotated the container log within seconds, and the routing lines of a 12-request run were lost. `-vmodule=router=4` limits verbosity 4 to the two `router.go` files.
+- klog writes map values as JSON objects (`matched_pods={"default/pod":100}`), not as `map[...]`. The first parser assumed the latter.
+- The first two replays (with auto-blend on) sent every request to one pod, and the gateway recorded no per-pod match. They are superseded by the run above.
 
 **Failed or not done**
 

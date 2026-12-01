@@ -41,7 +41,41 @@ TODO: load-state path (metrics scraping), and how the harness observes which pod
 
 ## 4. Architecture
 
-TODO: harness components, the workload generator, fault injectors, the comparison step, and where each runs (laptop cluster, rented GPUs).
+Everything runs on the laptop's kind cluster (`cluster/`); checkpoint 2 repeats the comparison on rented GPUs.
+
+| Part | Where | What it does |
+|---|---|---|
+| Cluster | `cluster/up.sh`, `cluster/vllm/up.sh` | kind; AIBrix at the pinned commit; two vLLM CPU engines that publish KV events; the gateway with KV-event sync on (`cluster/aibrix-kvsync`) |
+| Workload | `harness/workload.py` | Seeded multi-turn sessions over a few shared system prompts; each turn resends the whole conversation |
+| Replay and record | `harness/replay.py`, `harness/cluster.py` | Sends requests one at a time through the gateway. Records the routing decision, the gateway's view and the engines' view for each request (below) |
+| Fault injection | not yet | Engine container restart in the same pod, pod deletion (checkpoint 1); event replay, eviction (checkpoint 2) |
+| Comparison | not yet | Applies the definition below to the records; waits for the owner's confirmation |
+
+**What is recorded per request** (implemented; observation only, no judgement):
+
+- *Routing decision:* the `target-pod` response header.
+- *Gateway's view:* the prefix-cache router's log record for the request's ID (`request-id` response header): `matched_pods`, each pod's prefix-match percentage, and `pod_request_count`. The percentage is `int(weight × 100 / B)` (`pkg/utils/syncprefixcacheindexer/sync_hash.go:322`). `B` is the number of full blocks in the request's tokens. `weight` adds 1.0 per matched GPU block (0.5 CPU, 0.25 storage). The engines here report their blocks with full GPU weight: a fully matched prompt shows 100.
+- *Engines' view:* the change in each engine's `vllm:prefix_cache_queries_total` and `vllm:prefix_cache_hits_total` (tokens) across the request. Requests are sequential, so the change belongs to that request.
+
+**Proposed: what counts as a divergence.** *Not yet confirmed by the owner. No divergence is reported until it is.*
+
+For a request `r` routed to pod `P`, with block size `S` (the engine's KV block size, 128 here):
+
+- `B = floor(prompt_tokens / S)`: the full blocks in the prompt.
+- `G = gateway percentage for P` (0 if `P` is not in `matched_pods`).
+- `E = floor(100 × floor(hit_tokens_P / S) / B)`: the engine's actual hit, on the gateway's scale.
+
+Divergence types:
+
+1. **Over-estimate (`G > E`).** The gateway believed `P` held more of the prefix than `P` actually reused. Example cause: stale entries after an engine restart or eviction. This is the main target, because it sends requests to a pod for a cache it no longer has.
+2. **Under-estimate (`G < E`).** `P` reused more than the gateway knew. Example causes: a lost event, a gateway restart, or the index's own expiry of entries (`evictExpiredPodsInBatch`).
+3. **Mis-route.** Another pod held a longer prefix than `P`. Engine counters only show the pod that served the request, so this needs an independent record of every engine's blocks: a harness subscriber to each engine's KV events, planned for checkpoint 2. Not measured in checkpoint 1.
+
+Assumptions to confirm with this definition:
+
+- Exact equality, no tolerance. Both sides count whole blocks of the same size, and the first replay (12 requests, `runs/` 2026-12-01 03:08Z) matched exactly on all 12.
+- The gateway records a prefix at routing time, before the engine's `BlockStored` event arrives (`AddPrefix` in the KV-sync router's `Route`). A request that follows another with the same prefix within milliseconds may therefore match on that early entry. With sequential replay this cannot cause `G > E` unless the earlier request failed.
+- **Auto-blend is off in the harness configuration** (`cluster/aibrix-kvsync`). By default a bare `prefix-cache` request is routed as `prefix-cache:5,load-balance:4`; that path scores pods without logging per-pod matches, so the gateway's view cannot be recorded. With the blend off, the gateway's index is the same, but the routing decision ignores load. Divergences of types 1 and 2 are about the index, so they carry over to the default configuration; the routing consequences measured here do not.
 
 ## 5. Decisions
 
@@ -121,5 +155,5 @@ Candidate defects, found by source reading at `5eb34877ee63` and not yet verifie
 
 Other open questions:
 
-- How the harness observes the routing decision for each request (response header, gateway log, or metrics).
-- Whether the gateway exposes its index state directly. None was found so far, so the comparison may have to be inferred from routing decisions.
+- ~~How the harness observes the routing decision for each request.~~ Answered: the `target-pod` and `request-id` response headers, and the prefix-cache router's log at `-vmodule=router=4` (section 4).
+- Whether the gateway exposes its index state directly. None was found. The harness reads the gateway's per-request match from its log instead (section 4).
