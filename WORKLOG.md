@@ -2,7 +2,7 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
-## 2026-11-30 — Harness language; candidate defects
+## 2026-11-30 — Harness language; local cluster; vLLM CPU spike
 
 **Done**
 
@@ -13,6 +13,9 @@ Dated entries, newest first. Failed attempts stay in the log.
   - The mock runs without its `aibrix-runtime` sidecar.
 - First run on a Mac with Docker Desktop (VM: 9.7 GiB, 10 CPUs): `cluster/up.sh` took about 18 minutes, most of it building images and pulling.
 - `cluster/smoke.sh` returned HTTP 200 through the gateway with `routing-strategy: prefix-cache`. The `target-pod` and `target-pod-ip` response headers name the pod that served the request, which gives the harness a way to record routing decisions.
+- vLLM CPU spike (`docs/design.md`, section 5.1). It worked. `cluster/vllm/up.sh` adds two vLLM 0.34.0 CPU engines (`vllm/vllm-openai-cpu:v0.34.0-arm64`, model `HuggingFaceTB/SmolLM2-135M-Instruct`) that publish KV events, and turns on KV-event sync in the gateway.
+  - The gateway subscribed to both engines, and the startup replay succeeded for both.
+  - Six chat requests with a 674-token shared system prompt all went to the same pod. That pod: 3200 prefix-cache hits out of 4048 queried tokens, and one `BlockStored` batch received by the gateway, with 0 missed. The other pod served nothing. One run, checked by hand.
 
 **Decisions**
 
@@ -21,18 +24,31 @@ Dated entries, newest first. Failed attempts stay in the log.
 **Findings**
 
 - Waiting on a Deployment's `Available` condition is not enough for the gateway plugins. They run one replica with `maxUnavailable: 1`, so the Deployment reports Available while no pod is ready. The first run of `up.sh` returned before the gateway plugins and the Envoy proxy were ready. The script now uses `kubectl rollout status` and also waits for the Envoy proxy Deployment.
+- vLLM 0.34 takes the KV-event settings as one JSON argument, `--kv-events-config` (fields in `vllm/config/kv_events.py`). The flags in AIBrix's `docs/source/features/scaling-performance/kv-event-sync.rst` (`--enable-kv-cache-events`, `--kv-events-publisher`, ...) are not accepted by the vLLM 0.34 CLI. Possible doc issue; no duplicate search yet.
+- KV-event sync needs three gateway settings, not the two the AIBrix doc lists: `AIBRIX_PREFIX_CACHE_KV_EVENT_SYNC_ENABLED=true`, `AIBRIX_PREFIX_CACHE_USE_REMOTE_TOKENIZER=true`, and `AIBRIX_PREFIX_CACHE_TOKENIZER_TYPE=remote`. AIBrix's gateway deployment sets the last one to `character`.
+  - With only the first two set, cache initialisation fails with "KV event sync requires AIBRIX_PREFIX_CACHE_TOKENIZER_TYPE=remote" (`pkg/cache/kv_event_manager_zmq.go`).
+  - Yet the prefix-cache router still logs `kv_sync_enabled=true` (`pkg/plugins/gateway/algorithms/prefixcache/router.go`).
+  - `pkg/kvevent/manager.go`, `validateConfiguration`, checks only the remote-tokenizer flag.
+  - Three places validate the same configuration differently. How the router behaves when it believes KV sync is on but the index was never initialised has not been checked. Possible issue candidate; not yet investigated or searched for duplicates.
+- Memory on the laptop:
+  - With a 3 GiB limit and `torch.compile` on, both engine pods were OOM-killed (exit 137) right after allocating the 1 GiB KV cache.
+  - With `--compilation-config={"mode":0}` and a 4 GiB limit, one engine uses about 2.7 GiB of anonymous memory plus about 1 GiB of reclaimable file cache.
+  - Two engines leave the node at about 8.3 of 9.7 GiB. A third pod does not fit, so the Deployment uses the `Recreate` strategy.
+  - `VLLM_ENABLE_V1_MULTIPROCESSING=0` did not merge the engine-core process into the API server in this image, so it was removed.
 
 **Failed or not done**
 
 - The fixed wait logic was verified only by re-running `up.sh` on the existing cluster (`SKIP_BUILD=1`). It has not been tested on a fresh cluster.
-- KV-event sync is off in this install (`AIBRIX_PREFIX_CACHE_KV_EVENT_SYNC_ENABLED=false`), and the mock publishes no KV events.
+- KV-event sync is off in the base install (`cluster/up.sh`); `cluster/vllm/up.sh` turns it on. The mock publishes no KV events.
+- `cluster/vllm/up.sh` was run once end to end, but that run timed out on the OOM-killed pods. The final manifest was applied by hand, and the script was then re-run on the running cluster. It has not been run from a fresh cluster.
+- Whether the six requests went to one pod because of the index or because of load balancing was not separated; that needs the harness and a control run.
 
 **Next**
 
 Checkpoint 1 target: AIBrix runs locally; vLLM CPU spike done; the harness replays shared-prefix requests and injects restarts; the two candidate defects verified or rejected; issues filed for the confirmed ones.
 
 1. ~~Local cluster scripts~~ (done, see above).
-2. vLLM CPU spike, time-boxed to one day (`docs/design.md`, section 5.1).
+2. ~~vLLM CPU spike~~ (done, see above).
 3. Reproduce the mock `/tokenize` empty-prompt rejection on the cluster, and search for duplicates.
 4. Harness: replay shared-prefix requests and record the routing decision for each one. Define what is compared with engine state and what counts as a divergence.
 5. Harness: inject restarts (engine container restart in the same pod, and pod deletion).

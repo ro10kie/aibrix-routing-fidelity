@@ -77,6 +77,15 @@ Status: **decided by the owner on 2026-11-28: follow the recommendation below.**
 
 On 2026-11-30 checkpoint 1 gained restart injection and verifying the two candidates (section 2). Restarts can be injected into real CPU engines under option (2) by restarting the engine container or deleting the pod, so the decision stands. Under the fallback, restart injection is exercised against the mock only, which publishes no KV events, so the restart candidate cannot be verified locally.
 
+**Spike result (2026-11-30): option (2) works on the laptop.** Setup: `cluster/vllm/` on the kind cluster from `cluster/up.sh`; `vllm/vllm-openai-cpu:v0.34.0-arm64` (vLLM 0.34.0); model `HuggingFaceTB/SmolLM2-135M-Instruct`; two engine pods; AIBrix `5eb34877ee63`; Docker Desktop VM with 9.7 GiB and 10 CPUs.
+
+- The gateway subscribed to both engines. The startup replay succeeded for both.
+- Six chat requests with a 674-token shared system prompt went through the gateway with `routing-strategy: prefix-cache`. All six went to the same pod. That pod's vLLM counters show 3200 prefix-cache hits out of 4048 queried tokens; the other pod served nothing. The gateway's metrics show one `BlockStored` batch received from that pod and no missed events.
+- Limits:
+  - Two engines is the most the VM holds. Each uses about 2.7 GiB of anonymous memory with `torch.compile` off, and the node runs at about 8.3 of 9.7 GiB.
+  - The engine block size is coarse, so a short prompt yields few full blocks: the 674-token prompt gave 640 cached tokens per hit.
+  - This was one run, checked by hand, not a harness measurement.
+
 **Rejected alternatives.**
 
 - (1) as the plan for checkpoint 1: rejected because checkpoint 1 would test no index state, and checkpoint 2 would have to carry too much. It stays as the fallback if the CPU spike fails.
