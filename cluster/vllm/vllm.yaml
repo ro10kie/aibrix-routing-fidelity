@@ -1,0 +1,108 @@
+# Two real vLLM engines on CPU that publish KV-cache events over ZMQ, for the
+# vLLM CPU spike (docs/design.md, section 5.1, option 2).
+#
+# vLLM 0.34 takes the KV-event settings as one JSON argument
+# (--kv-events-config; fields in vllm/config/kv_events.py). The gateway
+# subscribes to port 5557 and requests replays from port 5558 on each pod
+# labelled model.aibrix.ai/kv-events-enabled=true.
+#
+# With a 3Gi limit and torch.compile on, the pods were OOM-killed right after
+# allocating the KV cache. Without torch.compile one pod uses about 2.7 GiB of
+# anonymous memory plus about 1 GiB of reclaimable file cache.
+#
+# Both pods run on the single kind node and share one Hugging Face cache
+# directory on it, so the model is downloaded once.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vllm-smollm2
+  namespace: default
+  labels:
+    model.aibrix.ai/name: smollm2-135m
+    model.aibrix.ai/port: "8000"
+spec:
+  replicas: 2
+  # Recreate, not a rolling update: a third engine pod does not fit in memory.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: vllm-smollm2
+  template:
+    metadata:
+      labels:
+        app: vllm-smollm2
+        model.aibrix.ai/name: smollm2-135m
+        model.aibrix.ai/port: "8000"
+        model.aibrix.ai/engine: vllm
+        model.aibrix.ai/kv-events-enabled: "true"
+    spec:
+      containers:
+        - name: vllm
+          image: vllm/vllm-openai-cpu:v0.34.0-arm64
+          imagePullPolicy: IfNotPresent
+          args:
+            - HuggingFaceTB/SmolLM2-135M-Instruct
+            - --served-model-name=smollm2-135m
+            - --port=8000
+            - --max-model-len=2048
+            # No torch.compile: it raised peak memory past the limit at startup.
+            - --compilation-config={"mode":0}
+            - --kv-events-config={"enable_kv_cache_events":true,"publisher":"zmq","endpoint":"tcp://*:5557","replay_endpoint":"tcp://*:5558"}
+          env:
+            - name: HF_HOME
+              value: /hf-cache
+            - name: VLLM_CPU_KVCACHE_SPACE
+              value: "1"
+          ports:
+            - name: http
+              containerPort: 8000
+            - name: kv-events
+              containerPort: 5557
+            - name: kv-replay
+              containerPort: 5558
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            periodSeconds: 5
+            failureThreshold: 3
+          startupProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            periodSeconds: 10
+            failureThreshold: 90
+          resources:
+            requests:
+              cpu: "2"
+              memory: 2Gi
+            limits:
+              memory: 4Gi
+          volumeMounts:
+            - name: hf-cache
+              mountPath: /hf-cache
+            - name: shm
+              mountPath: /dev/shm
+      volumes:
+        - name: hf-cache
+          hostPath:
+            path: /var/lib/hf-cache
+            type: DirectoryOrCreate
+        - name: shm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vllm-smollm2
+  namespace: default
+spec:
+  selector:
+    app: vllm-smollm2
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000
