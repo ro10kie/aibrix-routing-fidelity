@@ -51,11 +51,28 @@ Dated entries, newest first. Failed attempts stay in the log.
     - #2287, closed by #2735, is the same shape for a cache reset or sleep without a restart. It also notes that vLLM publishes KV events only from inside a scheduler step.
     - #3402 keeps a pod's subscription and prefixes when it only loses readiness, so a fix must tell a container restart apart from a readiness flap.
   - The pull-request template now requires live-cluster evidence for routing changes from external contributors. Local kind clusters qualify.
+- Concurrent burst after a restart (`docs/design.md`, section 4, confirmed the same day):
+  - The engines now run with `--enable-prompt-tokens-details`, so each response carries the request's `cached_tokens`.
+  - Command: `uv run python -m harness.scenario burst --seed N` for N = 0, 1, 2. Setup: K = 12 prefixes; two vLLM 0.34 CPU engines (SmolLM2-135M, block size 128) on kind; AIBrix `5eb34877ee63`.
+  - Results:
+
+    | Seed | Prefixes on the victim | Burst match | Burst over | Over on the victim | Gateway reset after the burst was sent |
+    |---|---|---|---|---|---|
+    | 0 | 6 | 6 | 6 | 6 | 1.7 s |
+    | 1 | 6 | 6 | 6 | 6 | 1.8 s |
+    | 2 | 6 | 6 | 6 | 6 | 2.8 s |
+
+  - Both consistency checks passed in all three runs: per-request `cached_tokens` equalled the counter delta in the warm phase, and the per-pod sum equalled the counter delta over the burst.
+  - Every burst request for a prefix the victim held was routed to it on the stale entries, with `G` = 100 (85 for one 7-block prompt) and `E` = 0. With requests that arrive together, the window covers all of them, not one.
+  - The gateway's reset came about 2 s after the burst was sent, before any burst request finished. The first batch is published after the engine's first scheduler step, not after a whole request.
+  - The victim's requests finished 9.1 to 10.1 s after sending; those on the other pod finished after 4.8 to 7.4 s. This was observed on CPU engines only and is not claimed as a latency result.
+  - The three runs are not independent placements. The prefixes depend only on their ID, and new prefixes are placed the same way each time, so the victim held the same six prefixes in every run. The seed changes only the user questions.
+- A smoke run with K = 4 (`runs/smoke/`) found the same thing on a smaller scale: the victim held 2 prefixes, and both were over.
 
 **Failed or not done**
 
 - The runs use the harness configuration with auto-blend off (`docs/design.md`, section 4). With the default blend, stale entries still raise the restarted pod's prefix-cache score, but how often that changes the routing decision has not been measured.
-- Concurrent load, an idle engine after restart, and a lost first batch were not run.
+- Requests that arrive spread over the window (rather than together), an idle engine after restart, and a lost first batch were not run.
 - The Go test was not run against a fixed `OnPodUpdate`. No fix is written before the issue is accepted.
 
 **Next**
