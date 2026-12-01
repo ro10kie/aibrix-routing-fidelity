@@ -57,9 +57,9 @@ Everything runs on the laptop's kind cluster (`cluster/`); checkpoint 2 repeats 
 - *Gateway's view:* the prefix-cache router's log record for the request's ID (`request-id` response header): `matched_pods`, each pod's prefix-match percentage, and `pod_request_count`. The percentage is `int(weight × 100 / B)` (`pkg/utils/syncprefixcacheindexer/sync_hash.go:322`). `B` is the number of full blocks in the request's tokens. `weight` adds 1.0 per matched GPU block (0.5 CPU, 0.25 storage). The engines here report their blocks with full GPU weight: a fully matched prompt shows 100.
 - *Engines' view:* the change in each engine's `vllm:prefix_cache_queries_total` and `vllm:prefix_cache_hits_total` (tokens) across the request. Requests are sequential, so the change belongs to that request.
 
-**Proposed: what counts as a divergence.** *Not yet confirmed by the owner. No divergence is reported until it is.*
+**What counts as a divergence** (confirmed 2026-12-01).
 
-For a request `r` routed to pod `P`, with block size `S` (the engine's KV block size, 128 here):
+For a request `r` routed to pod `P`, with block size `S` (the engine's KV block size, read from `vllm:cache_config_info`; 128 here):
 
 - `B = floor(prompt_tokens / S)`: the full blocks in the prompt.
 - `G = gateway percentage for P` (0 if `P` is not in `matched_pods`).
@@ -71,7 +71,7 @@ Divergence types:
 2. **Under-estimate (`G < E`).** `P` reused more than the gateway knew. Example causes: a lost event, a gateway restart, or the index's own expiry of entries (`evictExpiredPodsInBatch`).
 3. **Mis-route.** Another pod held a longer prefix than `P`. Engine counters only show the pod that served the request, so this needs an independent record of every engine's blocks: a harness subscriber to each engine's KV events, planned for checkpoint 2. Not measured in checkpoint 1.
 
-Assumptions to confirm with this definition:
+Assumptions that are part of this definition:
 
 - Exact equality, no tolerance. Both sides count whole blocks of the same size, and the first replay (12 requests, `runs/` 2026-12-01 03:08Z) matched exactly on all 12.
 - The gateway records a prefix at routing time, before the engine's `BlockStored` event arrives (`AddPrefix` in the KV-sync router's `Route`). A request that follows another with the same prefix within milliseconds may therefore match on that early entry. With sequential replay this cannot cause `G > E` unless the earlier request failed.
