@@ -85,7 +85,7 @@ On 2026-11-30 checkpoint 1 gained restart injection and verifying the two candid
 
 ### 5.2 Harness language
 
-Status: **open, waiting for the owner's choice.** Needed before the harness is written (checkpoint 1, by 12-01).
+Status: **decided on 2026-11-30: (a) Python, as recommended below.**
 
 The language covers the harness only: workload replay, fault injection, the fake publisher of checkpoint 2, and the comparison against engine state. Fixes, regression tests and Go benchmarks go into the AIBrix fork and are Go in any case.
 
@@ -95,6 +95,8 @@ The language covers the harness only: workload replay, fault injection, the fake
 | (b) Go | One language with the fixes and benchmarks. Could import AIBrix packages, such as its msgpack encoder (`pkg/cache/kvcache/msgpack_encoder.go`) and event types. | Importing AIBrix's own encoder and types makes the harness depend on the code under test, so a shared mistake would pass unnoticed; avoiding that means re-implementing them. ZMQ in Go uses cgo and libzmq (`github.com/pebbe/zmq4`, built only with the `zmq` tag), which adds build friction on macOS. Figures need a second tool anyway. |
 
 **Recommendation: (a) Python** for the harness. The independence from the gateway's code is the deciding reason; the fake publisher's closeness to vLLM's reference is the second.
+
+**Rejected alternative.** (b) Go: rejected because a Go harness would most naturally reuse AIBrix's own encoder and types, which defeats the differential comparison, and avoiding that reuse removes Go's main advantage here.
 
 ## 6. Risks
 
