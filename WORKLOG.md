@@ -2,6 +2,53 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-01 — Restart scenarios: the gateway routes to a restarted engine's empty cache
+
+**Done**
+
+- `harness.compare` classifies each request by the confirmed definition (`docs/design.md`, section 4) as match, over or under. The engine block size is read from `vllm:cache_config_info` (128).
+- `harness.faults`:
+  - Restarts an engine container inside its pod by stopping it with `crictl stop` on the kind node. The kubelet starts it again, and the pod keeps its name, UID and IP.
+  - Deletes an engine pod.
+- `harness.scenario`: warm the caches, inject one fault into the engine that served prefix 0, replay new sessions over the same prefixes, and classify every request. Unit tests: 23, all passing.
+- Runs on the local cluster (AIBrix `5eb34877ee63`; two vLLM 0.34.0 CPU engines, `SmolLM2-135M-Instruct`; Docker Desktop VM 9.7 GiB, 10 CPUs). Each run has 2 shared prefixes, 4 sessions and 2 turns per phase, so 16 requests:
+
+  | Scenario | Seeds | Runs | over | under | match |
+  |---|---|---|---|---|---|
+  | `restart_container` | 0, 1, 2 | 3 | 1 per run | 0 | 15 per run |
+  | `delete_pod` | 0 | 1 | 0 | 0 | 16 |
+
+  Command: `uv run python -m harness.scenario <fault> --seed <n>`. Run files in `runs/` (not committed).
+
+**Findings**
+
+- **After an engine restarts inside the same pod, the gateway keeps that pod's index entries until the engine publishes its first KV event, and routes on them.** In all 3 restart runs, the first request after the restart for the restarted engine's prefix went to that engine with a gateway match of 100 and an engine hit of 0. Timeline of seed 0:
+  - 15:49:30: the container was stopped.
+  - 15:50:07: it was Ready again, same IP.
+  - 15:50:12.588: the request was routed to it with `matched_pods={...ljrs7:100}`.
+  - 15:50:13.482: the gateway logged "KV event publisher ... restarted; resetting sequence and cached view" (`pkg/cache/kvcache/zmq_client.go:539`). This is the sequence-0 reset from #3140, triggered by the event batch of that very request. Later requests matched.
+- Why: `OnPodUpdate` (`pkg/kvevent/manager.go`) purges a pod's entries only when its IP, model or LoRA changes or when it stops being subscribable. A container restart changes none of these: `restartCount` is not checked. #3402 keeps a pod's prefixes on purpose when it only loses readiness. The only remaining signal is the engine's first post-restart event, which vLLM publishes only after it has processed a request.
+- How long the stale window lasts:
+  - It starts when the pod is Ready again and ends at the first event batch.
+  - With sequential requests it cost exactly one request per restart.
+  - Not measured: concurrent load, where every request in the window would be affected, and an idle engine, whose stale entries would persist until it serves something.
+  - Not tested: #3140 notes that a missed sequence-0 batch cannot be told apart from a duplicate, so a lost first batch could make the window longer.
+- Pod deletion is handled: the replacement pod got fresh entries and all 16 requests matched (1 run).
+- Duplicate search (2026-12-01, open and closed issues and PRs; terms "restart kv event", "container restart prefix", "restartCount", "stale prefix restart", "kv event sync restart", "publisher restarted"): no issue or PR covers this. Related: #3140, #3402, #2287.
+
+**Failed or not done**
+
+- The runs use the harness configuration with auto-blend off (`docs/design.md`, section 4). With the default blend, stale entries still raise the restarted pod's prefix-cache score, but how often that changes the routing decision has not been measured.
+- Concurrent load, an idle engine after restart, and a lost first batch were not run.
+- No minimal reproduction outside the harness yet.
+
+**Next**
+
+1. Minimal reproduction of the restart window: a short `kubectl` and `curl` sequence that an issue can carry in its own text, plus a Go unit test of `OnPodUpdate` with a raised `restartCount`.
+2. Issue draft for the restart window.
+3. Reproduce the mock `/tokenize` empty-prompt rejection.
+4. Decide whether to stay on AIBrix or switch to llm-d-router (end of checkpoint 1).
+
 ## 2026-11-30 — Harness language; local cluster; vLLM CPU spike
 
 **Done**

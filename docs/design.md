@@ -148,7 +148,9 @@ The language covers the harness only: workload replay, fault injection, the fake
 
 ## 7. Open questions
 
-Candidate defects, found by source reading at `5eb34877ee63` and not yet verified. Checkpoint 1 verifies or rejects each one.
+Candidate defects, found by source reading at `5eb34877ee63`. Checkpoint 1 verifies or rejects each one.
+
+- **Status 2026-12-01: engine restart inside the same pod: confirmed, with a narrower scope than first read.** The sequence-0 reset does fire, but only when the restarted engine publishes its first event batch, which happens after it serves a request. Until then the gateway routes on the old entries. Result: 1 over-estimate per restart, in 3 of 3 runs with sequential requests; 0 divergences after a pod deletion (1 run). Details in `WORKLOG.md` (2026-12-01).
 
 - **Engine restart inside the same pod.** When the engine container restarts in the same pod, the pod keeps its name and IP. `OnPodUpdate` (`pkg/kvevent/manager.go`) purges a pod's index entries only when the IP changes (`isSamePod`), the model or LoRA changes, or the pod stops being subscribable, so this restart purges nothing there. The engine's cache is empty after the restart, but the index still lists the old prefixes for that pod, so the gateway would keep routing matching requests to a pod that has to recompute them. Another mechanism may cover it: `applyEventBatch` in `pkg/cache/kvcache/zmq_client.go` resets the pod's view when a live batch with sequence 0 arrives after earlier traffic. Whether that reset fires when the first batches after a restart are lost, or when the engine stays idle, is what verification must show.
 - **Mock `/tokenize` rejects an empty prompt.** The gateway's remote-tokenizer health probe sends an empty prompt, which the mocked vLLM app rejects with HTTP 400 (section 3 and section 5.1).
