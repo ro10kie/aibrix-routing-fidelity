@@ -7,20 +7,31 @@ Dated entries, newest first. Failed attempts stay in the log.
 **Done**
 
 - Wrote down the harness-language options and the two candidate defects in `docs/design.md` (sections 5.2 and 7).
+- Local cluster scripts in `cluster/`: a one-node kind cluster (`kindest/node:v1.32.0`), with AIBrix built from `../aibrix` at `5eb34877ee63`.
+  - Installed: the controller-manager, the gateway plugins, Redis, Envoy Gateway v1.2.8, and three mocked vLLM pods for `llama2-7b`.
+  - Left out of AIBrix's `config/default`: metadata-service, gpu-optimizer and kuberay-operator, which the gateway's cache and load view does not use. As a result, `/v1/models` through the gateway has no backend.
+  - The mock runs without its `aibrix-runtime` sidecar.
+- First run on a Mac with Docker Desktop (VM: 9.7 GiB, 10 CPUs): `cluster/up.sh` took about 18 minutes, most of it building images and pulling.
+- `cluster/smoke.sh` returned HTTP 200 through the gateway with `routing-strategy: prefix-cache`. The `target-pod` and `target-pod-ip` response headers name the pod that served the request, which gives the harness a way to record routing decisions.
 
 **Decisions**
 
 - The harness is written in Python (`docs/design.md`, section 5.2). It shares no code with the gateway, so a mistake built into AIBrix's own Go types cannot also hide in the harness. The checkpoint-2 fake publisher can follow vLLM's Python publisher (`vllm/distributed/kv_events.py`) closely. Fixes, regression tests and Go benchmarks stay in Go in the AIBrix fork.
 
+**Findings**
+
+- Waiting on a Deployment's `Available` condition is not enough for the gateway plugins. They run one replica with `maxUnavailable: 1`, so the Deployment reports Available while no pod is ready. The first run of `up.sh` returned before the gateway plugins and the Envoy proxy were ready. The script now uses `kubectl rollout status` and also waits for the Envoy proxy Deployment.
+
 **Failed or not done**
 
-- Nothing has run on a cluster yet.
+- The fixed wait logic was verified only by re-running `up.sh` on the existing cluster (`SKIP_BUILD=1`). It has not been tested on a fresh cluster.
+- KV-event sync is off in this install (`AIBRIX_PREFIX_CACHE_KV_EVENT_SYNC_ENABLED=false`), and the mock publishes no KV events.
 
 **Next**
 
 Checkpoint 1 target: AIBrix runs locally; vLLM CPU spike done; the harness replays shared-prefix requests and injects restarts; the two candidate defects verified or rejected; issues filed for the confirmed ones.
 
-1. Local cluster scripts: kind, AIBrix at `5eb34877ee63`, the mocked vLLM app.
+1. ~~Local cluster scripts~~ (done, see above).
 2. vLLM CPU spike, time-boxed to one day (`docs/design.md`, section 5.1).
 3. Reproduce the mock `/tokenize` empty-prompt rejection on the cluster, and search for duplicates.
 4. Harness: replay shared-prefix requests and record the routing decision for each one. Define what is compared with engine state and what counts as a divergence.

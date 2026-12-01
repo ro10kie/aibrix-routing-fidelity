@@ -24,7 +24,17 @@ No results yet. Each table here will be produced by a script in this repository 
 
 ## Reproducing
 
-TODO: prerequisites, cluster setup, and one command per result.
+Prerequisites: Docker Desktop, kind, kubectl and make, plus an AIBrix checkout at commit `5eb34877ee63` in `../aibrix`.
+
+Local cluster (kind, the AIBrix control plane, and three mocked vLLM engines):
+
+```bash
+cluster/up.sh      # create the cluster, build images from ../aibrix, install
+cluster/smoke.sh   # send one request through the gateway
+cluster/down.sh    # delete the cluster
+```
+
+TODO: one command per result.
 
 ## Verification
 
