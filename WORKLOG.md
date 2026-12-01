@@ -65,7 +65,7 @@ Dated entries, newest first. Failed attempts stay in the log.
   - Both consistency checks passed in all three runs: per-request `cached_tokens` equalled the counter delta in the warm phase, and the per-pod sum equalled the counter delta over the burst.
   - Every burst request for a prefix the victim held was routed to it on the stale entries, with `G` = 100 (85 for one 7-block prompt) and `E` = 0. With requests that arrive together, the window covers all of them, not one.
   - The gateway's reset came about 2 s after the burst was sent, before any burst request finished. The first batch is published after the engine's first scheduler step, not after a whole request.
-  - The victim's requests finished 9.1 to 10.1 s after sending; those on the other pod finished after 4.8 to 7.4 s. This was observed on CPU engines only and is not claimed as a latency result.
+  - The victim's requests finished 9.1 to 10.6 s after sending; those on the other pod finished after 4.8 to 7.5 s. This was observed on CPU engines only and is not claimed as a latency result.
   - The three runs are not independent placements. The prefixes depend only on their ID, and new prefixes are placed the same way each time, so the victim held the same six prefixes in every run. The seed changes only the user questions.
 - A smoke run with K = 4 (`runs/smoke/`) found the same thing on a smaller scale: the victim held 2 prefixes, and both were over.
 
