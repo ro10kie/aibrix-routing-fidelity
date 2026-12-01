@@ -79,8 +79,75 @@ def aibrix_commit() -> str | None:
         return None
 
 
-def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+def gateway_port(kube: Kube):
+    """Context manager: a local port forwarded to the AIBrix gateway's Envoy Service."""
+    return kube.port_forward(f"svc/{kube.gateway_service()}", 80, "envoy-gateway-system")
+
+
+def run_meta(kube: Kube, engines, args: argparse.Namespace, started: datetime, kind: str) -> dict:
+    return {
+        "type": "run",
+        "kind": kind,
+        "started_utc": started.isoformat(timespec="seconds"),
+        "aibrix_commit": aibrix_commit(),
+        "context": kube.context,
+        "block_size": kube.engine_block_size(engines[0].name),
+        "engines": [p.__dict__ for p in engines],
+        "args": {k: (str(v) if isinstance(v, Path) else v) for k, v in vars(args).items()},
+    }
+
+
+def replay_requests(kube: Kube, port: int, engines, sessions, order, model: str, max_tokens: int,
+                    phase: str | None = None, start_index: int = 0) -> list[dict]:
+    """Send (session, turn) pairs one at a time and record each request.
+
+    `engines` are the engine pods whose counters are read before and after each
+    request; pass the current pods (names change when a pod is replaced).
+    """
+    by_id = {s.session_id: s for s in sessions}
+    records = []
+    for offset, (sid, turn) in enumerate(order):
+        s = by_id[sid]
+        before = {p.name: kube.engine_counters(p.name) for p in engines}
+        res = send_chat(port, model, s.messages_for_turn(turn), max_tokens)
+        after = {p.name: kube.engine_counters(p.name) for p in engines}
+        s.assistant_replies.append(res["reply"] if res["status"] == 200 else "")  # keep later turns sendable
+        engine_delta = {
+            name: {
+                "query_tokens": after[name]["vllm:prefix_cache_queries_total"] - before[name]["vllm:prefix_cache_queries_total"],
+                "hit_tokens": after[name]["vllm:prefix_cache_hits_total"] - before[name]["vllm:prefix_cache_hits_total"],
+            }
+            for name in after
+        }
+        i = start_index + offset
+        rec = {"type": "request", "index": i, "phase": phase, "session": sid, "turn": turn,
+               "prefix_id": s.prefix_id, **res, "engines": engine_delta}
+        records.append(rec)
+        tag = f"{phase} " if phase else ""
+        print(f"{i:3d} {tag}s{sid} t{turn} p{s.prefix_id} {res['status']} -> {res['target_pod']} "
+              f"prompt={res['prompt_tokens']} hit={engine_delta.get(res['target_pod'] or '', {}).get('hit_tokens')}")
+    return records
+
+
+def attach_gateway_views(kube: Kube, records: list[dict], since_rfc3339: str) -> int:
+    """Join the gateway's per-request log records by request ID. Returns how many have none."""
+    time.sleep(2)  # let the gateway flush its log lines
+    routes = parse_route_logs(kube.gateway_logs(since_rfc3339))
+    for rec in records:
+        rec["gateway"] = routes.get(rec["request_id"] or "", [])
+    return sum(1 for r in records if not r["gateway"])
+
+
+def write_run(out_dir: Path, started: datetime, suffix: str, rows: list[dict]) -> Path:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    path = out_dir / f"{started.strftime('%Y%m%dT%H%M%SZ')}-{suffix}.jsonl"
+    with path.open("w") as f:
+        for row in rows:
+            f.write(json.dumps(row) + "\n")
+    return path
+
+
+def add_workload_args(ap: argparse.ArgumentParser) -> None:
     ap.add_argument("--sessions", type=int, default=4)
     ap.add_argument("--prefixes", type=int, default=2)
     ap.add_argument("--turns", type=int, default=3)
@@ -91,6 +158,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--engine-selector", default="app=vllm-smollm2")
     ap.add_argument("--context", default="kind-aibrix-rf")
     ap.add_argument("--out", type=Path, default=REPO / "runs")
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    add_workload_args(ap)
     args = ap.parse_args(argv)
 
     kube = Kube(args.context)
@@ -102,50 +174,11 @@ def main(argv: list[str] | None = None) -> int:
     order = interleaved_order(sessions, args.turns)
 
     started = datetime.now(timezone.utc)
-    run = {
-        "type": "run",
-        "started_utc": started.isoformat(timespec="seconds"),
-        "aibrix_commit": aibrix_commit(),
-        "context": args.context,
-        "engines": [p.__dict__ for p in engines],
-        "args": {k: (str(v) if isinstance(v, Path) else v) for k, v in vars(args).items()},
-    }
-    records = []
-    gw_svc = kube.gateway_service()
-    with kube.port_forward(f"svc/{gw_svc}", 80, "envoy-gateway-system") as port:
-        for i, (sid, turn) in enumerate(order):
-            s = sessions[sid]
-            before = {p.name: kube.engine_counters(p.name) for p in engines}
-            res = send_chat(port, args.model, s.messages_for_turn(turn), args.max_tokens)
-            after = {p.name: kube.engine_counters(p.name) for p in engines}
-            if res["status"] == 200:
-                s.assistant_replies.append(res["reply"])
-            else:
-                s.assistant_replies.append("")  # keep later turns sendable
-            engine_delta = {
-                name: {
-                    "query_tokens": after[name]["vllm:prefix_cache_queries_total"] - before[name]["vllm:prefix_cache_queries_total"],
-                    "hit_tokens": after[name]["vllm:prefix_cache_hits_total"] - before[name]["vllm:prefix_cache_hits_total"],
-                }
-                for name in after
-            }
-            rec = {"type": "request", "index": i, "session": sid, "turn": turn, "prefix_id": s.prefix_id, **res,
-                   "engines": engine_delta}
-            records.append(rec)
-            print(f"{i:3d} s{sid} t{turn} p{s.prefix_id} {res['status']} -> {res['target_pod']} "
-                  f"prompt={res['prompt_tokens']} hit={engine_delta.get(res['target_pod'] or '', {}).get('hit_tokens')}")
-
-    time.sleep(2)  # let the gateway flush its log lines
-    routes = parse_route_logs(kube.gateway_logs(run["started_utc"]))
-    for rec in records:
-        rec["gateway"] = routes.get(rec["request_id"] or "", [])
-    run["requests_without_gateway_record"] = sum(1 for r in records if not r["gateway"])
-
-    args.out.mkdir(parents=True, exist_ok=True)
-    path = args.out / f"{started.strftime('%Y%m%dT%H%M%SZ')}-replay.jsonl"
-    with path.open("w") as f:
-        for row in [run, *records]:
-            f.write(json.dumps(row) + "\n")
+    run = run_meta(kube, engines, args, started, "replay")
+    with gateway_port(kube) as port:
+        records = replay_requests(kube, port, engines, sessions, order, args.model, args.max_tokens)
+    run["requests_without_gateway_record"] = attach_gateway_views(kube, records, run["started_utc"])
+    path = write_run(args.out, started, "replay", [run, *records])
     print(f"\nwrote {path} ({len(records)} requests, "
           f"{run['requests_without_gateway_record']} without a gateway log record)")
     return 0

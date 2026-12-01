@@ -1,0 +1,88 @@
+"""Compare the gateway's view with the engines' for each replayed request.
+
+The definition is in docs/design.md, section 4. For a request routed to pod P,
+with engine block size S:
+
+    B = floor(prompt_tokens / S)                 full blocks in the prompt
+    G = the gateway's match percentage for P     (0 if P is not in matched_pods)
+    E = floor(100 * floor(hit_tokens_P / S) / B) the engine's actual hit, on G's scale
+
+    G == E  match
+    G >  E  over   (the gateway believed P held more of the prefix than P reused)
+    G <  E  under  (P reused more than the gateway knew)
+
+A request is not classified ("skip") when it failed, has no gateway log record,
+or its prompt has no full block (B == 0).
+
+Usage:
+    uv run python -m harness.compare runs/<file>.jsonl
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from collections import Counter
+from pathlib import Path
+
+
+def gateway_percent(record: dict) -> int | None:
+    """G for the pod the request was routed to, or None without a gateway record.
+
+    The last log record of a request is the router's final decision (a skip can
+    be followed by a fallback). Its matched_pods keys are namespace/name.
+    """
+    if not record.get("gateway"):
+        return None
+    matched = record["gateway"][-1].get("matched_pods") or {}
+    target = record.get("target_pod") or ""
+    for key, pct in matched.items():
+        if key.rsplit("/", 1)[-1] == target:
+            return int(pct)
+    return 0
+
+
+def classify(record: dict, block_size: int) -> dict:
+    out = {"index": record.get("index"), "phase": record.get("phase"), "target_pod": record.get("target_pod")}
+    if record.get("status") != 200:
+        return {**out, "kind": "skip", "reason": "request failed"}
+    g = gateway_percent(record)
+    if g is None:
+        return {**out, "kind": "skip", "reason": "no gateway record"}
+    b = (record.get("prompt_tokens") or 0) // block_size
+    if b == 0:
+        return {**out, "kind": "skip", "reason": "no full block"}
+    hit = (record.get("engines", {}).get(record["target_pod"]) or {}).get("hit_tokens", 0)
+    e = (100 * (int(hit) // block_size)) // b
+    kind = "match" if g == e else ("over" if g > e else "under")
+    return {**out, "kind": kind, "B": b, "G": g, "E": e}
+
+
+def compare_run(rows: list[dict], block_size: int | None = None) -> tuple[list[dict], Counter]:
+    meta = next((r for r in rows if r.get("type") == "run"), {})
+    size = block_size or meta.get("block_size")
+    if not size:
+        raise ValueError("block size unknown: not in the run record and not given")
+    results = [classify(r, size) for r in rows if r.get("type") == "request"]
+    return results, Counter(r["kind"] for r in results)
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description="Classify each replayed request as match, over or under.")
+    ap.add_argument("run", type=Path)
+    ap.add_argument("--block-size", type=int, help="override the block size recorded in the run")
+    args = ap.parse_args(argv)
+
+    rows = [json.loads(line) for line in args.run.read_text().splitlines() if line.strip()]
+    results, counts = compare_run(rows, args.block_size)
+    for r in results:
+        detail = f"B={r['B']} G={r['G']} E={r['E']}" if "B" in r else r.get("reason", "")
+        phase = f"{r['phase']:>7s} " if r.get("phase") else ""
+        print(f"{r['index']:3d} {phase}{r['kind']:5s} {r['target_pod']} {detail}")
+    print("\n" + ", ".join(f"{k}={counts.get(k, 0)}" for k in ("match", "over", "under", "skip")))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

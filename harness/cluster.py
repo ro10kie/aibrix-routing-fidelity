@@ -41,10 +41,20 @@ class Kube:
             pods.append(Pod(item["metadata"]["name"], status.get("podIP", ""), item["metadata"]["uid"], restarts))
         return sorted(pods, key=lambda p: p.name)
 
+    def engine_metrics(self, pod: str, port: int = 8000) -> str:
+        """The engine's /metrics text, read through the API server's pod proxy."""
+        return self.run("get", "--raw", f"/api/v1/namespaces/{self.namespace}/pods/{pod}:{port}/proxy/metrics")
+
     def engine_counters(self, pod: str, port: int = 8000) -> dict[str, float]:
-        """The engine's prefix-cache counters, read through the API server's pod proxy."""
-        text = self.run("get", "--raw", f"/api/v1/namespaces/{self.namespace}/pods/{pod}:{port}/proxy/metrics")
-        return parse_prometheus(text, ENGINE_COUNTERS)
+        """The engine's prefix-cache counters (tokens)."""
+        return parse_prometheus(self.engine_metrics(pod, port), ENGINE_COUNTERS)
+
+    def engine_block_size(self, pod: str, port: int = 8000) -> int:
+        """The engine's KV block size in tokens, from vllm:cache_config_info."""
+        return parse_block_size(self.engine_metrics(pod, port))
+
+    def pod_json(self, name: str) -> dict:
+        return json.loads(self.run("get", "pod", name, "-o", "json"))
 
     def gateway_logs(self, since_rfc3339: str) -> list[str]:
         out = self.run(
@@ -83,6 +93,16 @@ class Kube:
         finally:
             proc.terminate()
             proc.wait(timeout=5)
+
+
+_BLOCK_SIZE = re.compile(r'^vllm:cache_config_info\{[^}]*\bblock_size="(\d+)"', re.M)
+
+
+def parse_block_size(metrics_text: str) -> int:
+    m = _BLOCK_SIZE.search(metrics_text)
+    if not m:
+        raise ValueError("vllm:cache_config_info with block_size not found in engine metrics")
+    return int(m.group(1))
 
 
 def parse_prometheus(text: str, names: tuple[str, ...]) -> dict[str, float]:
