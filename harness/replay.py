@@ -63,10 +63,21 @@ def send_chat(port: int, model: str, messages: list[dict], max_tokens: int, time
         "latency_s": round(latency, 4),
         "request_id": headers.get("request-id"),
         "target_pod": headers.get("target-pod"),
-        "prompt_tokens": (data.get("usage") or {}).get("prompt_tokens"),
+        **usage_fields(data),
         "reply": reply,
         "error": None if status == 200 else data,
     }
+
+
+def usage_fields(data: dict) -> dict:
+    """prompt_tokens, and the engine's per-request prefix-cache hit (cached_tokens).
+
+    cached_tokens is None when the engine does not report it (vLLM without
+    --enable-prompt-tokens-details).
+    """
+    usage = data.get("usage") or {}
+    details = usage.get("prompt_tokens_details") or {}
+    return {"prompt_tokens": usage.get("prompt_tokens"), "cached_tokens": details.get("cached_tokens")}
 
 
 def aibrix_commit() -> str | None:

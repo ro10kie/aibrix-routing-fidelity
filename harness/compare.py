@@ -14,6 +14,11 @@ with engine block size S:
 A request is not classified ("skip") when it failed, has no gateway log record,
 or its prompt has no full block (B == 0).
 
+hit_tokens_P is the change in P's hit counter across the request, which only
+belongs to one request when requests are sequential. A record with
+e_source == "cached_tokens" (requests that overlap) uses the engine's own
+per-request count from the response instead (docs/design.md, section 4).
+
 Usage:
     uv run python -m harness.compare runs/<file>.jsonl
 """
@@ -53,7 +58,12 @@ def classify(record: dict, block_size: int) -> dict:
     b = (record.get("prompt_tokens") or 0) // block_size
     if b == 0:
         return {**out, "kind": "skip", "reason": "no full block"}
-    hit = (record.get("engines", {}).get(record["target_pod"]) or {}).get("hit_tokens", 0)
+    if record.get("e_source") == "cached_tokens":
+        hit = record.get("cached_tokens")
+        if hit is None:
+            return {**out, "kind": "skip", "reason": "no cached_tokens in the response"}
+    else:
+        hit = (record.get("engines", {}).get(record["target_pod"]) or {}).get("hit_tokens", 0)
     e = (100 * (int(hit) // block_size)) // b
     kind = "match" if g == e else ("over" if g > e else "under")
     return {**out, "kind": kind, "B": b, "G": g, "E": e}

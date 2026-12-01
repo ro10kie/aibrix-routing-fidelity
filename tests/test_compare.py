@@ -58,3 +58,15 @@ def test_compare_run_uses_block_size_from_run_record():
 def test_compare_run_needs_a_block_size():
     with pytest.raises(ValueError):
         compare_run([rec(g=85)])
+
+
+def test_overlapping_request_uses_cached_tokens_not_the_counter_delta():
+    # The counter delta (768) is shared with other requests; the response says this one reused nothing.
+    r = rec(g=100, hit=768) | {"e_source": "cached_tokens", "cached_tokens": 0}
+    assert classify(r, 128) | {} == {"index": 0, "phase": None, "target_pod": "vllm-a",
+                                     "kind": "over", "B": 7, "G": 100, "E": 0}
+
+
+def test_overlapping_request_without_cached_tokens_is_skipped():
+    r = rec(g=100) | {"e_source": "cached_tokens", "cached_tokens": None}
+    assert classify(r, 128)["kind"] == "skip"
