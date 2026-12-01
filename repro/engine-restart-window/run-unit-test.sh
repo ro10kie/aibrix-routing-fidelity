@@ -17,7 +17,8 @@ set -e
 # Show the go test output, or the tail of the build log if the build failed before it.
 if grep -q "=== RUN" "$LOG"; then
   grep -E -- "=== RUN|--- (PASS|FAIL)|_test\.go:[0-9]+:|^#[0-9]+ [0-9.]+ (ok|FAIL|PASS)" "$LOG" | sed -E 's/^#[0-9]+ [0-9.]+ //' | sed -E 's/^ +//'
-  grep -c "go: downloading" "$LOG" | sed 's/^/go module downloads: /'
+  # grep -c exits 1 when it counts nothing; that must not end the script here.
+  echo "go module downloads: $(grep -c "go: downloading" "$LOG" || true)"
 else
   tail -40 "$LOG"
 fi
