@@ -36,18 +36,24 @@ Dated entries, newest first. Failed attempts stay in the log.
 - Pod deletion is handled: the replacement pod got fresh entries and all 16 requests matched (1 run).
 - Duplicate search (2026-12-01, open and closed issues and PRs; terms "restart kv event", "container restart prefix", "restartCount", "stale prefix restart", "kv event sync restart", "publisher restarted"): no issue or PR covers this. Related: #3140, #3402, #2287.
 
+- Minimal reproduction in `repro/engine-restart-window/`:
+  - `repro.sh` runs on any cluster with KV-event sync and two vLLM pods. It warms a prefix, restarts the serving engine container in place with `kubectl exec <pod> -c vllm -- kill 1`, and resends the same request. Restarting through PID 1 keeps the pod and its IP and raises `restartCount`; the process exits cleanly (Completed, exit 0).
+    - Result: 3 of 3 runs routed the request back to the restarted engine with gateway `matched_pods={...:100}` and 0 prefix-cache hit tokens on that engine.
+  - `restart_repro_test.go` is a Go test against `pkg/kvevent` at `5eb34877ee63`. It sends `OnPodUpdate` the two updates of an in-place restart (NotReady, then Ready with `restartCount` 0 -> 1, same IP) and expects one `RemovePrefix` for the pod.
+    - It fails for that reason: `purges = []`.
+    - `run-unit-test.sh` runs it in Docker, reusing the apt layers and the Go module cache of the gateway image build. The second run downloaded no modules; the first run's downloads were not checked.
+
 **Failed or not done**
 
 - The runs use the harness configuration with auto-blend off (`docs/design.md`, section 4). With the default blend, stale entries still raise the restarted pod's prefix-cache score, but how often that changes the routing decision has not been measured.
 - Concurrent load, an idle engine after restart, and a lost first batch were not run.
-- No minimal reproduction outside the harness yet.
+- The Go test was not run against a fixed `OnPodUpdate`. No fix is written before the issue is accepted.
 
 **Next**
 
-1. Minimal reproduction of the restart window: a short `kubectl` and `curl` sequence that an issue can carry in its own text, plus a Go unit test of `OnPodUpdate` with a raised `restartCount`.
-2. Issue draft for the restart window.
-3. Reproduce the mock `/tokenize` empty-prompt rejection.
-4. Decide whether to stay on AIBrix or switch to llm-d-router (end of checkpoint 1).
+1. Issue draft for the restart window, carrying the reproduction in its own text.
+2. Reproduce the mock `/tokenize` empty-prompt rejection.
+3. Decide whether to stay on AIBrix or switch to llm-d-router (end of checkpoint 1).
 
 ## 2026-11-30 — Harness language; local cluster; vLLM CPU spike
 
