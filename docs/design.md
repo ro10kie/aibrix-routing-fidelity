@@ -77,6 +77,41 @@ Assumptions that are part of this definition:
 - The gateway records a prefix at routing time, before the engine's `BlockStored` event arrives (`AddPrefix` in the KV-sync router's `Route`). A request that follows another with the same prefix within milliseconds may therefore match on that early entry. With sequential replay this cannot cause `G > E` unless the earlier request failed.
 - **Auto-blend is off in the harness configuration** (`cluster/aibrix-kvsync`). By default a bare `prefix-cache` request is routed as `prefix-cache:5,load-balance:4`; that path scores pods without logging per-pod matches, so the gateway's view cannot be recorded. With the blend off, the gateway's index is the same, but the routing decision ignores load. Divergences of types 1 and 2 are about the index, so they carry over to the default configuration; the routing consequences measured here do not.
 
+**Concurrent requests after a restart** (confirmed 2026-12-01).
+
+The sequential restart runs show one over-estimate per restart. The reason is that the first request routed to the restarted engine makes it publish its first batch, and that batch resets the gateway's view. Requests that arrive together, before that batch, are all routed on the stale view. This scenario measures how many of them there are.
+
+Scenario `burst` (`harness/scenario.py`):
+
+1. *Warm.* Take `K` distinct shared prefixes (default 12). Send one request per prefix, then the same request again, sequentially. The pod that serves the second request holds that prefix; its `G` is expected to be 100.
+2. *Fault.* `restart_container` on the pod that holds the most prefixes (the victim). Wait until it is Ready, then settle 5 s, as in the sequential scenario.
+3. *Burst.* Send one new request per prefix, all `K` at the same moment from `K` threads. Each request is turn 0 of a new session over that prefix: the same system prompt and a new user question.
+4. *Classify.* Apply the confirmed definition to every burst request, with `E` taken from the source below.
+
+Where `E` comes from when requests overlap:
+
+- Counter deltas cannot be attributed to one request when several run at once. Instead, `E` uses the engine's own per-request count, `usage.prompt_tokens_details.cached_tokens` in the response. vLLM returns it when it runs with `--enable-prompt-tokens-details`, which `cluster/vllm/vllm.yaml` would add.
+- Two checks tie this to the confirmed counter-based source:
+  - In the warm phase, which is sequential, each request's `cached_tokens` must equal its counter delta.
+  - Over the burst, the sum of `cached_tokens` of the requests served by a pod must equal that pod's hit-counter delta across the burst.
+  - A run that fails either check is reported as failed and is not classified.
+- One burst request cannot reuse another's blocks. The prefixes differ from their first sentence, and the text the chat template puts before that sentence is shorter than one block (128 tokens). So any `E > 0` on the victim in the burst means that cache survived the restart.
+
+What is reported per run:
+
+- `K`;
+- the number of prefixes the victim held;
+- the count of match, over, under and skip in the burst, and among them the burst requests routed to the victim with `G > E`;
+- the time the burst was sent and the time of the gateway's `KV event publisher ... restarted` log line.
+
+Three runs, seeds 0 to 2, with one restart each.
+
+Expected, not yet measured: every burst request for a prefix the victim held is routed to the victim with `G = 100` and `E = 0`; the others match.
+
+Not covered by this scenario: requests that arrive spread out over the window instead of all at once, the default auto-blend configuration, and GPU engines.
+
+Rejected alternative: keep the engines unchanged and use only aggregate counters. Count the burst requests routed to the victim with `G > 0`, and check that the victim's total hit delta across the burst is 0. This needs no engine flag. But it cannot classify each request when the total is not 0, and the confirmed definition is per request.
+
 ## 5. Decisions
 
 ### 5.1 Source of engine KV state on the laptop
