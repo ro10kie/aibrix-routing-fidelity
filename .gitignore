@@ -1,3 +1,6 @@
 private/
 .DS_Store
 CLAUDE.md
+runs/
+.venv/
+__pycache__/
