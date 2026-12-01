@@ -2,6 +2,69 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-11-30 — Schedule changed; checkpoint-1 plan
+
+**Done**
+
+- Stopped tracking `CLAUDE.md`. It is git-ignored now; earlier versions stay in the history.
+- Replaced the README's authorship section with a verification section.
+- Updated `docs/design.md`:
+  - the schedule is now two checkpoints ending 12-13 (section 2);
+  - the harness-language options and a recommendation (section 5.2);
+  - the two candidate defects (section 7).
+
+**Decisions**
+
+- Schedule: two checkpoints, 11-28 to 12-04 and 12-05 to 12-13, instead of three weekly checkpoints ending 12-18. The content of the third week moves into checkpoint 2.
+- GPU spending limits: $15 for checkpoint 1, $60 for checkpoint 2.
+  - Checkpoint 1 is meant to need no GPU. Its limit covers one L4 for verifying the restart candidate against a real engine, used only if the vLLM CPU spike fails.
+  - Checkpoint 2's limit covers two small GPUs (L4 or A10) for validation against real engines.
+- Still open: the harness language (`docs/design.md`, section 5.2; recommendation: Python).
+
+**Failed or not done**
+
+- The 11-29 and 11-30 items of the 11-28 plan were not done: the `/tokenize` reproduction, the local cluster scripts and the vLLM CPU spike. Nothing has run on a cluster yet. Checkpoint 1 is about two days behind the old plan, which is still inside the three-day rule.
+
+**Next: checkpoint 1 plan (to 12-04)**
+
+Target: AIBrix runs locally; vLLM CPU spike done; the harness replays shared-prefix requests and injects restarts; the two candidate defects verified or rejected; issues filed for the confirmed ones.
+
+- 11-30:
+  - Local cluster scripts: kind, AIBrix at `5eb34877ee63`, the mocked vLLM app. AIBrix runs locally.
+  - Choose the harness language.
+- 12-01:
+  - vLLM CPU spike, capped at one day (the image is about 1.3 GB; the download needs a go-ahead).
+  - Reproduce the mock `/tokenize` empty-prompt rejection on the cluster. Search for duplicates.
+- 12-02:
+  - Harness: replay shared-prefix requests and record the routing decision for each one.
+  - Confirm the comparison: what is compared with engine state and what counts as a divergence. No divergence is reported before this.
+- 12-03:
+  - Harness: inject restarts (engine container restart in the same pod, and pod deletion).
+  - Verify or reject the restart candidate: on CPU engines if the spike worked, otherwise on one rented L4. Write a minimal reproduction if it is confirmed.
+- 12-04:
+  - Issue drafts for the confirmed candidates, edited and posted from the owner's account.
+  - Fresh-context review of the checkpoint's changes, then the checkpoint-1 report: what was built, numbers, how each was verified, what failed, money spent.
+  - Decide whether to stay on AIBrix or switch to llm-d-router.
+- If more than three days behind: cut the load-state comparison and keep the cache-index comparison.
+
+## 2026-11-29 — Reading the KV-event path
+
+**Done**
+
+- Read the KV-event path at `5eb34877ee63`:
+  - `pkg/utils/syncprefixcacheindexer/events.go`;
+  - the pod lifecycle handlers in `pkg/kvevent/manager.go`;
+  - the sequence handling in `pkg/cache/kvcache/zmq_client.go`.
+
+**Findings**
+
+- Candidate defect: an engine restart inside the same pod may leave stale index entries (`docs/design.md`, section 7). Not verified.
+- `AllBlocksCleared` in `syncprefixcacheindexer` is an empty placeholder. Its handler `ProcessAllBlocksCleared` is not called outside tests, and its comment says the event is "not implemented". In fact the event is handled on a different path: `pkg/kvevent/handler.go` → `PurgePodPrefixCache` → `RemovePrefix`. This is a stale comment plus dead code: a low-value cleanup that has not been filed.
+
+**Failed or not done**
+
+- The `/tokenize` reproduction and the local cluster scripts planned for 11-29 were not done.
+
 ## 2026-11-28 — Kickoff
 
 **Done**
@@ -44,15 +107,13 @@ Dated entries, newest first. Failed attempts stay in the log.
   - Fork AIBrix and clone it to `../aibrix`.
 - 11-29:
   - Reproduce the mock `/tokenize` empty-prompt rejection; if confirmed, search for duplicates and file the issue.
-  - Write reading notes on the KV-event path.
-  - Agent: local cluster scripts.
+  - Local cluster scripts.
 - 11-30:
   - vLLM CPU spike, capped at one day.
-  - Write reading notes on the routing path.
 - 12-01:
   - Decide the harness language.
   - Write the workload generator.
-  - Agent: load-generator skeleton.
+  - Load-generator skeleton.
 - 12-02:
   - Record the routing decision for each request.
   - Compare with engine prefix-cache hits if the spike worked.
