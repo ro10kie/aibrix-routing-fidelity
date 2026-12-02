@@ -2,6 +2,33 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-02 — Checking the restart issue draft against upstream main
+
+**Done**
+
+- Upstream main is at `5831249e`. Since `9ac4bd52171f`, nothing changed in `pkg/kvevent`, `pkg/cache/kvcache`, `algorithms/router.go`, `prefixcache/` or `load_balance.go`. `CONTRIBUTING.md`, `AGENTS.md` and the issue and PR templates are unchanged. No issue or pull request covers the restart window. #3124 reported a similar symptom for the hash indexer; its fix, #3125, expires each pod's entries after a fixed time rather than detecting restarts.
+- Watched the pod's status updates during one `crictl stop` of an engine container. In order:
+  1. the old container terminated: `restartCount` 0, NotReady;
+  2. the new container running: `restartCount` 1, new container ID, still NotReady;
+  3. the same again;
+  4. Ready.
+- The reproduction test sent two updates, skipping the second state. It now sends three: terminated, started, Ready.
+- On `5831249e`, the three-update test fails with `purges = []` and the readiness-flap control passes. With a scratch `isSamePod` that also compares each container's `restartCount`, both pass with exactly one purge, and all of `pkg/kvevent` passes. The scratch change was not kept.
+- A review of the issue draft, done with only the draft and the AIBrix source, reproduced the sequential case on the cluster: one stale match after one restart. It also found problems in the draft:
+  - the failure line number did not match the test code shown in the draft. The draft's copy has no header comment, so the line moved;
+  - #3124 was described as fixing the same problem;
+  - "100 for every prefix" overstated the score: it is the share of the prompt's blocks the pod holds;
+  - the engine pod label that makes the gateway subscribe (`model.aibrix.ai/kv-events-enabled`) was missing from the setup;
+  - the request header and prompt length were missing.
+
+  All are corrected in the draft. The test code shown in the draft was run as-is on `5831249e` and fails at line 51.
+- `PostRouteUpdate` (`prefixcache/router.go:587-608`) writes the routed pod into the sync index. The burst prompts in the restart experiments are all distinct, so this does not change their counts.
+
+**Next**
+
+1. File the restart-window issue.
+2. Mock `/tokenize` reproduction.
+
 ## 2026-12-02 — Restart experiments: placement, spread arrivals, idle engine, default blend
 
 Setup for every run below: AIBrix `5eb34877ee63`; local kind cluster with two vLLM CPU engines (`vllm/vllm-openai-cpu:v0.34.0-arm64`, SmolLM2-135M, block size 128); `restart_container` (crictl stop) unless stated; K = 12 prefixes; burst and stream requests start 5 s after the victim is Ready. Designs are in `docs/design.md`, section 4, "Restart experiments to complete". Every run passed its consistency checks (warm `cached_tokens` against counter deltas, per-pod sums over the phase, fresh prefixes). Tables are the output of `uv run python -m harness.summarize <run files>`; run files are in `runs/` (not committed). "Clock skew" is the kind node's clock minus the laptop's.
