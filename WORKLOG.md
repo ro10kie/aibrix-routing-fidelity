@@ -2,6 +2,37 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-02 — Checking the restart reproduction before the issue
+
+**Done**
+
+- Upstream main is at `9ac4bd52171f`. `pkg/kvevent` and `pkg/cache/kvcache` are unchanged from the pin `5eb34877ee63`. No new issue or pull request since 2026-11-30 covers the restart window.
+- Ran the Go reproduction on `9ac4bd52171f`, in Docker (`repro/engine-restart-window/go-test.Dockerfile`). It still fails with `purges = []`.
+- Added `TestControlReadinessFlapKeepsPrefixes` to the reproduction. A NotReady flap with the same `restartCount` and container ID must purge nothing. It passes on `9ac4bd52171f`.
+- Checked the test against a scratch change: an `isSamePod` that also returns false when a container's ID changes. The change was in a throwaway worktree and was not kept.
+
+**Failed or found**
+
+- The reproduction could not pass under that change. Its fixture check called `isSamePod(running, restarted)`, the function the change edits, so the check failed with "fixture must keep the pod subscribable...", not the assertion.
+  - The check now compares the pod IPs directly.
+  - With the scratch change, the reproduction and the control both pass, and so does the whole `pkg/kvevent` package (52 tests).
+  - Without the change, the reproduction fails and the control passes.
+- Code reading at `9ac4bd52171f` (not run):
+  - No other path clears the restarted pod's entries before its first event batch. Nothing else purges or overrides them:
+    - The informer passes the update to `OnPodUpdate`.
+    - The sleep backstop purges only on an awake-to-asleep change.
+    - Idle eviction in the sync index takes 20 minutes.
+    - The router only adds prefixes.
+    - The ZMQ SUB socket reconnects inside libzmq without a replay.
+  - If the restarted engine's sequence-0 batch is lost, later batches whose sequence is at or below the old last sequence are dropped as duplicates (`zmq_client.go:412-415`). The window would then last until the new engine's sequence passes the old one.
+  - An engine restarted inside its container by a supervisor changes neither `restartCount` nor the container ID. The AIBrix model runtime restarts engines that stay unready (`python/aibrix/aibrix/runtime/model_runtime.py`). A fix based on container status would not cover that case.
+  - A sidecar such as `aibrix-runtime` that restarts would trigger a purge unless the check looks only at the engine container.
+
+**Next**
+
+1. File the restart-window issue.
+2. Reproduce the mock `/tokenize` empty-prompt rejection.
+
 ## 2026-12-01 — Restart scenarios: the gateway routes to a restarted engine's empty cache
 
 **Done**
