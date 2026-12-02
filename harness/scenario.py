@@ -9,27 +9,41 @@ If the gateway forgets a restarted engine's cache in time, the "after" requests
 routed to that engine match the engine's real hits. If it keeps the stale
 entries, they show up as "over" (docs/design.md, section 4).
 
-The "burst" scenario (docs/design.md, section 4) measures how many requests
-that arrive together right after an in-place restart are routed on the stale
-view:
+Three more scenarios (docs/design.md, section 4) measure what happens inside
+the window between an in-place restart and the restarted engine's first event
+batch. They share one warm phase:
 
-    warm    K distinct prefixes, each sent twice in a row; the pod that serves
-            the second request holds the prefix
-    fault   restart_container on the pod that holds the most prefixes
+    warm    K distinct prefixes, each sent twice in a row, in a seed-shuffled
+            order; the pod that serves the second request holds the prefix.
+            The prefix text depends on the seed, so placements vary by run.
+    fault   --burst-fault (restart_container by default; delete_pod is the
+            control) on the pod that holds the most prefixes, the victim
+
+and then:
+
     burst   one new request per prefix, all K sent at the same moment
+    stream  open-loop requests at --rate per second for --stream-s seconds,
+            round-robin over the K prefixes
+    idle    no request for --idle-s seconds, then one request per prefix the
+            victim held, sequentially
 
-Burst requests overlap, so their engine hit comes from the response's
-cached_tokens (e_source), and two checks tie it to the hit counters.
+Burst and stream requests overlap, so their engine hit comes from the
+response's cached_tokens (e_source), and two checks tie it to the hit counters.
 
 Usage:
     uv run python -m harness.scenario restart_container --seed 0
     uv run python -m harness.scenario delete_pod --seed 0
     uv run python -m harness.scenario burst --seed 0
+    uv run python -m harness.scenario burst --burst-fault delete_pod --seed 0
+    uv run python -m harness.scenario stream --rate 4 --seed 0
+    uv run python -m harness.scenario idle --seed 0
 """
 
 from __future__ import annotations
 
 import argparse
+import json
+import random
 import re
 import sys
 import threading
@@ -37,9 +51,10 @@ import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
+from pathlib import Path
 
 from harness import faults
-from harness.cluster import Kube
+from harness.cluster import Kube, klog_time
 from harness.compare import compare_run
 from harness.replay import (add_workload_args, attach_gateway_views, gateway_port, replay_requests,
                             run_meta, send_chat, write_run)
@@ -87,6 +102,32 @@ def warm_check(records: list[dict]) -> list[dict]:
     return bad
 
 
+def fresh_check(records: list[dict]) -> list[int]:
+    """Prefixes whose first successful warm request already hit an engine's cache.
+
+    Engines keep their caches between runs, so a prefix used by an earlier run
+    can still be held by a pod that this run did not place it on. The first
+    request of a new prefix reuses nothing (cached_tokens == 0): the text the
+    chat template puts before the prefix is shorter than one block.
+    """
+    seen, stale = set(), []
+    for r in records:
+        if r["status"] != 200 or r["prefix_id"] in seen:
+            continue
+        seen.add(r["prefix_id"])
+        if r.get("cached_tokens") != 0:  # None (not reported) fails too
+            stale.append(r["prefix_id"])
+    return stale
+
+
+def default_salt(args, auto_blend: bool) -> str:
+    """Prefix salt: one per gateway blend setting, scenario, fault, rate and seed,
+    so experiments on the same engines do not share prefixes."""
+    rate = f"-rate{args.rate:g}" if args.fault == "stream" else ""
+    blend = "blend-" if auto_blend else ""
+    return f"{blend}{args.fault}-{args.burst_fault}{rate}-seed{args.seed}"
+
+
 def burst_check(records: list[dict], hit_delta: dict[str, float]) -> dict[str, dict]:
     """Per pod: the burst's summed cached_tokens against the pod's hit-counter delta."""
     out = {}
@@ -97,102 +138,284 @@ def burst_check(records: list[dict], hit_delta: dict[str, float]) -> dict[str, d
     return out
 
 
-def send_burst(port: int, sessions, model: str, max_tokens: int, start_index: int) -> list[dict]:
+def seconds_between(later_utc: str, earlier_utc: str) -> float:
+    return round((datetime.fromisoformat(later_utc) - datetime.fromisoformat(earlier_utc)).total_seconds(), 3)
+
+
+def _send_one(port, s, model, max_tokens, index, phase, ready_utc, **extra) -> dict:
+    sent = _now()
+    res = send_chat(port, model, s.messages_for_turn(0), max_tokens)
+    return {"type": "request", "index": index, "phase": phase, "e_source": "cached_tokens",
+            "session": s.session_id, "turn": 0, "prefix_id": s.prefix_id, **res,
+            "sent_utc": sent, "done_utc": _now(), "since_ready_s": seconds_between(sent, ready_utc), **extra}
+
+
+def send_burst(port: int, sessions, model: str, max_tokens: int, start_index: int, ready_utc: str) -> list[dict]:
     """Send turn 0 of every session at the same moment, one thread each."""
     barrier = threading.Barrier(len(sessions))
 
     def one(offset_session):
         offset, s = offset_session
         barrier.wait()
-        sent = _now()
-        res = send_chat(port, model, s.messages_for_turn(0), max_tokens)
-        return {"type": "request", "index": start_index + offset, "phase": "burst", "e_source": "cached_tokens",
-                "session": s.session_id, "turn": 0, "prefix_id": s.prefix_id, **res,
-                "sent_utc": sent, "done_utc": _now()}
+        return _send_one(port, s, model, max_tokens, start_index + offset, "burst", ready_utc)
 
     with ThreadPoolExecutor(max_workers=len(sessions)) as pool:
         return list(pool.map(one, enumerate(sessions)))
 
 
-def run_burst(kube: Kube, engines, args) -> int:
+def send_stream(port: int, sessions, model: str, max_tokens: int, rate: float, start_index: int,
+                ready_utc: str) -> list[dict]:
+    """Send turn 0 of session i at i/rate seconds, open-loop: no request waits for an earlier one."""
+    t0 = time.monotonic() + 0.2
+
+    def one(offset, s):
+        scheduled = offset / rate
+        time.sleep(max(0.0, t0 + scheduled - time.monotonic()))
+        return _send_one(port, s, model, max_tokens, start_index + offset, "stream", ready_utc,
+                         scheduled_s=round(scheduled, 3))
+
+    with ThreadPoolExecutor(max_workers=len(sessions)) as pool:
+        futures = [pool.submit(one, i, s) for i, s in enumerate(sessions)]
+        return [f.result() for f in futures]
+
+
+def publisher_resets(lines: list[str], pod: str, year: int) -> list[str]:
+    """Gateway times of its 'KV event publisher <ns>/<pod> restarted' lines."""
+    return [t for line in lines
+            if re.search(r"KV event publisher \S+/" + re.escape(pod) + r" restarted", line)
+            and (t := klog_time(line, year))]
+
+
+def routed_utc(record: dict) -> str | None:
+    """The gateway's own time of a request's routing decision (its last routing record)."""
+    return (record.get("gateway") or [{}])[-1].get("logged_utc")
+
+
+def window_summary(results: list[dict], records: list[dict], phase: str, victim: str, cold_pod: str,
+                   held: list[int], reset_utc: str | None) -> dict:
+    """What a burst or stream run reports (docs/design.md, section 4).
+
+    - held_routed_to_cold: phase requests for a prefix the victim held that went
+      to the cold pod (the restarted victim, or the replacement of a deleted one);
+    - routed_before_reset: phase requests the gateway routed before the victim's
+      first publisher reset after the fault, and how many of them were over on
+      the victim. Both times are the gateway's log times, so the laptop's clock
+      does not enter. None when no reset was logged (always so for delete_pod).
+    - over_elsewhere: overs on any other pod. In a stream a prefix repeats, and a
+      repeat routed while the earlier request is still running can be over
+      without any stale state.
+    """
+    by_index = {r["index"]: r for r in records}
+    rows = [(r, by_index[r["index"]]) for r in results if r["phase"] == phase]
+    held_rows = [(c, r) for c, r in rows if r["prefix_id"] in held]
+    routed = [routed_utc(r) for _, r in rows if routed_utc(r)]
+    first_routed = min(routed, key=datetime.fromisoformat, default=None)
+    out = {
+        "type": "summary", "phase": phase, "victim": victim, "cold_pod": cold_pod, "victim_prefixes": held,
+        "counts": dict(Counter(c["kind"] for c, _ in rows)),
+        "gateway_record_kinds": dict(Counter(r["gateway"][-1].get("msg") for _, r in rows if r.get("gateway"))),
+        "over_on_victim": sum(1 for c, _ in rows if c["kind"] == "over" and c["target_pod"] == victim),
+        "over_elsewhere": sum(1 for c, _ in rows if c["kind"] == "over" and c["target_pod"] != victim),
+        "held_requests": len(held_rows),
+        "held_routed_to_cold": sum(1 for c, _ in held_rows if c["target_pod"] == cold_pod),
+        "reset_utc": reset_utc,
+        "first_routed_utc": first_routed,
+        "first_routed_to_reset_s": None, "routed_before_reset": None, "over_on_victim_before_reset": None,
+    }
+    if reset_utc:
+        reset = datetime.fromisoformat(reset_utc)
+        before = [(c, r) for c, r in rows if routed_utc(r) and datetime.fromisoformat(routed_utc(r)) < reset]
+        out.update(
+            first_routed_to_reset_s=seconds_between(reset_utc, first_routed) if first_routed else None,
+            routed_before_reset=len(before),
+            over_on_victim_before_reset=sum(1 for c, _ in before if c["kind"] == "over" and c["target_pod"] == victim))
+    return out
+
+
+def warm_order(sessions, seed: int) -> list[tuple[int, int]]:
+    """Each session's turn 0 twice in a row, sessions in a seed-shuffled order."""
+    ids = [s.session_id for s in sessions]
+    random.Random(f"warm-order-{seed}").shuffle(ids)
+    return [(sid, 0) for sid in ids for _ in range(2)]
+
+
+def warm_and_fault(kube: Kube, port: int, engines, args, warm) -> tuple[list[dict], dict, str, list[int]]:
+    """Warm K prefixes, then inject args.burst_fault into the pod that holds the most of them."""
+    records = replay_requests(kube, port, engines, warm, warm_order(warm, args.seed), args.model,
+                              args.max_tokens, phase="warm")
+    holders = prefix_holders(records)
+    victim = pick_victim(holders)
+    held = sorted(p for p, pod in holders.items() if pod == victim)
+    print(f"\n-- {args.burst_fault} on {victim} (holds prefixes {held}) --")
+    if args.burst_fault == "delete_pod":
+        fault = faults.delete_pod(kube, victim, args.engine_selector)
+    else:
+        fault = faults.restart_container(kube, victim)
+    fault.update(prefix_holders=holders, victim_prefixes=held)
+    print(f"   ready at {fault['ready_utc']}")
+    return records, fault, victim, held
+
+
+def finish_run(kube: Kube, args, run: dict, fault: dict, started: datetime, extra_rows: list[dict],
+               records: list[dict], name: str) -> tuple[list[dict], Path]:
+    run["requests_without_gateway_record"] = attach_gateway_views(kube, records, run["started_utc"])
+    lines = kube.gateway_logs(run["started_utc"])
+    fault["gateway_log"] = [line for line in lines if GATEWAY_EVENT.search(line)]
+    # injected_utc is this machine's time and the resets are the gateway's; the
+    # restart takes far longer than any clock skew (run["node_clock_skew_s"]).
+    after_fault = [t for t in publisher_resets(lines, fault["pod"], started.year)
+                   if datetime.fromisoformat(t) > datetime.fromisoformat(fault["injected_utc"])]
+    fault["publisher_resets_utc"] = after_fault
+    rows = [run, fault, *extra_rows, *records]
+    return rows, write_run(args.out, started, name, rows)
+
+
+def run_window(kube: Kube, engines, args) -> int:
+    """The burst and stream scenarios: warm, fault, then requests inside the window."""
     k = args.burst_prefixes
+    salt = args.prefix_salt
     started = datetime.now(timezone.utc)
-    run = run_meta(kube, engines, args, started, "scenario:burst")
-    warm = build_sessions(k, k, 1, args.facts, args.seed)
-    burst = renumber(build_sessions(k, k, 1, args.facts, args.seed + 1), 1000)
+    run = run_meta(kube, engines, args, started, f"scenario:{args.fault}")
+    warm = build_sessions(k, k, 1, args.facts, args.seed, prefix_salt=salt)
+    n = k if args.fault == "burst" else round(args.rate * args.stream_s)
+    phase_sessions = renumber(build_sessions(n, k, 1, args.facts, args.seed + 1, prefix_salt=salt), 1000)
 
     with gateway_port(kube) as port:
-        order = [(s.session_id, 0) for s in warm for _ in range(2)]
-        records = replay_requests(kube, port, engines, warm, order, args.model, args.max_tokens, phase="warm")
-        holders = prefix_holders(records)
-        victim = pick_victim(holders)
-        held = sorted(p for p, pod in holders.items() if pod == victim)
-        print(f"\n-- restart_container on {victim} (holds prefixes {held}) --")
-        fault = faults.restart_container(kube, victim)
-        print(f"   ready at {fault['ready_utc']}; settling {args.settle_s}s\n")
+        records, fault, victim, held = warm_and_fault(kube, port, engines, args, warm)
+        print(f"   settling {args.settle_s}s\n")
         time.sleep(args.settle_s)
-        fault.update(settle_s=args.settle_s, prefix_holders=holders, victim_prefixes=held)
+        fault["settle_s"] = args.settle_s
+        cold_pod = fault.get("replacement", victim)
 
         engines_after = kube.pods(args.engine_selector)
         before = {p.name: kube.engine_counters(p.name) for p in engines_after}
-        burst_records = send_burst(port, burst, args.model, args.max_tokens, start_index=len(records))
+        if args.fault == "burst":
+            phase_records = send_burst(port, phase_sessions, args.model, args.max_tokens, len(records),
+                                       fault["ready_utc"])
+        else:
+            phase_records = send_stream(port, phase_sessions, args.model, args.max_tokens, args.rate, len(records),
+                                        fault["ready_utc"])
         after = {p.name: kube.engine_counters(p.name) for p in engines_after}
-        records += burst_records
+        records += phase_records
 
     hit = "vllm:prefix_cache_hits_total"
-    checks = {"type": "checks", "warm_mismatches": warm_check([r for r in records if r["phase"] == "warm"]),
-              "burst": burst_check(burst_records, {n: after[n][hit] - before[n][hit] for n in after})}
-    checks["ok"] = not checks["warm_mismatches"] and all(c["ok"] for c in checks["burst"].values())
+    warm_records = [r for r in records if r["phase"] == "warm"]
+    checks = {"type": "checks", "warm_mismatches": warm_check(warm_records),
+              "stale_prefixes": fresh_check(warm_records),
+              "phase": burst_check(phase_records, {n: after[n][hit] - before[n][hit] for n in after})}
+    checks["ok"] = (not checks["warm_mismatches"] and not checks["stale_prefixes"]
+                    and all(c["ok"] for c in checks["phase"].values()))
+    rows, path = finish_run(kube, args, run, fault, started, [checks], records, f"scenario-{args.fault}")
 
-    run["requests_without_gateway_record"] = attach_gateway_views(kube, records, run["started_utc"])
-    fault["gateway_log"] = [line for line in kube.gateway_logs(run["started_utc"]) if GATEWAY_EVENT.search(line)]
-    rows = [run, fault, checks, *records]
-    path = write_run(args.out, started, "scenario-burst", rows)
-
-    for r in burst_records:
-        print(f"{r['index']:3d} burst p{r['prefix_id']} {r['status']} -> {r['target_pod']} "
-              f"prompt={r['prompt_tokens']} cached={r['cached_tokens']} sent={r['sent_utc']} done={r['done_utc']}")
-    print(f"\nchecks: warm mismatches={len(checks['warm_mismatches'])}, burst per pod={checks['burst']}")
-    print("gateway restart/reset lines:")
-    for line in fault["gateway_log"]:
-        if re.search(r"restarted|resetting", line):
-            print("   " + line)
+    for r in phase_records:
+        print(f"{r['index']:4d} {r['phase']} p{r['prefix_id']} {r['status']} -> {r['target_pod']} "
+              f"cached={r['cached_tokens']} since_ready={r['since_ready_s']}s")
+    print(f"\nchecks: warm mismatches={len(checks['warm_mismatches'])}, "
+          f"stale prefixes={checks['stale_prefixes']}, per pod={checks['phase']}")
+    print(f"publisher resets of {fault['pod']} after the fault: {fault['publisher_resets_utc']}")
     if not checks["ok"]:
         print(f"\nRUN FAILED a consistency check; not classified (docs/design.md, section 4). wrote {path}")
         return 2
 
     results, _ = compare_run(rows)
-    burst_results = [r for r in results if r["phase"] == "burst"]
+    resets = fault["publisher_resets_utc"]
+    summary = window_summary(results, records, phase_records[0]["phase"], victim, cold_pod, held,
+                             resets[0] if resets else None)
+    summary.update(fault=args.burst_fault, rate=args.rate if args.fault == "stream" else None, k=k)
+    with path.open("a") as f:
+        f.write(json.dumps(summary) + "\n")
     print()
-    for r in burst_results:
+    for r in results:
+        if r["phase"] != "warm":
+            detail = f"B={r['B']} G={r['G']} E={r['E']}" if "B" in r else r.get("reason", "")
+            print(f"{r['index']:4d} {r['phase']} {r['kind']:5s} {r['target_pod']} {detail}")
+    print("\n" + json.dumps({k2: v for k2, v in summary.items() if k2 != "type"}))
+    print(f"wrote {path}")
+    return 0
+
+
+def run_idle(kube: Kube, engines, args) -> int:
+    """Warm, restart, leave every engine idle for args.idle_s, then ask for the victim's prefixes."""
+    k = args.burst_prefixes
+    salt = args.prefix_salt
+    started = datetime.now(timezone.utc)
+    run = run_meta(kube, engines, args, started, "scenario:idle")
+    warm = build_sessions(k, k, 1, args.facts, args.seed, prefix_salt=salt)
+    later = renumber(build_sessions(k, k, 1, args.facts, args.seed + 1, prefix_salt=salt), 1000)
+
+    with gateway_port(kube) as port:
+        records, fault, victim, held = warm_and_fault(kube, port, engines, args, warm)
+        print(f"   idle {args.idle_s}s\n")
+        time.sleep(args.idle_s)
+        fault["idle_s"] = args.idle_s
+        after_start = _now()
+        later = [s for s in later if s.prefix_id in held]
+        records += replay_requests(kube, port, kube.pods(args.engine_selector), later,
+                                   [(s.session_id, 0) for s in later], args.model, args.max_tokens,
+                                   phase="after_idle", start_index=len(records))
+
+    warm_records = [r for r in records if r["phase"] == "warm"]
+    checks = {"type": "checks", "warm_mismatches": warm_check(warm_records),
+              "stale_prefixes": fresh_check(warm_records)}
+    checks["ok"] = not checks["warm_mismatches"] and not checks["stale_prefixes"]
+    rows, path = finish_run(kube, args, run, fault, started, [checks], records, "scenario-idle")
+    print(f"\nchecks: warm mismatches={len(checks['warm_mismatches'])}, stale prefixes={checks['stale_prefixes']}")
+    print(f"publisher resets of {fault['pod']} after the fault: {fault['publisher_resets_utc']}")
+    if not checks["ok"]:
+        print(f"\nRUN FAILED a consistency check; not classified (docs/design.md, section 4). wrote {path}")
+        return 2
+    results, _ = compare_run(rows)
+    resets = fault["publisher_resets_utc"]
+    after_idle = [r for r in results if r["phase"] == "after_idle"]
+    first = after_idle[0] if after_idle else None
+    summary = {"type": "summary", "phase": "after_idle", "victim": victim, "victim_prefixes": held,
+               "idle_s": args.idle_s, "after_start_utc": after_start,
+               "reset_during_idle": any(datetime.fromisoformat(t) < datetime.fromisoformat(after_start)
+                                        for t in resets),
+               "reset_utc": resets[0] if resets else None,
+               "first": first, "counts": dict(Counter(r["kind"] for r in after_idle))}
+    with path.open("a") as f:
+        f.write(json.dumps(summary) + "\n")
+    for r in after_idle:
         detail = f"B={r['B']} G={r['G']} E={r['E']}" if "B" in r else r.get("reason", "")
-        print(f"{r['index']:3d} burst {r['kind']:5s} {r['target_pod']} {detail}")
-    counts = Counter(r["kind"] for r in burst_results)
-    victim_over = sum(1 for r in burst_results if r["target_pod"] == victim and r["kind"] == "over")
-    print(f"\nK={k}, victim held {len(held)}; burst: " + ", ".join(
-        f"{kind}={counts.get(kind, 0)}" for kind in ("match", "over", "under", "skip"))
-        + f"; over on the victim={victim_over}")
+        print(f"{r['index']:4d} after_idle {r['kind']:5s} {r['target_pod']} {detail}")
+    print("\n" + json.dumps({k2: v for k2, v in summary.items() if k2 != "type"}))
     print(f"wrote {path}")
     return 0
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Run a fault scenario and classify every request.")
-    ap.add_argument("fault", choices=sorted([*FAULTS, "burst"]))
+    ap.add_argument("fault", choices=sorted([*FAULTS, "burst", "stream", "idle"]))
     ap.add_argument("--settle-s", type=float, default=5.0,
                     help="seconds to wait after the faulted engine is ready, before the 'after' phase")
-    ap.add_argument("--burst-prefixes", type=int, default=12, help="K, the number of prefixes in the burst scenario")
+    ap.add_argument("--burst-prefixes", type=int, default=12,
+                    help="K, the number of prefixes in the burst, stream and idle scenarios")
+    ap.add_argument("--burst-fault", choices=sorted(FAULTS), default="restart_container",
+                    help="fault in the burst, stream and idle scenarios (delete_pod is the A3 control)")
+    ap.add_argument("--rate", type=float, default=1.0, help="stream: requests per second")
+    ap.add_argument("--stream-s", type=float, default=15.0, help="stream: seconds of requests")
+    ap.add_argument("--idle-s", type=float, default=300.0, help="idle: seconds with no request after Ready")
+    ap.add_argument("--prefix-salt", help="burst, stream and idle: salt for the prefix text "
+                    "(default: scenario, fault, rate and seed; pass a new one for a rerun on the same engines)")
     add_workload_args(ap)
     ap.set_defaults(turns=2)
     args = ap.parse_args(argv)
 
     kube = Kube(args.context)
+    if args.fault in ("burst", "stream", "idle"):
+        if args.prefix_salt is None:
+            args.prefix_salt = default_salt(args, kube.gateway_config()["auto_blend"])
+    elif args.prefix_salt is not None:
+        ap.error("--prefix-salt applies only to burst, stream and idle")
     engines = kube.pods(args.engine_selector)
     if len(engines) < 2:
         print(f"need at least two engine pods matching {args.engine_selector}", file=sys.stderr)
         return 1
-    if args.fault == "burst":
-        return run_burst(kube, engines, args)
+    if args.fault in ("burst", "stream"):
+        return run_window(kube, engines, args)
+    if args.fault == "idle":
+        return run_idle(kube, engines, args)
 
     started = datetime.now(timezone.utc)
     run = run_meta(kube, engines, args, started, f"scenario:{args.fault}")

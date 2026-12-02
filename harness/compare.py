@@ -4,7 +4,9 @@ The definition is in docs/design.md, section 4. For a request routed to pod P,
 with engine block size S:
 
     B = floor(prompt_tokens / S)                 full blocks in the prompt
-    G = the gateway's match percentage for P     (0 if P is not in matched_pods)
+    G = the gateway's match percentage for P     (0 if P is not in matched_pods;
+                                                  with the default blend, P's raw
+                                                  prefix-cache score)
     E = floor(100 * floor(hit_tokens_P / S) / B) the engine's actual hit, on G's scale
 
     G == E  match
@@ -31,17 +33,28 @@ import sys
 from collections import Counter
 from pathlib import Path
 
+from harness.cluster import MULTI_STRATEGY
+
 
 def gateway_percent(record: dict) -> int | None:
-    """G for the pod the request was routed to, or None without a gateway record.
+    """G for the pod the request was routed to, or None if the gateway logged none.
 
     The last log record of a request is the router's final decision (a skip can
     be followed by a fallback). Its matched_pods keys are namespace/name.
+
+    Under the default blend the record is the multi-strategy decision, and G is
+    the target pod's raw prefix-cache score: the kvSync scorer's match
+    percentage, 0 for every pod when none matched (docs/design.md, section 4).
+    None when that score is missing (N/A: the scorer failed).
     """
     if not record.get("gateway"):
         return None
-    matched = record["gateway"][-1].get("matched_pods") or {}
+    last = record["gateway"][-1]
     target = record.get("target_pod") or ""
+    if last.get("msg") == MULTI_STRATEGY:
+        raw = (last.get("prefix_cache_raw") or {}).get(target)
+        return None if raw is None else int(round(raw))
+    matched = last.get("matched_pods") or {}
     for key, pct in matched.items():
         if key.rsplit("/", 1)[-1] == target:
             return int(pct)
@@ -54,7 +67,8 @@ def classify(record: dict, block_size: int) -> dict:
         return {**out, "kind": "skip", "reason": "request failed"}
     g = gateway_percent(record)
     if g is None:
-        return {**out, "kind": "skip", "reason": "no gateway record"}
+        reason = "no prefix-cache score for the target" if record.get("gateway") else "no gateway record"
+        return {**out, "kind": "skip", "reason": reason}
     b = (record.get("prompt_tokens") or 0) // block_size
     if b == 0:
         return {**out, "kind": "skip", "reason": "no full block"}

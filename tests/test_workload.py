@@ -39,3 +39,16 @@ def test_turn_needs_earlier_replies():
 def test_interleaved_order_sends_turns_in_rounds():
     sessions = build_sessions(3, 1, 2, 5, seed=0)
     assert interleaved_order(sessions, 2) == [(0, 0), (1, 0), (2, 0), (0, 1), (1, 1), (2, 1)]
+
+
+def test_without_a_salt_prefixes_depend_only_on_the_id():
+    assert build_sessions(2, 2, 1, 5, seed=0)[1].system_prompt == build_sessions(2, 2, 1, 5, seed=9)[1].system_prompt
+
+
+def test_a_salt_changes_the_prefix_text_but_keeps_it_shared():
+    a = build_sessions(4, 2, 1, 5, seed=0, prefix_salt="seed-0")
+    b = build_sessions(4, 2, 1, 5, seed=1, prefix_salt="seed-1")
+    assert a[0].system_prompt == a[2].system_prompt
+    assert a[0].system_prompt != b[0].system_prompt
+    assert a[0].system_prompt != shared_prefix(0, 5)
+    assert a[0].system_prompt.split(".")[0] != a[1].system_prompt.split(".")[0]

@@ -31,7 +31,7 @@ LOGS = [
 
 
 def test_parse_route_logs():
-    got = parse_route_logs(LOGS)
+    got = parse_route_logs(LOGS, year=2026)
     assert set(got) == {"abc-1", "abc-2"}
     rec = got["abc-1"][0]
     assert rec["msg"] == "prefix_cache_matched_pods"
@@ -39,3 +39,48 @@ def test_parse_route_logs():
     assert rec["matched_pods"] == {"default/vllm-a": 100, "default/vllm-b": 40}
     assert got["abc-2"][0]["matched_pods"] == {}
     assert got["abc-2"][0]["pod_request_count"] == {"default/vllm-a": 0, "default/vllm-b": 0}
+    assert rec["logged_utc"] == "2026-12-01T03:10:00.000+00:00"
+
+
+# Real lines from the gateway at 5eb34877ee63 with the default blend (2026-12-02).
+MULTI = [
+    "I1202 16:23:29.897122       1 router.go:670] Multi-strategy routing decision for request "
+    "[94c42c4d-7a5b-49f7-a8aa-994e21dfa679]. Selected target pod: [vllm-smollm2-5ddb99cc97-5mxjm]. "
+    "Candidate pod details:",
+    "  [*] Pod: vllm-smollm2-5ddb99cc97-5mxjm  | FinalScore: 1.0000 | Outstanding: 0    | Details: "
+    "prefix-cache(raw:100.00, norm:1.00, weight:0.556), load-balance(raw:0.00, norm:1.00, weight:0.444)",
+    "  [ ] Pod: vllm-smollm2-5ddb99cc97-526nz  | FinalScore: 0.4444 | Outstanding: 0    | Details: "
+    "prefix-cache(raw:0.00, norm:0.00, weight:0.000), load-balance(raw:0.00, norm:1.00, weight:0.444)",
+    'I1202 16:23:29.897175       1 gateway_req_body.go:234] "request_start" '
+    'request_id="94c42c4d-7a5b-49f7-a8aa-994e21dfa679" target_pod="vllm-smollm2-5ddb99cc97-5mxjm"',
+]
+
+
+def test_parse_multi_strategy_record():
+    got = parse_route_logs(MULTI, year=2026)
+    assert list(got) == ["94c42c4d-7a5b-49f7-a8aa-994e21dfa679"]
+    (rec,) = got["94c42c4d-7a5b-49f7-a8aa-994e21dfa679"]
+    assert rec["msg"] == "multi_strategy_decision"
+    assert rec["target_pod"] == "vllm-smollm2-5ddb99cc97-5mxjm"
+    assert rec["prefix_cache_raw"] == {"vllm-smollm2-5ddb99cc97-5mxjm": 100.0, "vllm-smollm2-5ddb99cc97-526nz": 0.0}
+    assert rec["final_scores"]["vllm-smollm2-5ddb99cc97-526nz"] == 0.4444
+    assert rec["outstanding"] == {"vllm-smollm2-5ddb99cc97-5mxjm": 0, "vllm-smollm2-5ddb99cc97-526nz": 0}
+    assert rec["logged_utc"] == "2026-12-02T16:23:29.897+00:00"
+
+
+def test_parse_multi_strategy_na_score():
+    # Constructed, not captured: a scorer that fails logs raw:N/A on every pod
+    # (router.go, scoreAndRank), and the router prints Outstanding: N/A when the
+    # cache is unavailable.
+    head = MULTI[0]
+    na = ("  [*] Pod: vllm-smollm2-5ddb99cc97-5mxjm  | FinalScore: 0.4444 | Outstanding: N/A  | Details: "
+          "prefix-cache(raw:N/A, norm:0.00, weight:0.000), load-balance(raw:0.00, norm:1.00, weight:0.444)")
+    (rec,) = parse_route_logs([head, na])["94c42c4d-7a5b-49f7-a8aa-994e21dfa679"]
+    assert rec["prefix_cache_raw"] == {"vllm-smollm2-5ddb99cc97-5mxjm": None}
+    assert rec["outstanding"] == {"vllm-smollm2-5ddb99cc97-5mxjm": None}
+    assert "logged_utc" not in rec
+
+
+def test_multi_strategy_record_does_not_swallow_the_next_record():
+    got = parse_route_logs(MULTI[:2] + LOGS[:1])
+    assert set(got) == {"94c42c4d-7a5b-49f7-a8aa-994e21dfa679", "abc-1"}

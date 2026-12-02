@@ -70,3 +70,21 @@ def test_overlapping_request_uses_cached_tokens_not_the_counter_delta():
 def test_overlapping_request_without_cached_tokens_is_skipped():
     r = rec(g=100) | {"e_source": "cached_tokens", "cached_tokens": None}
     assert classify(r, 128)["kind"] == "skip"
+
+
+def blend(raw, target="vllm-a"):
+    r = rec(g=None)
+    r["gateway"] = [{"msg": "multi_strategy_decision", "prefix_cache_raw": raw, "target_pod": target}]
+    return r
+
+
+def test_blend_g_is_the_target_pods_raw_prefix_cache_score():
+    assert gateway_percent(blend({"vllm-a": 100.0, "vllm-b": 0.0})) == 100
+    assert classify(blend({"vllm-a": 100.0}, ), 128) | {} == {"index": 0, "phase": None, "target_pod": "vllm-a",
+                                                            "kind": "over", "B": 7, "G": 100, "E": 85}
+
+
+def test_blend_without_a_score_for_the_target_is_skipped():
+    got = classify(blend({"vllm-a": None, "vllm-b": 0.0}), 128)
+    assert got["kind"] == "skip" and got["reason"] == "no prefix-cache score for the target"
+    assert classify(blend({"vllm-b": 0.0}), 128)["kind"] == "skip"

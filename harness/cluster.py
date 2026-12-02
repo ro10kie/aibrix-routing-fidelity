@@ -10,6 +10,7 @@ import subprocess
 import time
 from contextlib import contextmanager
 from dataclasses import dataclass
+from datetime import datetime, timezone
 
 ENGINE_COUNTERS = ("vllm:prefix_cache_queries_total", "vllm:prefix_cache_hits_total")
 
@@ -63,6 +64,34 @@ class Kube:
         )
         return out.splitlines()
 
+    def gateway_config(self) -> dict:
+        """The running gateway plugin pod's args and AIBRIX_* env.
+
+        Read from the pods, not the Deployment: right after an apply, the old
+        pod can still be serving. Fails unless exactly one gateway pod exists
+        and it is Ready, so a run never starts during a rollout.
+        """
+        pods = json.loads(self.run("get", "pods", "-l", "app=gateway-plugins", "-o", "json",
+                                   namespace="aibrix-system"))["items"]
+        live = [p for p in pods if not p["metadata"].get("deletionTimestamp")]
+        ready = [p for p in live if any(c["type"] == "Ready" and c["status"] == "True"
+                                        for c in p.get("status", {}).get("conditions", []))]
+        if len(live) != 1 or len(ready) != 1:
+            raise RuntimeError(f"expected one Ready gateway pod, found {len(live)} pods, {len(ready)} Ready")
+        pod = ready[0]
+        c = next(c for c in pod["spec"]["containers"] if c["name"] == "gateway-plugin")
+        env = {e["name"]: e.get("value") for e in c.get("env", []) if e["name"].startswith("AIBRIX_")}
+        return {"pod": pod["metadata"]["name"], "args": c.get("args", []), "env": env,
+                "auto_blend": auto_blend_on(env)}
+
+    def node_clock_skew_s(self, node: str = "aibrix-rf-control-plane") -> float:
+        """The kind node's clock (which the gateway's log times use) minus this machine's, in seconds."""
+        t0 = time.time()
+        out = subprocess.run(["docker", "exec", node, "date", "+%s.%N"], check=True,
+                             capture_output=True, text=True).stdout.strip()
+        t1 = time.time()
+        return round(float(out) - (t0 + t1) / 2, 3)
+
     def gateway_service(self) -> str:
         return self.run(
             "get", "svc", "-l", "gateway.envoyproxy.io/owning-gateway-name=aibrix-eg",
@@ -93,6 +122,20 @@ class Kube:
         finally:
             proc.terminate()
             proc.wait(timeout=5)
+
+
+def auto_blend_on(env: dict[str, str | None]) -> bool:
+    """Whether a bare prefix-cache request gets the load-balance blend.
+
+    appendLoadBalanceBlend (pkg/plugins/gateway/algorithms/router.go) adds
+    nothing when AIBRIX_ROUTING_AUTO_BLEND_LOAD_BALANCE_WEIGHT (default 1) is 0;
+    otherwise a bare prefix-cache request gets load-balance at
+    AIBRIX_ROUTING_AUTO_BLEND_PREFIX_CACHE_LOAD_BALANCE_WEIGHT (default 4).
+    cluster/aibrix-kvsync sets both to 0. A model config profile can override
+    these; the harness does not use one.
+    """
+    return (env.get("AIBRIX_ROUTING_AUTO_BLEND_LOAD_BALANCE_WEIGHT", "1") != "0"
+            and env.get("AIBRIX_ROUTING_AUTO_BLEND_PREFIX_CACHE_LOAD_BALANCE_WEIGHT", "4") != "0")
 
 
 _BLOCK_SIZE = re.compile(r'^vllm:cache_config_info\{[^}]*\bblock_size="(\d+)"', re.M)
@@ -138,19 +181,76 @@ def _value(raw: str):
     return raw
 
 
-def parse_route_logs(lines: list[str]) -> dict[str, list[dict]]:
-    """The prefix-cache router's per-request log records, keyed by request ID.
+# The blended path (multi-strategy router, pkg/plugins/gateway/algorithms/router.go)
+# logs one multi-line record per request at verbosity 4:
+# I1202 16:23:29.897122  1 router.go:670] Multi-strategy routing decision for request [<id>]. Selected target pod: [<pod>]. Candidate pod details:
+#   [*] Pod: <pod>  | FinalScore: 1.0000 | Outstanding: 0    | Details: prefix-cache(raw:100.00, norm:1.00, weight:0.556), load-balance(...)
+MULTI_STRATEGY = "multi_strategy_decision"
+_MULTI_HEAD = re.compile(r"\] Multi-strategy routing decision for request \[(?P<rid>[^\]]*)\]\. "
+                         r"Selected target pod: \[(?P<target>[^\]]*)\]")
+_MULTI_POD = re.compile(r"^\s+\[(?P<flag>[* ])\] Pod: (?P<pod>\S+)\s*\| FinalScore: (?P<final>\S+) \| "
+                        r"Outstanding: (?P<out>\S+)\s*\| Details: (?P<details>.*)$")
+_PREFIX_RAW = re.compile(r"\bprefix-cache\(raw:(?P<raw>[^,]+),")
 
-    A request can have more than one record (for example skip, then fallback),
-    so each key maps to a list in log order.
+
+def _multi_strategy_record(head: re.Match, pod_lines: list[re.Match]) -> dict:
+    raw, final, outstanding, details = {}, {}, {}, {}
+    for m in pod_lines:
+        pod = m.group("pod")
+        r = _PREFIX_RAW.search(m.group("details"))
+        raw[pod] = float(r.group("raw")) if r and r.group("raw") != "N/A" else None
+        final[pod] = float(m.group("final"))
+        outstanding[pod] = int(m.group("out")) if m.group("out").isdigit() else None
+        details[pod] = m.group("details")
+    return {"msg": MULTI_STRATEGY, "request_id": head.group("rid"), "target_pod": head.group("target"),
+            "prefix_cache_raw": raw, "final_scores": final, "outstanding": outstanding, "details": details}
+
+
+_KLOG_TIME = re.compile(r"^[IWEF](\d\d)(\d\d) (\d\d):(\d\d):(\d\d)\.(\d+)")
+
+
+def klog_time(line: str, year: int) -> str | None:
+    """The UTC time of a klog line as ISO 8601; klog lines carry no year, so it is passed in."""
+    m = _KLOG_TIME.match(line)
+    if not m:
+        return None
+    mo, d, h, mi, sec, frac = m.groups()
+    t = datetime(year, int(mo), int(d), int(h), int(mi), int(sec), int(frac[:6].ljust(6, "0")), tzinfo=timezone.utc)
+    return t.isoformat(timespec="milliseconds")
+
+
+def parse_route_logs(lines: list[str], year: int | None = None) -> dict[str, list[dict]]:
+    """The gateway's per-request routing records, keyed by request ID.
+
+    Two kinds: the prefix-cache router's own records (blend off), and the
+    multi-strategy record of the blended path, whose per-pod lines follow its
+    first line. A request can have more than one record (for example skip,
+    then fallback), so each key maps to a list in log order. With a year, each
+    record gets logged_utc, the gateway's own time of the routing decision.
     """
     by_request: dict[str, list[dict]] = {}
-    for line in lines:
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        i += 1
+        head = _MULTI_HEAD.search(line)
+        if head:
+            pod_lines = []
+            while i < len(lines) and (m := _MULTI_POD.match(lines[i])):
+                pod_lines.append(m)
+                i += 1
+            rec = _multi_strategy_record(head, pod_lines)
+            if year is not None:
+                rec["logged_utc"] = klog_time(line, year)
+            by_request.setdefault(head.group("rid"), []).append(rec)
+            continue
         m = _MSG.search(line)
         if not m or m.group("msg") not in ROUTE_MESSAGES:
             continue
         fields = {k: _value(v) for k, v in _KV.findall(m.group("rest"))}
         fields["msg"] = m.group("msg")
+        if year is not None:
+            fields["logged_utc"] = klog_time(line, year)
         rid = fields.get("request_id")
         if rid:
             by_request.setdefault(rid, []).append(fields)

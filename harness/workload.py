@@ -50,11 +50,16 @@ class Session:
         return msgs
 
 
-def shared_prefix(prefix_id: int, n_facts: int) -> str:
-    """A deterministic system prompt. Different prefix IDs differ from the first sentence."""
+def shared_prefix(prefix_id: int, n_facts: int, salt: str | None = None) -> str:
+    """A deterministic system prompt. Different prefix IDs differ from the first sentence.
+
+    Without a salt the text depends only on the prefix ID, so every run uses the
+    same prefixes. With a salt (the burst-style scenarios pass the run's seed)
+    the facts differ between salts too.
+    """
     topic = TOPICS[prefix_id % len(TOPICS)]
     lines = [f"You are reference assistant number {prefix_id}, an expert in {topic}."]
-    rng = random.Random(f"prefix-{prefix_id}")
+    rng = random.Random(f"prefix-{prefix_id}" if salt is None else f"prefix-{salt}-{prefix_id}")
     for i in range(n_facts):
         a, b = rng.randint(10, 999), rng.randint(10, 999)
         lines.append(f"Note {i} on {topic}: record {a} is filed under shelf {b}.")
@@ -67,11 +72,12 @@ def build_sessions(
     n_turns: int,
     n_facts: int,
     seed: int,
+    prefix_salt: str | None = None,
 ) -> list[Session]:
     if n_prefixes < 1 or n_sessions < 1 or n_turns < 1:
         raise ValueError("n_sessions, n_prefixes and n_turns must be at least 1")
     rng = random.Random(seed)
-    prefixes = [shared_prefix(p, n_facts) for p in range(n_prefixes)]
+    prefixes = [shared_prefix(p, n_facts, prefix_salt) for p in range(n_prefixes)]
     sessions = []
     for s in range(n_sessions):
         p = s % n_prefixes

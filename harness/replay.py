@@ -50,6 +50,10 @@ def send_chat(port: int, model: str, messages: list[dict], max_tokens: int, time
             status, headers, payload = resp.status, resp.headers, resp.read()
     except urllib.error.HTTPError as e:
         status, headers, payload = e.code, e.headers, e.read()
+    except (urllib.error.URLError, OSError) as e:  # timeout or connection reset: recorded as a failed request
+        return {"status": None, "latency_s": round(time.monotonic() - start, 4), "request_id": None,
+                "target_pod": None, "prompt_tokens": None, "cached_tokens": None, "reply": "",
+                "error": f"{type(e).__name__}: {e}"}
     latency = time.monotonic() - start
     try:
         data = json.loads(payload)
@@ -103,6 +107,8 @@ def run_meta(kube: Kube, engines, args: argparse.Namespace, started: datetime, k
         "aibrix_commit": aibrix_commit(),
         "context": kube.context,
         "block_size": kube.engine_block_size(engines[0].name),
+        "gateway_config": kube.gateway_config(),
+        "node_clock_skew_s": kube.node_clock_skew_s(),
         "engines": [p.__dict__ for p in engines],
         "args": {k: (str(v) if isinstance(v, Path) else v) for k, v in vars(args).items()},
     }
@@ -143,7 +149,7 @@ def replay_requests(kube: Kube, port: int, engines, sessions, order, model: str,
 def attach_gateway_views(kube: Kube, records: list[dict], since_rfc3339: str) -> int:
     """Join the gateway's per-request log records by request ID. Returns how many have none."""
     time.sleep(2)  # let the gateway flush its log lines
-    routes = parse_route_logs(kube.gateway_logs(since_rfc3339))
+    routes = parse_route_logs(kube.gateway_logs(since_rfc3339), datetime.fromisoformat(since_rfc3339).year)
     for rec in records:
         rec["gateway"] = routes.get(rec["request_id"] or "", [])
     return sum(1 for r in records if not r["gateway"])
