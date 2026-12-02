@@ -49,7 +49,13 @@ def restart_container(kube: Kube, pod_name: str, container: str = "vllm", timeou
     before = restart_count(pod, container)
     cid = container_id(pod, container)
     injected = _now()
-    subprocess.run(["docker", "exec", node, "crictl", "stop", cid], check=True, capture_output=True, text=True)
+    # crictl's connection timeout defaults to 2 s; on a busy node the stop can
+    # outlast it, and crictl then reports an error although the runtime stops
+    # the container.
+    out = subprocess.run(["docker", "exec", node, "crictl", "--timeout", "60s", "stop", cid],
+                         capture_output=True, text=True)
+    if out.returncode != 0:
+        raise RuntimeError(f"crictl stop {cid} failed ({out.returncode}): {out.stderr.strip() or out.stdout.strip()}")
     deadline = time.monotonic() + timeout_s
     while time.monotonic() < deadline:
         pod = kube.pod_json(pod_name)
