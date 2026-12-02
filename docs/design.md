@@ -147,8 +147,10 @@ The restart results above leave four gaps. All four run on the local cluster wit
 - Rates: 1 and 4 requests/s. Seeds 0 to 2 at each rate.
 - Reported per run:
   - the rate;
-  - the requests sent before the gateway's reset log line, and how many of them were over on the victim;
-  - the time from the first request after Ready to the reset.
+  - the requests the gateway routed before its reset log line, and how many of them were over on the victim;
+  - the time from the first request's routing to the reset.
+- Both times come from the gateway's log, not from the harness's clock. The harness runs on the laptop and the gateway in the Docker VM, and at 4 requests/s a skew of a few hundred milliseconds would move requests across the reset. Each run also records the skew between the two clocks.
+- Unlike the burst, a prefix repeats within the phase (every `K / r` seconds). A repeat routed while the earlier request for that prefix is still running can be over on either pod without any stale state. So overs on the other pod are reported separately, and the window count above is the measure.
 
 *C. An engine left idle after its restart.*
 

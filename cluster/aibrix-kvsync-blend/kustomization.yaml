@@ -1,0 +1,41 @@
+# cluster/aibrix-kvsync with the routing blend left at AIBrix's default, for
+# the restart runs under the default configuration (docs/design.md, section 4,
+# "Restart experiments to complete", A).
+#
+# The only difference from cluster/aibrix-kvsync: the two
+# AIBRIX_ROUTING_AUTO_BLEND_* weights are not set, so a bare "prefix-cache"
+# request is routed as "prefix-cache:5,load-balance:4". At -vmodule=router=4
+# that path logs one "Multi-strategy routing decision" record per request,
+# with each pod's raw prefix-cache score (harness/cluster.py parses it).
+#
+# Apply with the same command as cluster/aibrix-kvsync (server-side, same field
+# manager), so the two weights it set are removed:
+#   kubectl apply -k cluster/aibrix-kvsync-blend --server-side --force-conflicts
+# and apply cluster/aibrix-kvsync again afterwards.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../aibrix
+
+patches:
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: aibrix-gateway-plugins
+        namespace: aibrix-system
+      spec:
+        template:
+          spec:
+            containers:
+              - name: gateway-plugin
+                args:
+                  - -vmodule=router=4
+                env:
+                  - name: AIBRIX_PREFIX_CACHE_KV_EVENT_SYNC_ENABLED
+                    value: "true"
+                  - name: AIBRIX_PREFIX_CACHE_USE_REMOTE_TOKENIZER
+                    value: "true"
+                  - name: AIBRIX_PREFIX_CACHE_TOKENIZER_TYPE
+                    value: remote

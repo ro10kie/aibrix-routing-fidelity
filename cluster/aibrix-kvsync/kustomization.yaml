@@ -14,10 +14,12 @@
 # - Auto-blend off (both load-balance weights 0). By default a bare
 #   "prefix-cache" request is routed as "prefix-cache:5,load-balance:4"
 #   (appendLoadBalanceBlend in pkg/plugins/gateway/algorithms/router.go), which
-#   scores pods through ScoreAll and logs no per-pod match. With the blend off,
-#   the prefix-cache router's own Route runs and logs prefix_cache_matched_pods
-#   or prefix_cache_fallback_least_request_count. This changes routing from the
-#   default; see docs/design.md, section 4.
+#   scores pods through ScoreAll and logs one multi-strategy record with each
+#   pod's raw prefix-cache score. With the blend off, the prefix-cache router's
+#   own Route runs and logs prefix_cache_matched_pods or
+#   prefix_cache_fallback_least_request_count. This changes routing from the
+#   default; cluster/aibrix-kvsync-blend keeps the default. See
+#   docs/design.md, section 4.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
