@@ -48,8 +48,8 @@ Everything runs on the laptop's kind cluster (`cluster/`); checkpoint 2 repeats 
 | Cluster | `cluster/up.sh`, `cluster/vllm/up.sh` | kind; AIBrix at the pinned commit; two vLLM CPU engines that publish KV events; the gateway with KV-event sync on (`cluster/aibrix-kvsync`) |
 | Workload | `harness/workload.py` | Seeded multi-turn sessions over a few shared system prompts; each turn resends the whole conversation |
 | Replay and record | `harness/replay.py`, `harness/cluster.py` | Sends requests one at a time through the gateway. Records the routing decision, the gateway's view and the engines' view for each request (below) |
-| Fault injection | not yet | Engine container restart in the same pod, pod deletion (checkpoint 1); event replay, eviction (checkpoint 2) |
-| Comparison | not yet | Applies the definition below to the records; waits for the owner's confirmation |
+| Fault injection | `harness/faults.py`, `harness/scenario.py` | Engine container restart in the same pod, pod deletion (checkpoint 1); event replay, eviction (checkpoint 2) |
+| Comparison | `harness/compare.py` | Applies the definition below to the records |
 
 **What is recorded per request** (implemented; observation only, no judgement):
 
@@ -75,7 +75,7 @@ Assumptions that are part of this definition:
 
 - Exact equality, no tolerance. Both sides count whole blocks of the same size, and the first replay (12 requests, `runs/` 2026-12-01 03:08Z) matched exactly on all 12.
 - The gateway records a prefix at routing time, before the engine's `BlockStored` event arrives (`AddPrefix` in the KV-sync router's `Route`). A request that follows another with the same prefix within milliseconds may therefore match on that early entry. With sequential replay this cannot cause `G > E` unless the earlier request failed.
-- **Auto-blend is off in the harness configuration** (`cluster/aibrix-kvsync`). By default a bare `prefix-cache` request is routed as `prefix-cache:5,load-balance:4`; that path scores pods without logging per-pod matches, so the gateway's view cannot be recorded. With the blend off, the gateway's index is the same, but the routing decision ignores load. Divergences of types 1 and 2 are about the index, so they carry over to the default configuration; the routing consequences measured here do not.
+- **Auto-blend is off in the harness configuration** (`cluster/aibrix-kvsync`). By default a bare `prefix-cache` request is routed as `prefix-cache:5,load-balance:4`. (This section first said that path logs no per-pod match. That was wrong: at verbosity 4 it logs each pod's raw `prefix-cache` score, see "Restart experiments to complete" below.) With the blend off, the gateway's index is the same, but the routing decision ignores load. Divergences of types 1 and 2 are about the index, so they carry over to the default configuration; the routing consequences measured here do not.
 
 **Concurrent requests after a restart** (confirmed 2026-12-01).
 
@@ -111,6 +111,69 @@ Expected, not yet measured: every burst request for a prefix the victim held is 
 Not covered by this scenario: requests that arrive spread out over the window instead of all at once, the default auto-blend configuration, and GPU engines.
 
 Rejected alternative: keep the engines unchanged and use only aggregate counters. Count the burst requests routed to the victim with `G > 0`, and check that the victim's total hit delta across the burst is 0. This needs no engine flag. But it cannot classify each request when the total is not 0, and the confirmed definition is per request.
+
+**Restart experiments to complete** (confirmed 2026-12-02).
+
+The restart results above leave four gaps. All four run on the local cluster with the same engines, block size and divergence definition, so no GPU is used. Each run records the AIBrix commit, the gateway configuration, the seed and the command.
+
+*A. The default auto-blend configuration.*
+
+- Why: every run so far had the blend off. The stale entries are in the index whatever the configuration. Whether they also decide the routing under the default `prefix-cache:5,load-balance:4` has not been measured.
+- Configuration: a new overlay, `cluster/aibrix-kvsync-blend`, is `cluster/aibrix-kvsync` without its two weight overrides. Everything else stays the same: KV-event sync, the remote tokenizer and `-vmodule=router=4`. After the runs, `cluster/aibrix-kvsync` is applied again.
+- `G` under the blend:
+  - The blended path logs one record per request at verbosity 4: `Multi-strategy routing decision for request [<id>]` (`pkg/plugins/gateway/algorithms/router.go:670`). It has one line per candidate pod, containing `prefix-cache(raw:<x>, ...)`.
+  - `G` is the `raw` value on the target pod's line. Seen on the cluster on 2026-12-02, with the blend requested by header: `raw:100.00` on the pod that held the prefix, `raw:0.00` on the other.
+  - The harness gets a parser for this record. `E` and the classification are unchanged.
+- Runs:
+  - A1, sequential: `restart_container` scenario, seeds 0 to 2.
+  - A2, burst after a restart: seeds 0 to 2.
+  - A3, control: the same burst, but the victim is deleted (`delete_pod`) instead of restarted. In both A2 and A3 the cold engine has an empty cache. The difference is that in A2 the gateway still has the victim's old entries, while in A3 they were purged with the pod. The difference between the two is therefore the effect of the stale entries alone.
+- Reported per run: the A1/A2 classification counts, as before. For A2 and A3, also the share of burst requests, for the prefixes the victim held, that were routed to the cold pod (the restarted victim in A2, its replacement in A3).
+- Expected by code reading, not yet measured:
+  - With two pods, min-max normalization (`normalizeScores`, `router.go:780`) turns each scorer into a 0/1 vote. The prefix-cache weight (5/9) then beats the load-balance weight (4/9).
+  - So A1 and A2 should look like the blend-off runs: every request for the victim's prefixes goes to it.
+  - In A3 no pod matches those prefixes. Prefix-cache then scores both pods alike, and load-balance and the tie-break decide.
+- Not covered: three or more pods, where normalization is graded rather than 0/1. Two engines are all the laptop's memory holds.
+- Load-balance gives every pod the same capacity for 60 s after a pod becomes Ready (`AIBRIX_LOAD_BALANCE_CAPACITY_WARMUP`, #3692). The burst starts 5 s after Ready, inside that period, in both A2 and A3. The time from Ready to each request is recorded.
+
+*B. Requests spread over the window.*
+
+- Why: the burst sends everything at one instant. Real traffic arrives spread out, so the question is how many requests fall into the window at a given rate.
+- Scenario `stream`, with the harness configuration (blend off):
+  1. Warm and restart as in `burst`.
+  2. From 5 s after Ready, send requests open-loop at a fixed rate `r` for 15 s. Each request is turn 0 of a new session, and requests go round-robin over the `K` prefixes.
+  3. Send times follow a fixed schedule and do not wait for earlier requests to finish. With closed-loop clients, arrivals would depend on how slowly the cold victim answers.
+- `E` comes from `cached_tokens`, with the per-pod sum check over the phase (as in the burst). The warm-phase check is unchanged.
+- Rates: 1 and 4 requests/s. Seeds 0 to 2 at each rate.
+- Reported per run:
+  - the rate;
+  - the requests sent before the gateway's reset log line, and how many of them were over on the victim;
+  - the time from the first request after Ready to the reset.
+
+*C. An engine left idle after its restart.*
+
+- Why: the window ends at the engine's first event batch, which needs a request. If no request comes, by the code the stale entries stay until the sync index's idle eviction (20 min, `sync_hash.go:37`).
+- Scenario: warm, then restart. Wait 300 s after Ready with no request to any pod. Then send one request per prefix the victim held, sequentially.
+- Reported: whether the first of those is over on the victim (`G = 100`, `E = 0`); whether the gateway logged a reset during the idle time; and the time of the reset.
+- Seeds 0 to 2.
+
+*D. Different placements per run.*
+
+- Why: in the three burst runs, the victim held the same six prefixes. Two things are fixed: prefix text depends only on its ID, and the warm order is always 0..K-1, so the fallback placement repeats.
+- Change, burst and stream only:
+  - The prefix text is generated from the seed and the ID.
+  - The warm phase sends the prefixes in a seed-shuffled order.
+  - The sequential scenarios keep their current prefixes, so earlier runs stay reproducible.
+- Reported: the set of prefix IDs the victim held in each run.
+- The A2 and A3 runs and the B runs use the changed burst. D itself is the blend-off burst rerun with seeds 0 to 2.
+
+Order: D (code), then the D runs, B, C with the harness configuration. Then the blend overlay for A1-A3, and back to the harness configuration. About 21 runs; the A3 deletions recreate one engine pod each.
+
+Rejected alternatives:
+
+- Request the blend per request with the header `prefix-cache:5,load-balance:4` instead of changing the gateway's environment. It needs no redeploy. But its equivalence to the default depends on reading `appendLoadBalanceBlend`, and the experiment is meant to run the deployment default.
+- A2 without the A3 control. A share of requests routed to the victim cannot be read as the bug's effect: load-balance might have sent them there anyway.
+- Waiting 20+ minutes in C to watch the idle eviction clear the entries. This would only check the index's own expiry, which is not the defect.
 
 ## 5. Decisions
 
