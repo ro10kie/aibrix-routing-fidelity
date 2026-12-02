@@ -248,9 +248,9 @@ def warm_and_fault(kube: Kube, port: int, engines, args, warm) -> tuple[list[dic
     held = sorted(p for p, pod in holders.items() if pod == victim)
     print(f"\n-- {args.burst_fault} on {victim} (holds prefixes {held}) --")
     if args.burst_fault == "delete_pod":
-        fault = faults.delete_pod(kube, victim, args.engine_selector)
+        fault = faults.delete_pod(kube, victim, args.engine_selector, timeout_s=args.ready_timeout_s)
     else:
-        fault = faults.restart_container(kube, victim)
+        fault = faults.restart_container(kube, victim, timeout_s=args.ready_timeout_s)
     fault.update(prefix_holders=holders, victim_prefixes=held)
     print(f"   ready at {fault['ready_utc']}")
     return records, fault, victim, held
@@ -396,6 +396,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--rate", type=float, default=1.0, help="stream: requests per second")
     ap.add_argument("--stream-s", type=float, default=15.0, help="stream: seconds of requests")
     ap.add_argument("--idle-s", type=float, default=300.0, help="idle: seconds with no request after Ready")
+    ap.add_argument("--ready-timeout-s", type=float, default=300.0,
+                    help="how long to wait for the faulted engine to be Ready again; the kubelet's restart "
+                         "back-off grows when one container is restarted many times within 10 minutes")
     ap.add_argument("--prefix-salt", help="burst, stream and idle: salt for the prefix text "
                     "(default: scenario, fault, rate and seed; pass a new one for a rerun on the same engines)")
     add_workload_args(ap)
@@ -428,9 +431,9 @@ def main(argv: list[str] | None = None) -> int:
         victim = next(r["target_pod"] for r in records if r["prefix_id"] == 0 and r["status"] == 200)
         print(f"\n-- {args.fault} on {victim} (served prefix 0) --")
         if args.fault == "delete_pod":
-            fault = faults.delete_pod(kube, victim, args.engine_selector)
+            fault = faults.delete_pod(kube, victim, args.engine_selector, timeout_s=args.ready_timeout_s)
         else:
-            fault = faults.restart_container(kube, victim)
+            fault = faults.restart_container(kube, victim, timeout_s=args.ready_timeout_s)
         print(f"   ready at {fault['ready_utc']}; settling {args.settle_s}s\n")
         time.sleep(args.settle_s)
         fault["settle_s"] = args.settle_s
