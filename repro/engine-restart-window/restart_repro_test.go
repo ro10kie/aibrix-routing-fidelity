@@ -7,9 +7,11 @@
 // When the engine container of a KV-event pod restarts in place, the kubelet
 // keeps the pod (same name, UID and IP) and raises the container's
 // restartCount. The engine starts with an empty KV cache, so the gateway's
-// entries for that pod are stale. This test sends OnPodUpdate the two updates
-// the kubelet produces (the engine stops and the pod turns NotReady, then the
-// restarted engine turns Ready) and expects the pod's prefixes to be purged.
+// entries for that pod are stale. This test sends OnPodUpdate the updates the
+// kubelet produced on the local cluster on 2026-12-02 (crictl stop of the
+// engine container): the old container terminates (restartCount 0, NotReady),
+// the new one starts (restartCount 1 and a new container ID, still NotReady),
+// then it turns Ready. It expects the pod's prefixes to be purged exactly once.
 // At 5eb34877ee63 nothing is purged, so the test fails.
 
 package kvevent
@@ -44,13 +46,15 @@ func TestReproEngineRestartInPlacePurgesPrefixes(t *testing.T) {
 	}
 
 	stopped := withEngine(running, 0, "containerd://first", false)
+	started := withEngine(running, 1, "containerd://second", false)
 	restarted := withEngine(running, 1, "containerd://second", true)
-	if running.Status.PodIP != restarted.Status.PodIP || !isPodSubscribable(stopped) {
+	if running.Status.PodIP != restarted.Status.PodIP || !isPodSubscribable(stopped) || !isPodSubscribable(started) {
 		t.Fatal("fixture must keep the pod subscribable at the same IP, as an in-place restart does")
 	}
 
 	m.OnPodUpdate(running, stopped)
-	m.OnPodUpdate(stopped, restarted)
+	m.OnPodUpdate(stopped, started)
+	m.OnPodUpdate(started, restarted)
 
 	want := []removePrefixCall{{"old-model", 11, key}}
 	if !reflect.DeepEqual(indexer.removePrefixCalls, want) {
