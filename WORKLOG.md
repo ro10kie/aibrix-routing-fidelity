@@ -2,6 +2,80 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-02 — Restart experiments: placement, spread arrivals, idle engine, default blend
+
+Setup for every run below: AIBrix `5eb34877ee63`; local kind cluster with two vLLM CPU engines (`vllm/vllm-openai-cpu:v0.34.0-arm64`, SmolLM2-135M, block size 128); `restart_container` (crictl stop) unless stated; K = 12 prefixes; burst and stream requests start 5 s after the victim is Ready. Designs are in `docs/design.md`, section 4, "Restart experiments to complete". Every run passed its consistency checks (warm `cached_tokens` against counter deltas, per-pod sums over the phase, fresh prefixes). Tables are the output of `uv run python -m harness.summarize <run files>`; run files are in `runs/` (not committed). "Clock skew" is the kind node's clock minus the laptop's.
+
+**D. Varied placement** (blend off; `harness.scenario burst --seed <n>`)
+
+| run file | scenario | fault | blend | rate | seed | victim held | phase counts | over on victim / elsewhere | held prefixes to cold pod | over on victim / routed before reset | first routed to reset (s) | clock skew (s) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 20261202T192518Z-scenario-burst.jsonl | burst | restart_container | off |  | 0 | 8 | match=4 over=8 under=0 skip=0 | 8 / 0 | 8/8 | 8/12 | 1.476 | 0.054 |
+| 20261202T192701Z-scenario-burst.jsonl | burst | restart_container | off |  | 1 | 8 | match=4 over=8 under=0 skip=0 | 8 / 0 | 8/8 | 8/12 | 3.065 | 0.1 |
+| 20261202T192911Z-scenario-burst.jsonl | burst | restart_container | off |  | 2 | 7 | match=5 over=7 under=0 skip=0 | 7 / 0 | 7/7 | 7/12 | 2.055 | 0.086 |
+
+- The victim held a different set of prefixes in each run (8, 8, 7). Every burst request for those prefixes was routed to the victim and was over; every other request matched. The earlier result (the same six prefixes in three runs) was not tied to one placement.
+
+**B. Spread arrivals** (blend off; `harness.scenario stream --rate <r> --seed <n>`, 15 s open-loop, round-robin over K)
+
+| run file | scenario | fault | blend | rate | seed | victim held | phase counts | over on victim / elsewhere | held prefixes to cold pod | over on victim / routed before reset | first routed to reset (s) | clock skew (s) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 20261202T193121Z-scenario-stream.jsonl | stream | restart_container | off | 1.0 | 0 | 6 | match=12 over=3 under=0 skip=0 | 3 / 0 | 7/8 | 3/4 | 3.061 | 0.084 |
+| 20261202T193339Z-scenario-stream.jsonl | stream | restart_container | off | 1.0 | 1 | 7 | match=14 over=1 under=0 skip=0 | 1 / 0 | 8/9 | 1/2 | 1.256 | 0.065 |
+| 20261202T193516Z-scenario-stream.jsonl | stream | restart_container | off | 1.0 | 2 | 6 | match=13 over=2 under=0 skip=0 | 2 / 0 | 5/7 | 2/4 | 3.335 | 0.081 |
+| 20261202T193826Z-scenario-stream.jsonl | stream | restart_container | off | 4.0 | 0 | 9 | match=54 over=4 under=2 skip=0 | 4 / 0 | 24/45 | 4/4 | 0.941 | 0.064 |
+| 20261202T194029Z-scenario-stream.jsonl | stream | restart_container | off | 4.0 | 1 | 8 | match=53 over=4 under=3 skip=0 | 4 / 0 | 25/40 | 4/5 | 1.226 | 0.079 |
+| 20261202T194239Z-scenario-stream.jsonl | stream | restart_container | off | 4.0 | 2 | 8 | match=55 over=4 under=1 skip=0 | 4 / 0 | 27/40 | 4/5 | 1.083 | 0.084 |
+
+- All overs were on the victim and all came before the gateway's reset; none after it, and none on the other pod.
+- From the first request's routing to the reset: 1.3-3.3 s at 1 req/s, 0.9-1.2 s at 4 req/s. Requests routed in that time: 2-4 at 1 req/s, of which 1-3 were over on the victim; 4-5 at 4 req/s, of which 4 were over.
+- At 4 req/s, 1-3 requests per run were under. Not analysed. A guess, not checked: a repeat of a prefix routed before the gateway received the events of the previous request for it.
+
+**C. Idle engine after the restart** (blend off; `harness.scenario idle --seed <n> --prefix-salt idle-restart_container-seed<n>-rerun<m>`, 300 s idle after Ready)
+
+| run file | seed | victim held | first request after idle | after-idle counts | reset during idle | reset (gateway time) |
+|---|---|---|---|---|---|---|
+| 20261202T200418Z-scenario-idle.jsonl | 0 | 8 | over (G=100, E=0) | match=7 over=1 under=0 skip=0 | False | 2026-12-02T20:10:32.934+00:00 |
+| 20261202T201744Z-scenario-idle.jsonl | 1 | 7 | over (G=100, E=0) | match=6 over=1 under=0 skip=0 | False | 2026-12-02T20:31:26.200+00:00 |
+| 20261202T203234Z-scenario-idle.jsonl | 2 | 8 | over (G=100, E=0) | match=7 over=1 under=0 skip=0 | False | 2026-12-02T20:44:37.876+00:00 |
+
+- No reset during the 300 s idle in any run. The first request after the idle was routed to the victim with G = 100 and E = 0. The reset followed it, and the rest matched. With no request, the stale entries stayed for at least 300 s; the 20-minute idle eviction of the sync index was not tested.
+
+**A. Default blend** (`cluster/aibrix-kvsync-blend`: the harness overlay without the two auto-blend weights; every routing record was the multi-strategy decision, so requests were scored as `prefix-cache:5,load-balance:4`)
+
+- A1, sequential (`harness.scenario restart_container --seed <n>`): `match=15, over=1, under=0, skip=0` in each of the three runs (`runs/20261202T204622Z`, `T205029Z`, `T205204Z`). The over is the first request after the restart, routed to the victim with G = 100 and E = 0, as with the blend off.
+- A2 (`burst --seed <n>`) and A3, the control (`burst --burst-fault delete_pod --seed <n>`):
+
+| run file | scenario | fault | blend | rate | seed | victim held | phase counts | over on victim / elsewhere | held prefixes to cold pod | over on victim / routed before reset | first routed to reset (s) | clock skew (s) |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 20261202T205345Z-scenario-burst.jsonl | burst | restart_container | on |  | 0 | 7 | match=5 over=7 under=0 skip=0 | 7 / 0 | 7/7 | 7/12 | 3.45 | 0.043 |
+| 20261202T205611Z-scenario-burst.jsonl | burst | restart_container | on |  | 1 | 6 | match=6 over=6 under=0 skip=0 | 6 / 0 | 6/6 | 6/12 | 1.696 | 0.066 |
+| 20261202T205923Z-scenario-burst.jsonl | burst | restart_container | on |  | 2 | 7 | match=5 over=7 under=0 skip=0 | 7 / 0 | 7/7 | 7/12 | 1.72 | 0.062 |
+| 20261202T210351Z-scenario-burst.jsonl | burst | delete_pod | on |  | 0 | 7 | match=12 over=0 under=0 skip=0 | 0 / 0 | 3/7 |  |  | 0.048 |
+| 20261202T210530Z-scenario-burst.jsonl | burst | delete_pod | on |  | 1 | 9 | match=12 over=0 under=0 skip=0 | 0 / 0 | 5/9 |  |  | 0.05 |
+| 20261202T210708Z-scenario-burst.jsonl | burst | delete_pod | on |  | 2 | 8 | match=12 over=0 under=0 skip=0 | 0 / 0 | 2/8 |  |  | 0.135 |
+
+- A2: 20 of 20 requests for the victim's prefixes went to the restarted victim, all over. A3: with the victim's entries purged with the pod, 10 of 24 went to its cold replacement and 0 were over. So under the default blend, the stale entries decided where the burst went; without them, load-balance and the tie-break split it.
+- As expected from code reading: with two pods, min-max normalization makes each scorer a 0/1 vote, and prefix-cache's 5/9 outweighs load-balance's 4/9. The burst requests were sent 5.1 s after Ready, inside load-balance's 60 s capacity warm-up, in both A2 and A3.
+
+**Failed attempts**
+
+- The first three idle runs (19:47-19:53Z) failed before classifying anything. After 10 restarts within about 20 minutes, the kubelet's restart back-off plus the engine's start-up exceeded the harness's 300 s wait for Ready, and the next runs found the engine still starting. Fix: `--ready-timeout-s`, and the runner waits for both engines to be Ready before each run.
+- The first attempt at idle seeds 1-2 and at all A runs (20:11-20:15Z) failed the same way, from a different cause. `crictl stop` returned an error at its 2 s default connection timeout, on a busy node, although the container was stopped. The run aborted, and the following runs started while that engine was down. Fix: `crictl --timeout 60s`, with its error reported.
+- Engines keep their caches between runs, so prefixes reused across experiments would not be new to the engines. Each experiment now has its own prefix salt (blend setting, scenario, fault, rate, seed), and a run fails if a prefix's first warm request hit the cache. The aborted idle attempts used salts that the reruns then avoided (`rerun1`, `rerun2`).
+
+**Decisions**
+
+- Window metrics compare the gateway's own log times (routing decision against the publisher reset), not the laptop's send times. The two clocks differed by 0.04-0.14 s in these runs.
+- In a stream a prefix repeats, so overs on the other pod are reported separately; there were none.
+
+**Not tested**: three or more pods (normalization is no longer 0/1); OOM-killed or liveness-probe restarts; the latency cost of a misrouted request; GPU engines; SGLang.
+
+**Next**
+
+1. Redraft the restart-window issue from these results.
+2. Mock `/tokenize` reproduction.
+
 ## 2026-12-02 — Checking the restart reproduction before the issue
 
 **Done**
