@@ -24,9 +24,12 @@ Dated entries, newest first. Failed attempts stay in the log.
   All are corrected in the draft. The test code shown in the draft was run as-is on `5831249e` and fails at line 51.
 - `PostRouteUpdate` (`prefixcache/router.go:587-608`) writes the routed pod into the sync index. The burst prompts in the restart experiments are all distinct, so this does not change their counts.
 
+- The draft gained a note on the load-imbalance gate (`load_balance.go:571`), prompted by #3718 (opened 2026-12-02; the same 5/9-over-4/9 effect for a pod added by scale-out). When the gate fires, it keeps only the least-loaded candidates. Right after a restart that is usually the restarted pod, so the gate does not prevent the stale route.
+- Filed as https://github.com/vllm-project/aibrix/issues/3728 (2026-12-02, 22:57 UTC; labels `kind/bug`, `area/gateway`, `bug`, `triage`).
+
 **Next**
 
-1. File the restart-window issue.
+1. Wait for `triage/accepted` on #3728. No fix or test change upstream before it; claim the issue by commenting once accepted.
 2. Mock `/tokenize` reproduction.
 
 ## 2026-12-02 — Restart experiments: placement, spread arrivals, idle engine, default blend
