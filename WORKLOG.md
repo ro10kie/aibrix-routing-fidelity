@@ -33,7 +33,7 @@ Prompted by a maintainer question on #3728: in which real deployments does an en
 
 **Failed attempts**
 
-- The first upgrade was not in place. The controller logged `InPlaceFallback`, "non-image pod fields changed; falling back to recreate", and replaced both pods. The live pod carries the values Kubernetes defaults (`protocol: TCP` on ports; `scheme`, `timeoutSeconds`, `successThreshold`, `failureThreshold` on probes), and `normalizePodForInPlaceComparison` does not strip them. With those values spelled out in the template, the update ran in place. So at this commit, a template with probes or ports that leaves them to defaults (as the quickstart template does) is recreated, not restarted in place, and does not hit the restart window. Not reported upstream; no duplicate search yet.
+- The first upgrade was not in place. The controller logged `InPlaceFallback`, "non-image pod fields changed; falling back to recreate", and replaced both pods. The live pod carries the probe values Kubernetes defaults (`scheme`, `timeoutSeconds`, `successThreshold`, `failureThreshold`), and `normalizePodForInPlaceComparison` does not strip them. With those values spelled out in the template, the update ran in place. So at this commit, a template whose probes leave them to defaults (as the quickstart template does) is recreated, not restarted in place, and does not hit the restart window. A later check found that port `protocol` does not matter: the StormService CRD schema defaults it to `TCP` on the template itself (`kubectl apply --dry-run=server`), so it was never the difference. Removing only the probe defaults again made the controller recreate the pods. Not reported upstream; no duplicate search yet.
 
 **Not verified**
 
