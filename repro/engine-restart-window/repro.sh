@@ -17,13 +17,21 @@
 #
 # Usage: repro.sh
 # Env:   KCTX (kubectl context, default: current), NS (default), SELECTOR
-#        (app=vllm-smollm2), CONTAINER (vllm), MODEL (smollm2-135m)
+#        (app=vllm-smollm2), CONTAINER (vllm), MODEL (smollm2-135m),
+#        RESTART: how the engine container is made to restart in place:
+#          pid1         kill PID 1, the vLLM API server (default)
+#          engine-core  SIGKILL only the engine core process, as a crash of the
+#                       engine would. vLLM's API server then exits on its own
+#                       (terminate_if_errored in vllm/entrypoints/launchers/
+#                       launcher.py, unless VLLM_KEEP_ALIVE_ON_ENGINE_DEATH=1),
+#                       and the kubelet restarts the container.
 set -euo pipefail
 
 NS="${NS:-default}"
 SELECTOR="${SELECTOR:-app=vllm-smollm2}"
 CONTAINER="${CONTAINER:-vllm}"
 MODEL="${MODEL:-smollm2-135m}"
+RESTART="${RESTART:-pid1}"
 K=(kubectl ${KCTX:+--context "$KCTX"})
 PORT=18888
 
@@ -57,8 +65,13 @@ read -r pod rid < <(send)
 echo "   routed to $pod1, then $pod; gateway: $(gateway_match "$rid")"
 
 before="$("${K[@]}" -n "$NS" get pod "$pod" -o jsonpath="{.status.podIP} {.status.containerStatuses[?(@.name=='$CONTAINER')].restartCount}")"
-echo "2. Restart the engine container of $pod in place (kill PID 1); IP and restartCount before: $before"
-"${K[@]}" -n "$NS" exec "$pod" -c "$CONTAINER" -- kill 1
+case "$RESTART" in
+  pid1)        how="kill PID 1";                 cmd=(kill 1) ;;
+  engine-core) how="SIGKILL the engine core";    cmd=(pkill -9 -f "VLLM::EngineCore") ;;
+  *) echo "unknown RESTART=$RESTART" >&2; exit 2 ;;
+esac
+echo "2. Restart the engine container of $pod in place ($how); IP and restartCount before: $before"
+"${K[@]}" -n "$NS" exec "$pod" -c "$CONTAINER" -- "${cmd[@]}"
 "${K[@]}" -n "$NS" wait --for=condition=Ready=false "pod/$pod" --timeout=60s >/dev/null
 "${K[@]}" -n "$NS" wait --for=condition=Ready "pod/$pod" --timeout=300s >/dev/null
 after="$("${K[@]}" -n "$NS" get pod "$pod" -o jsonpath="{.status.podIP} {.status.containerStatuses[?(@.name=='$CONTAINER')].restartCount}")"
