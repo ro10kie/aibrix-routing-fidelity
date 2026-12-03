@@ -2,6 +2,43 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-03 — Restart through an in-place image update
+
+Prompted by a maintainer question on #3728: in which real deployments does an engine restart inside the same pod?
+
+**Done**
+
+- Found three paths by reading, at `5eb34877ee63`:
+  1. a crash or OOM kill, which the kubelet restarts in place under `restartPolicy: Always`;
+  2. a failed liveness probe: `samples/quickstart/model.yaml` probes `/health` every 5 s with `failureThreshold: 3`, and vLLM 0.34.0 answers 503 there once the engine is dead (`vllm/entrypoints/serve/instrumentator/health.py`);
+  3. an engine image upgrade through a StormService role with `updateStrategy.type: InPlaceIfPossible`, which patches only the image on the existing pod (`patchPodImagesForInPlaceUpdate`, `pkg/controller/roleset/inplace_update.go`).
+- AIBrix already treats an in-place restart as a new instance in two other places: the TRT-LLM server-info cache keys on each container's `restartCount` (`pkg/plugins/gateway/algorithms/pd/engine/trtllm_server_info.go:105`), and the running-requests tracker salts the gateway's own instance ID (`pkg/cache/cache_running_requests.go:110`).
+- Ran path 3 on the cluster:
+  - new fault `inplace_image_update` (`harness/faults.py`) and cluster setup `cluster/vllm-stormservice/`: the same two vLLM CPU engines as before, managed by a StormService (`InPlaceUpdate` outside, `InPlaceIfPossible` with `maxUnavailable: 1` on the role);
+  - the fault switches the role's image between `vllm/vllm-openai-cpu:v0.34.0-arm64` and a copy with one extra label. The copy has the same contents and a different image ID, which the controller needs to see the update complete. This is the only difference from a real upgrade;
+  - the scenario is the sequential one (warm sessions, fault, 5 s settle, new sessions over the same prefixes), now restarting both engines;
+  - gateway at the AIBrix default (auto-blend on).
+
+**Results** (AIBrix `5eb34877ee63`; kind; two vLLM CPU engines, SmolLM2-135M, block size 128; runs: `uv run python -m harness.scenario inplace_image_update --engine-selector app=vllm-smollm2-ss --ready-timeout-s 900 --seed <n>`; table: `uv run python -m harness.summarize <run files>`)
+
+| run file | fault | blend | seed | injected to Ready (s) | engines restarted in place | counts |
+|---|---|---|---|---|---|---|
+| 20261203T004840Z-scenario-inplace_image_update.jsonl | inplace_image_update | on | 0 | 79.0 | 2, same UID and IP: True | match=14 over=2 under=0 skip=0 |
+| 20261203T005035Z-scenario-inplace_image_update.jsonl | inplace_image_update | on | 1 | 86.3 | 2, same UID and IP: True | match=14 over=2 under=0 skip=0 |
+| 20261203T005237Z-scenario-inplace_image_update.jsonl | inplace_image_update | on | 2 | 85.8 | 2, same UID and IP: True | match=14 over=2 under=0 skip=0 |
+
+- In each run the kubelet reported "Container vllm definition changed, will be restarted" and each engine's `restartCount` went up by one.
+- The gateway logged no unsubscribe or subscribe for either pod during the update.
+- In each run, the two overs were the first request after the update on each engine (router score 100, `cached_tokens` 0). The gateway's "publisher restarted; resetting" line for each pod followed that request; all later requests matched.
+
+**Failed attempts**
+
+- The first upgrade was not in place. The controller logged `InPlaceFallback`, "non-image pod fields changed; falling back to recreate", and replaced both pods. The live pod carries the values Kubernetes defaults (`protocol: TCP` on ports; `scheme`, `timeoutSeconds`, `successThreshold`, `failureThreshold` on probes), and `normalizePodForInPlaceComparison` does not strip them. With those values spelled out in the template, the update ran in place. So at this commit, a template with probes or ports that leaves them to defaults (as the quickstart template does) is recreated, not restarted in place, and does not hit the restart window. Not reported upstream; no duplicate search yet.
+
+**Not verified**
+
+- Paths 1 and 2 were not run as such; `crictl stop` (earlier entries) stands in for both.
+
 ## 2026-12-02 — Checking the restart issue draft against upstream main
 
 **Done**

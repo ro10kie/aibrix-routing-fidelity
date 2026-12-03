@@ -1,0 +1,119 @@
+# The two vLLM CPU engines of cluster/vllm/vllm.yaml, managed by an AIBrix
+# StormService whose role updates its pods in place (InPlaceIfPossible): when
+# only the container image changes, the controller patches the image on the
+# existing pod, and the kubelet restarts the container inside that pod. The
+# pod keeps its name, UID and IP.
+#
+# Both update levels are set, as docs/source/designs/aibrix-stormservice.rst
+# ("StormService and role update strategies") and
+# samples/orchestration/stormservice-inplace-update.yaml in AIBrix require.
+#
+# Deployed by cluster/vllm-stormservice/up.sh; the fault
+# harness.faults.inplace_image_update switches the image between IMAGE_A and
+# IMAGE_B of that script.
+#
+# The probes and ports spell out the values Kubernetes would default (scheme,
+# timeoutSeconds, successThreshold, failureThreshold, protocol). The
+# controller compares the live pod with the template and, at the pinned
+# commit, does not ignore those defaults (normalizePodForInPlaceComparison in
+# pkg/controller/roleset/inplace_update.go): without them it reports
+# "non-image pod fields changed" and recreates the pods instead.
+apiVersion: orchestration.aibrix.ai/v1alpha1
+kind: StormService
+metadata:
+  name: vllm-smollm2-ss
+  namespace: default
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: vllm-smollm2-ss
+  updateStrategy:
+    type: InPlaceUpdate
+  template:
+    metadata:
+      labels:
+        app: vllm-smollm2-ss
+    spec:
+      updateStrategy: Parallel
+      roles:
+        - name: engine
+          replicas: 2
+          updateStrategy:
+            type: InPlaceIfPossible
+            maxUnavailable: 1
+            maxSurge: 0
+          template:
+            metadata:
+              labels:
+                app: vllm-smollm2-ss
+                model.aibrix.ai/name: smollm2-135m
+                model.aibrix.ai/port: "8000"
+                model.aibrix.ai/engine: vllm
+                model.aibrix.ai/kv-events-enabled: "true"
+            spec:
+              containers:
+                - name: vllm
+                  image: vllm/vllm-openai-cpu:v0.34.0-arm64
+                  imagePullPolicy: IfNotPresent
+                  args:
+                    - HuggingFaceTB/SmolLM2-135M-Instruct
+                    - --served-model-name=smollm2-135m
+                    - --port=8000
+                    - --max-model-len=2048
+                    - --compilation-config={"mode":0}
+                    - --kv-events-config={"enable_kv_cache_events":true,"publisher":"zmq","endpoint":"tcp://*:5557","replay_endpoint":"tcp://*:5558"}
+                    - --enable-prompt-tokens-details
+                  env:
+                    - name: HF_HOME
+                      value: /hf-cache
+                    - name: VLLM_CPU_KVCACHE_SPACE
+                      value: "1"
+                  ports:
+                    - name: http
+                      containerPort: 8000
+                      protocol: TCP
+                    - name: kv-events
+                      containerPort: 5557
+                      protocol: TCP
+                    - name: kv-replay
+                      containerPort: 5558
+                      protocol: TCP
+                  readinessProbe:
+                    httpGet:
+                      path: /health
+                      port: 8000
+                      scheme: HTTP
+                    periodSeconds: 5
+                    timeoutSeconds: 1
+                    successThreshold: 1
+                    failureThreshold: 3
+                  startupProbe:
+                    httpGet:
+                      path: /health
+                      port: 8000
+                      scheme: HTTP
+                    periodSeconds: 10
+                    timeoutSeconds: 1
+                    successThreshold: 1
+                    failureThreshold: 90
+                  resources:
+                    requests:
+                      cpu: "2"
+                      memory: 2Gi
+                    limits:
+                      memory: 4Gi
+                  volumeMounts:
+                    - name: hf-cache
+                      mountPath: /hf-cache
+                    - name: shm
+                      mountPath: /dev/shm
+              volumes:
+                - name: hf-cache
+                  hostPath:
+                    path: /var/lib/hf-cache
+                    type: DirectoryOrCreate
+                - name: shm
+                  emptyDir:
+                    medium: Memory
+                    sizeLimit: 1Gi
