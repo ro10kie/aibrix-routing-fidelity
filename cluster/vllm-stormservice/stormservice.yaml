@@ -12,8 +12,8 @@
 # harness.faults.inplace_image_update switches the image between IMAGE_A and
 # IMAGE_B of that script.
 #
-# The probes spell out the values Kubernetes would default (scheme,
-# timeoutSeconds, successThreshold, failureThreshold). The controller compares
+# The probes spell out every field Kubernetes would default (scheme,
+# timeoutSeconds, periodSeconds, successThreshold, failureThreshold). The controller compares
 # the live pod with the template and, at the pinned commit, does not ignore
 # those defaults (normalizePodForInPlaceComparison in
 # pkg/controller/roleset/inplace_update.go): without them it reports
