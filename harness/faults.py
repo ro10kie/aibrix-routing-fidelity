@@ -6,12 +6,18 @@
   This is what a crashed engine process looks like to Kubernetes.
 - delete_pod: delete the pod. Its ReplicaSet creates a replacement with a new
   name and IP.
+- inplace_image_update: change the engine image of an AIBrix StormService
+  whose role updates in place (cluster/vllm-stormservice). The controller
+  patches the image on each existing pod and the kubelet restarts the engine
+  container inside it, as in an engine upgrade. Every engine of the role is
+  restarted; each keeps its pod name, UID and IP.
 
 Each returns a record of what was done and when, for the run file.
 """
 
 from __future__ import annotations
 
+import json
 import subprocess
 import time
 from datetime import datetime, timezone
@@ -81,3 +87,50 @@ def delete_pod(kube: Kube, pod_name: str, selector: str, timeout_s: float = 300)
                     "replacement_ip": new[0].ip, "injected_utc": injected, "ready_utc": _now()}
         time.sleep(2)
     raise TimeoutError(f"no ready replacement for {pod_name} within {timeout_s}s")
+
+
+# The two images of cluster/vllm-stormservice/up.sh: same contents, different
+# image IDs, so the controller sees the in-place update complete.
+INPLACE_IMAGES = ("vllm/vllm-openai-cpu:v0.34.0-arm64", "aibrix-rf/vllm-openai-cpu:v0.34.0-arm64-relabel")
+_IMAGE_PATH = "/spec/template/spec/roles/0/template/spec/containers/0/image"
+
+
+def _engine_state(pod: dict, container: str) -> dict:
+    status = next(cs for cs in pod["status"].get("containerStatuses", []) if cs["name"] == container)
+    image = next(c["image"] for c in pod["spec"]["containers"] if c["name"] == container)
+    return {"uid": pod["metadata"]["uid"], "ip": pod["status"].get("podIP"), "image": image,
+            "image_id": status.get("imageID"), "container_id": status.get("containerID"),
+            "restart_count": status.get("restartCount", 0), "ready": is_ready(pod)}
+
+
+def inplace_image_update(kube: Kube, selector: str, stormservice: str, container: str = "vllm",
+                         images: tuple[str, str] = INPLACE_IMAGES, timeout_s: float = 900) -> dict:
+    """Switch the StormService's engine image to the other of `images` and wait
+    until every engine pod runs it again, Ready, in the same pod."""
+    ss = json.loads(kube.run("get", "stormservice", stormservice, "-o", "json"))
+    current = ss["spec"]["template"]["spec"]["roles"][0]["template"]["spec"]["containers"][0]["image"]
+    if current not in images:
+        raise ValueError(f"{stormservice} runs {current}, which is not one of {images}")
+    target = images[1] if current == images[0] else images[0]
+    before = {p.name: _engine_state(kube.pod_json(p.name), container) for p in kube.pods(selector)}
+    injected = _now()
+    kube.run("patch", "stormservice", stormservice, "--type=json",
+             "-p", json.dumps([{"op": "replace", "path": _IMAGE_PATH, "value": target}]))
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        names = {p.name for p in kube.pods(selector)}
+        if names != set(before):
+            # The controller fell back to recreating pods: not an in-place update.
+            raise RuntimeError(f"engine pods changed from {sorted(before)} to {sorted(names)}")
+        after = {n: _engine_state(kube.pod_json(n), container) for n in names}
+        if all(a["image"] == target and a["restart_count"] > before[n]["restart_count"]
+               and a["image_id"] != before[n]["image_id"] and a["ready"] for n, a in after.items()):
+            pods = [{"pod": n, **{f"{k}_before": v for k, v in before[n].items()},
+                     **{f"{k}_after": v for k, v in after[n].items()}} for n in sorted(names)]
+            return {"type": "fault", "fault": "inplace_image_update", "stormservice": stormservice,
+                    "image_before": current, "image_after": target, "pods": pods,
+                    "same_pods": all(p["uid_before"] == p["uid_after"] and p["ip_before"] == p["ip_after"]
+                                     for p in pods),
+                    "injected_utc": injected, "ready_utc": _now()}
+        time.sleep(2)
+    raise TimeoutError(f"{stormservice}: engines did not all restart on {target} and become ready in {timeout_s}s")

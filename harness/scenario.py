@@ -2,7 +2,8 @@
 same shared prefixes again, and classify every request (harness.compare).
 
     warm    sessions over the shared prefixes, all turns
-    fault   restart_container or delete_pod on the pod that served prefix 0
+    fault   restart_container or delete_pod on the pod that served prefix 0,
+            or inplace_image_update, which restarts every engine in place
     after   new sessions over the same prefixes, all turns
 
 If the gateway forgets a restarted engine's cache in time, the "after" requests
@@ -33,6 +34,8 @@ response's cached_tokens (e_source), and two checks tie it to the hit counters.
 Usage:
     uv run python -m harness.scenario restart_container --seed 0
     uv run python -m harness.scenario delete_pod --seed 0
+    uv run python -m harness.scenario inplace_image_update --engine-selector app=vllm-smollm2-ss \
+        --ready-timeout-s 900 --seed 0      (after cluster/vllm-stormservice/up.sh)
     uv run python -m harness.scenario burst --seed 0
     uv run python -m harness.scenario burst --burst-fault delete_pod --seed 0
     uv run python -m harness.scenario stream --rate 4 --seed 0
@@ -60,7 +63,9 @@ from harness.replay import (add_workload_args, attach_gateway_views, gateway_por
                             run_meta, send_chat, write_run)
 from harness.workload import build_sessions, interleaved_order
 
-FAULTS = {"restart_container": faults.restart_container, "delete_pod": faults.delete_pod}
+FAULTS = {"restart_container": faults.restart_container, "delete_pod": faults.delete_pod,
+          "inplace_image_update": faults.inplace_image_update}
+WINDOW_FAULTS = ("delete_pod", "restart_container")
 # Gateway log lines about subscriptions and event-stream resets, kept for the analysis.
 GATEWAY_EVENT = re.compile(r"Subscribed|Unsubscribed|restarted|resetting|Missed|gap|Replayed|disconnect|purg", re.I)
 
@@ -391,7 +396,7 @@ def main(argv: list[str] | None = None) -> int:
                     help="seconds to wait after the faulted engine is ready, before the 'after' phase")
     ap.add_argument("--burst-prefixes", type=int, default=12,
                     help="K, the number of prefixes in the burst, stream and idle scenarios")
-    ap.add_argument("--burst-fault", choices=sorted(FAULTS), default="restart_container",
+    ap.add_argument("--burst-fault", choices=WINDOW_FAULTS, default="restart_container",
                     help="fault in the burst, stream and idle scenarios (delete_pod is the A3 control)")
     ap.add_argument("--rate", type=float, default=1.0, help="stream: requests per second")
     ap.add_argument("--stream-s", type=float, default=15.0, help="stream: seconds of requests")
@@ -399,6 +404,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--ready-timeout-s", type=float, default=300.0,
                     help="how long to wait for the faulted engine to be Ready again; the kubelet's restart "
                          "back-off grows when one container is restarted many times within 10 minutes")
+    ap.add_argument("--stormservice", default="vllm-smollm2-ss",
+                    help="inplace_image_update: the StormService whose engine image is switched "
+                         "(cluster/vllm-stormservice)")
     ap.add_argument("--prefix-salt", help="burst, stream and idle: salt for the prefix text "
                     "(default: scenario, fault, rate and seed; pass a new one for a rerun on the same engines)")
     add_workload_args(ap)
@@ -432,6 +440,11 @@ def main(argv: list[str] | None = None) -> int:
         print(f"\n-- {args.fault} on {victim} (served prefix 0) --")
         if args.fault == "delete_pod":
             fault = faults.delete_pod(kube, victim, args.engine_selector, timeout_s=args.ready_timeout_s)
+        elif args.fault == "inplace_image_update":
+            # Restarts every engine of the role, the victim included.
+            fault = faults.inplace_image_update(kube, args.engine_selector, args.stormservice,
+                                                timeout_s=args.ready_timeout_s)
+            print(f"   {fault['image_before']} -> {fault['image_after']}; same pods: {fault['same_pods']}")
         else:
             fault = faults.restart_container(kube, victim, timeout_s=args.ready_timeout_s)
         print(f"   ready at {fault['ready_utc']}; settling {args.settle_s}s\n")

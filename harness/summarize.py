@@ -1,8 +1,10 @@
-"""Tables of the burst, stream and idle restart runs, from their run files.
+"""Tables of the restart runs, from their run files.
 
-Each run file ends with a summary row written by harness.scenario. This module
-only reads those rows and prints them as Markdown tables, so the numbers in
-WORKLOG.md and the docs come from the run files.
+Burst, stream and idle run files end with a summary row written by
+harness.scenario; this module reads those rows. Sequential runs (one fault
+between a warm and an after phase) have no summary row: their counts come from
+harness.compare, the same classification the scenario prints. Either way the
+numbers in WORKLOG.md and the docs come from the run files.
 
 Usage:
     uv run python -m harness.summarize runs/<file>.jsonl [...]
@@ -13,7 +15,10 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from datetime import datetime
 from pathlib import Path
+
+from harness.compare import compare_run
 
 
 def load(path: Path) -> dict:
@@ -22,7 +27,7 @@ def load(path: Path) -> dict:
     for r in rows:
         if r.get("type") in ("run", "fault", "checks", "summary"):
             by_type[r["type"]] = r
-    return {"file": path.name, **by_type}
+    return {"file": path.name, "rows": rows, **by_type}
 
 
 def _blend(run: dict) -> str:
@@ -69,6 +74,25 @@ IDLE_HEAD = ["run file", "seed", "victim held", "first request after idle", "aft
              "reset during idle", "reset (gateway time)"]
 
 
+def sequential_row(d: dict) -> list:
+    run, fault = d["run"], d.get("fault") or {}
+    _, counts = compare_run(d["rows"])
+    took = ""
+    if fault.get("injected_utc") and fault.get("ready_utc"):
+        took = round((datetime.fromisoformat(fault["ready_utc"])
+                      - datetime.fromisoformat(fault["injected_utc"])).total_seconds(), 1)
+    pods = fault.get("pods") or [fault]
+    same = all(p.get("uid_before", p.get("pod_uid")) == p.get("uid_after", p.get("pod_uid"))
+               and p.get("ip_before", p.get("pod_ip")) == p.get("ip_after", p.get("pod_ip")) for p in pods)
+    restarted = "" if fault.get("fault") == "delete_pod" else f"{len(pods)}, same UID and IP: {same}"
+    return [d["file"], run["args"]["fault"], _blend(run), run["args"]["seed"], took, restarted,
+            " ".join(f"{k}={counts.get(k, 0)}" for k in ("match", "over", "under", "skip"))]
+
+
+SEQUENTIAL_HEAD = ["run file", "fault", "blend", "seed", "injected to Ready (s)", "engines restarted in place",
+                   "counts"]
+
+
 def table(head: list[str], rows: list[list]) -> str:
     lines = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
     lines += ["| " + " | ".join(str(c) for c in r) + " |" for r in rows]
@@ -82,10 +106,13 @@ def main(argv: list[str] | None = None) -> int:
     runs = [load(p) for p in args.runs]
     window = [d for d in runs if d["run"]["args"]["fault"] in ("burst", "stream")]
     idle = [d for d in runs if d["run"]["args"]["fault"] == "idle"]
+    sequential = [d for d in runs if d["run"]["args"]["fault"] not in ("burst", "stream", "idle")]
     if window:
         print(table(WINDOW_HEAD, [window_row(d) for d in window]))
     if idle:
         print("\n" + table(IDLE_HEAD, [idle_row(d) for d in idle]))
+    if sequential:
+        print("\n" + table(SEQUENTIAL_HEAD, [sequential_row(d) for d in sequential]))
     return 0
 
 
