@@ -1,0 +1,28 @@
+# cluster/aibrix-kvsync-blend plus verbosity 5 in pkg/cache/kvcache/zmq_client.go,
+# for the load scenario (docs/design.md, section 4, "Lost first batch after a
+# restart"). At that verbosity the gateway logs every event batch it applies
+# ("Processed event batch N from <pod>") or skips as a duplicate, so the run can
+# see whether the restarted engine's stream started with the seq-0 reset.
+#
+#   kubectl apply -k cluster/aibrix-kvsync-blend-v5 --server-side --force-conflicts
+# and apply cluster/aibrix-kvsync-blend (or cluster/aibrix-kvsync) again afterwards.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../aibrix-kvsync-blend
+
+patches:
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: aibrix-gateway-plugins
+        namespace: aibrix-system
+      spec:
+        template:
+          spec:
+            containers:
+              - name: gateway-plugin
+                args:
+                  - -vmodule=router=4,zmq_client=5

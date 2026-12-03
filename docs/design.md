@@ -177,6 +177,78 @@ Rejected alternatives:
 - A2 without the A3 control. A share of requests routed to the victim cannot be read as the bug's effect: load-balance might have sent them there anyway.
 - Waiting 20+ minutes in C to watch the idle eviction clear the entries. This would only check the index's own expiry, which is not the defect.
 
+### Lost first batch after a restart (proposed 2026-12-03, not confirmed)
+
+A maintainer asked on #3728 for three things:
+
+1. how often the seq-0 reset is missing after an in-place restart under steady load;
+2. if it is missing, how long the stale matches last;
+3. the same with the proposed fix.
+
+**Why the natural case is unlikely, by reading.** The case can only happen if the gateway is not subscribed when the restarted engine sends its first batch.
+
+- vLLM 0.34.0 binds the PUB socket when the scheduler starts (`vllm/v1/core/sched/scheduler.py:203`, `vllm/distributed/kv_events.py:445`). It publishes a batch only when the KV-cache manager has events, that is, after a request (`scheduler.py:2690-2704`).
+- The gateway never recreates its SUB socket across an engine restart: polling does not fail when the peer goes away. libzmq reconnects on its own. The gateway sets no reconnect interval, so libzmq's default applies (100 ms; not checked against the libzmq docs).
+- So the engine binds, the gateway reconnects, the engine turns Ready, and only then does a request produce seq 0.
+- The 15 earlier in-place restarts with reset timing recorded (`publisher_resets_utc`; burst, stream and idle runs) each logged exactly one reset. That is a lead, not a result: those runs were not designed for this question, and at `-vmodule=router=4` the sequence of the first batch is not visible.
+
+**What a lost seq 0 would cost, by reading.**
+
+- Batches up to the old engine's last sequence are skipped as duplicates (`zmq_client.go:412-415`). Later batches are applied without a reset.
+- Index entries expire per (prefix, pod), 20 minutes after their last write or match (`sync_hash.go:990-1010`, `AIBRIX_SYNC_EVICTION_DURATION_MINUTES`). A routed request rewrites its own prefix (`PostRouteUpdate`, `prefixcache/router.go:567`), so its entry becomes true once the engine has served it.
+- So each old prefix stays a stale match until its first request after the restart, or until 20 minutes pass, instead of until the engine's first batch.
+- With two pods that each hold different prefixes, a stale-routed request is cold on either pod. The extra cost of a lost reset shows only in the window's length, or when another pod also holds the prefix.
+
+**Proposed experiments.**
+
+*E1. Does the reset go missing under load?* (answers item 1)
+
+- Engines: the Deployment of `cluster/vllm` (the setup in the issue).
+- Gateway: AIBrix default (auto-blend on), plus `zmq_client=5` in `-vmodule` (a new overlay) so that `Processed event batch N`, `Skipping duplicate or stale event batch` and the `Missed` / `gap` warnings are logged.
+- New scenario `restart_under_load`:
+  1. Warm K = 12 salted prefixes, as in `stream`.
+  2. Start open-loop requests at 2/s, round-robin over the prefixes, **before** the fault.
+  3. `crictl stop` the victim.
+  4. Keep the load running until 60 s after the victim is Ready.
+- 10 restarts, alternating the two engines, waiting for both Ready between runs (`--ready-timeout-s 900` for kubelet back-off).
+- Reported per restart, all from the gateway's log after the injection:
+  - whether a reset line appears for the victim;
+  - the sequence number of the victim's first `Processed` or `Skipping` line, which should be 0, preceded by the reset;
+  - any `Skipping duplicate`, `Missed` or `gap` line for the victim;
+  - stale overs before the reset, as in `stream`.
+- A run counts only if the warm checks pass and the victim served at least one request after Ready (otherwise no batch is expected).
+- A restart counts as a missing reset if the victim's first logged batch after the injection is not seq 0, or no reset appears although the victim served requests.
+
+*E2. The cost when it happens* (answers item 2). E1 is expected to show no misses, so the loss is constructed and reported as such.
+
+1. Warm as in E1. Restart the victim.
+2. While it starts, reject TCP connections to its port 5557 inside the pod's network namespace (iptables via `nsenter` on the kind node), so the gateway cannot resubscribe.
+3. When it is Ready, send it requests for new prefixes. seq 0 and the first batches are published with no subscriber and are lost.
+4. Remove the rule. The gateway reconnects and receives the later batches.
+5. Probe one old prefix every 2 minutes for 24 minutes, sequentially, each probe for a different old prefix: a probe uses up its prefix's stale entry.
+- Reported:
+  - over/under for each probe against its time since the old entry's last write;
+  - the `Skipping duplicate` lines;
+  - whether any reset appears.
+- Expected by the code: probes are over until about 20 minutes after warm-up, then not.
+- To check before running: `nsenter` and `iptables` in the kind node, and that libzmq does reconnect once the rule is removed.
+
+*E3. With the fix* (answers item 3).
+
+- A gateway image built from the pinned commit plus a scratch `isSamePod` that also compares each container's `restartCount`. The patch is not committed in the fork.
+- Rerun 3 restarts of E1 and one E2.
+- Expected by the code: the update with the new `restartCount` resubscribes and purges, so there are no stale overs. The new client starts at sequence -1, so a lost seq 0 makes a gap, and the replay from the publisher's buffer fills it.
+- This is a local check that the maintainer asked for, not a pull request. Whether it counts as implementation before `triage/accepted` is the owner's call.
+
+Order: E1 first. E2 and E3 only on the owner's go-ahead after E1. Cost: no GPU. E1 is about 1 to 1.5 hours with the code; E2 is about 40 minutes; E3 needs one gateway image build.
+
+Rejected alternatives:
+
+- Sending load only after Ready, as `stream` does. The maintainer asked for load during the restart, and the gateway might route to the victim earlier than the harness assumes.
+- Reusing the 15 earlier restarts as the answer. They were not designed for this question and do not show the first batch's sequence.
+- Constructing the loss in E2 by dropping packets (iptables `DROP`) on an established connection. TCP retransmits after the rule is removed, so nothing is lost. The subscriber has to be unconnected when the batch is sent.
+- A Go unit test of `applyEventBatch` alone for E2. It shows the skip logic but not how long the stale matches last against the real index.
+
 ## 5. Decisions
 
 ### 5.1 Source of engine KV state on the laptop
