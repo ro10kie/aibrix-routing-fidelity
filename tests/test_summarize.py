@@ -1,6 +1,6 @@
 import json
 
-from harness.summarize import idle_row, load, sequential_row, window_row
+from harness.summarize import idle_row, load, load_row, sequential_row, window_row
 
 
 def test_window_row_reads_the_summary(tmp_path):
@@ -56,3 +56,17 @@ def test_sequential_row_fails_a_run_whose_warm_phase_was_not_all_match(tmp_path)
     path.write_text("\n".join(json.dumps(r) for r in rows))
     assert sequential_row(load(path))[6] == \
         "failed check: 1 warm requests not a match (match=0 over=0 under=1 skip=0)"
+
+
+def test_load_row_reads_the_summary(tmp_path):
+    rows = [{"type": "run", "args": {"fault": "load", "seed": 4, "rate": 2.0}, "gateway_config": {"auto_blend": True}},
+            {"type": "checks", "ok": True},
+            {"type": "summary", "victim_prefixes": [1, 3], "victim_served_after_ready": 12,
+             "first_batch": {"kind": "processed", "n": 0, "utc": "x"}, "missing_reset": False,
+             "skipped": 0, "missed": [], "gap_resets": 0, "over_on_victim_before_reset": 1,
+             "routed_to_victim_before_reset": 1, "over_on_victim_after_reset": 0,
+             "load_requests": 270, "load_failed": 6}]
+    path = tmp_path / "l.jsonl"
+    path.write_text("\n".join(json.dumps(r) for r in rows))
+    assert load_row(load(path)) == ["l.jsonl", 4, "on", 2.0, 2, 12, "processed 0", "no", "0 / 0 / 0", "1/1", 0,
+                                    "270 (6 failed)"]

@@ -1,6 +1,6 @@
 """Tables of the restart runs, from their run files.
 
-Burst, stream and idle run files end with a summary row written by
+Burst, stream, idle and load run files end with a summary row written by
 harness.scenario; this module reads those rows. Sequential runs (one fault
 between a warm and an after phase) have no summary row: their counts come from
 harness.compare, the same classification the scenario prints, and a run whose
@@ -99,6 +99,31 @@ SEQUENTIAL_HEAD = ["run file", "fault", "blend", "seed", "injected to Ready (s)"
                    "counts"]
 
 
+def load_row(d: dict) -> list:
+    run, s, checks = d["run"], d.get("summary"), d.get("checks") or {}
+    base = [d["file"], run["args"]["seed"], _blend(run), run["args"]["rate"]]
+    if not s:
+        return base + [f"failed checks: ok={checks.get('ok')}"] + [""] * 7
+    first = s.get("first_batch") or {}
+    first_txt = f"{first.get('kind')} {first.get('n')}" if first else "none"
+    return base + [
+        len(s["victim_prefixes"]),
+        s["victim_served_after_ready"],
+        first_txt,
+        {True: "yes", False: "no", None: "n/a"}[s["missing_reset"]],
+        f"{s['skipped']} / {len(s['missed'])} / {s['gap_resets']}",
+        f"{s['over_on_victim_before_reset']}/{s['routed_to_victim_before_reset']}",
+        s["over_on_victim_after_reset"],
+        f"{s['load_requests']} ({s['load_failed']} failed)",
+    ]
+
+
+LOAD_HEAD = ["run file", "seed", "blend", "rate", "victim held", "victim served after Ready",
+             "victim's first batch after restart", "reset missing", "skipped / missed lines / gap resets",
+             "over on victim / routed to victim before reset", "over on victim after reset",
+             "load requests"]
+
+
 def table(head: list[str], rows: list[list]) -> str:
     lines = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
     lines += ["| " + " | ".join(str(c) for c in r) + " |" for r in rows]
@@ -111,12 +136,15 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     runs = [load(p) for p in args.runs]
     window = [d for d in runs if d["run"]["args"]["fault"] in ("burst", "stream")]
+    load_runs = [d for d in runs if d["run"]["args"]["fault"] == "load"]
     idle = [d for d in runs if d["run"]["args"]["fault"] == "idle"]
-    sequential = [d for d in runs if d["run"]["args"]["fault"] not in ("burst", "stream", "idle")]
+    sequential = [d for d in runs if d["run"]["args"]["fault"] not in ("burst", "stream", "idle", "load")]
     if window:
         print(table(WINDOW_HEAD, [window_row(d) for d in window]))
     if idle:
         print("\n" + table(IDLE_HEAD, [idle_row(d) for d in idle]))
+    if load_runs:
+        print("\n" + table(LOAD_HEAD, [load_row(d) for d in load_runs]))
     if sequential:
         print("\n" + table(SEQUENTIAL_HEAD, [sequential_row(d) for d in sequential]))
     return 0
