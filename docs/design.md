@@ -19,7 +19,7 @@ Out of scope:
 - New routing policies.
 - Throughput claims, or claims about how much prefill-decode disaggregation helps, that need a large cluster to support.
 
-External yardstick: merged AIBrix pull requests and AIBrix issues accepted by maintainers (`triage/accepted`).
+External yardstick: merged AIBrix pull requests and AIBrix issues accepted by maintainers (`triage/accepted`). Since 2026-12-03 a measured answer to the question in section 1 also counts as a result, with or without an accepted issue (section 5.5).
 
 Schedule: two checkpoints, 2026-11-28 to 12-04 and 12-05 to 12-13. Until 2026-11-30 the plan had three weekly checkpoints ending 12-18; the work is the same, compressed into two. The plan for checkpoint 1 is in `WORKLOG.md` (2026-11-30).
 
@@ -27,6 +27,8 @@ Schedule: two checkpoints, 2026-11-28 to 12-04 and 12-05 to 12-13. Until 2026-11
 |---|---|---|
 | 1 | 11-28 to 12-04 | AIBrix runs locally; vLLM CPU spike done; harness replays shared-prefix requests and injects restarts; the two candidate defects (section 7) verified or rejected; issues filed for the confirmed ones |
 | 2 | 12-05 to 12-13 | Harness injects event replay and eviction; fixes for accepted issues submitted; validated against real engines on two small GPUs; one or two measured optimisations; routing overhead versus fleet size using mock instances; draft of the blog post |
+
+The order of the fault work in checkpoint 2, and one measurement added to its GPU run, are in section 5.4.
 
 ## 3. How the gateway learns engine state
 
@@ -315,6 +317,82 @@ The language covers the harness only: workload replay, fault injection, the fake
 
 **Rejected alternative.** (b) Go: rejected because a Go harness would most naturally reuse AIBrix's own encoder and types, which defeats the differential comparison, and avoiding that reuse removes Go's main advantage here.
 
+### 5.3 How far to take a confirmed divergence
+
+Status: **decided on 2026-12-03: (b), triage before characterisation.**
+
+**Problem.** The restart window (section 7) was confirmed on 2026-12-01 by three sequential runs. They already showed that the window closes by itself, at the restarted engine's first event batch. About 40 more runs followed over two days: bursts, spread arrivals, an idle engine, the default blend, an in-place image update, restarts under load (`WORKLOG.md`, 2026-12-01 to 2026-12-03). They measured the window's size and its triggers, but they did not change what kind of defect it is. Each run answered a reasonable next question. At no point was the defect weighed against the other open leads, four of which waited without a decision (`WORKLOG.md`, 2026-12-03, "Triage of four open leads").
+
+**Options considered.**
+
+| Option | For | Against |
+|---|---|---|
+| (a) Characterise every confirmed divergence in full before moving on, as was done for the restart window | The issue carries every number a maintainer might ask for | The effort follows the number of scenarios one can think of, not what the divergence costs. Other leads wait. |
+| (b) Triage first: answer four questions from the confirming runs and from reading, and let the answers set the depth | The effort follows the impact. Leads are compared with each other before one of them takes days. | A divergence judged minor is filed with less evidence, so some questions arrive on the issue instead of being answered in advance. |
+| (c) File at the first confirmation and never characterise | Fastest | The bug-report template asks for impact, and the four questions are what that field needs. A divergence that does not correct itself would be under-reported. |
+
+**The rule.** Once a divergence is confirmed, and before any further run, answer:
+
+1. Does the gateway's view correct itself, and when: at the next event batch, at the next request for that prefix, when the index entry expires, or never?
+2. Who is exposed: every deployment, or only those that turned an option on?
+3. What does one wrong decision cost, compared with a control in which the gateway's view is correct?
+4. How large is the fix, and does it leave a design question open?
+
+Then:
+
+- More scenarios are run only for a divergence whose wrong view does not correct itself, or one that takes requests away from a pod that holds the prefix (a mis-route, type 3 in section 4).
+- Any other divergence gets a minimal reproduction and one control, is filed, and is left.
+- A follow-up question on a filed issue is answered if it fits in about half a day. A larger one is decided separately, with the four answers in hand.
+- The four answers are written next to the finding in `WORKLOG.md`.
+
+**Applied to the restart window.**
+
+1. Yes, at the engine's first event batch after the restart: 0.9 to 3.5 s after the first routed request in the stream and burst runs. Not while the engine stays idle: at least 300 s measured, 20 minutes by reading (`WORKLOG.md`, 2026-12-02).
+2. Deployments that turned KV-event sync on, when an engine restarts inside its pod.
+3. Where each prefix is held by one pod, the request is cold on either pod. The stale route then costs no extra cache miss; it decides only which pod takes the load (A2 against the control A3, `WORKLOG.md`, 2026-12-02). By reading, a prefix held by two pods can lose a warm hit during the window (`WORKLOG.md`, 2026-12-03). Not measured.
+4. Small: one more comparison in `isSamePod`. Which containers count is open.
+
+So the window is filed (#3728) and gets no further restart scenarios; E2 and E3 (section 4) stay unrun. One case is left open: a prefix held by two pods is a mis-route, which the rule would take further. It is not run on its own. Whether the restart is one of the faults when type 3 is measured in checkpoint 2 is not decided.
+
+**Rejected alternatives.**
+
+- (a): rejected because the depth was decided one run at a time, with no step at which the defect was compared with the other leads.
+- (c): rejected because the four answers are what an issue's impact field needs. Skipping them moves that work into the issue thread.
+
+### 5.4 Checkpoint 2: order of the fault work, and the cost of a wrong route
+
+Status: **decided on 2026-12-03.** The protocol of the cost measurement is not written yet; it is confirmed before it runs.
+
+- **Order.** Checkpoint 2 takes its faults by question 1 of section 5.3: how long a wrong view would last. Engine-side eviction and lost or replayed event batches come first. By reading, a removal the gateway misses has no later event that corrects it: the entry stays until that prefix's next routed request, or until it expires after 20 minutes (the code paths of section 4, "What a lost seq 0 would cost"). Not verified; these paths are read again before the scenarios are designed.
+- **No more restart scenarios** (section 5.3).
+- **The load view.** The question in section 1 includes the gateway's view of load. Section 3 still has a TODO for that path, and no checkpoint lists it. It is not added. If it is taken up, it replaces one of the two optimisations.
+- **The cost of a wrong route.** The GPU run of checkpoint 2 also measures what one wrong route costs: the time to first token of the same request with its prefix cached and with it not cached, on a real model on a rented GPU.
+  - This is the number that says how much a divergence matters. The laptop cannot produce it: timings on the CPU engines are not claimed as latency results (`WORKLOG.md`, 2026-12-01).
+  - It uses the engines and the budget of the GPU validation. It is one measurement on one engine, not a throughput claim (section 2).
+  - If GPU time runs short, it comes before repeating the laptop's scenarios on GPU.
+
+**Rejected alternatives.**
+
+- Carrying the restart work into checkpoint 2 (E2, E3, further scenarios): rejected by the rule of section 5.3.
+- Using the GPU run only to repeat the laptop's comparisons on GPU engines: rejected because that would show that the divergences exist there without saying what one costs.
+- Adding the load view on top of checkpoint 2's list: rejected because nothing would be removed to make room for it.
+
+### 5.5 What counts as a result
+
+Status: **decided on 2026-12-03: (c).**
+
+**Problem.** The external yardstick (section 2) counts merged pull requests and accepted issues, and whether an issue is accepted depends on its impact. The method here is differential testing of a routing hint that has its own correcting mechanisms: the sequence reset, gap replay and entry expiry. It finds divergences, but it cannot promise that one of them is severe; section 6 already notes that the area had been hardened. With the yardstick alone, a checkpoint can end with correct measurements and nothing that counts.
+
+| Option | For | Against |
+|---|---|---|
+| (a) Accepted issues and merged pull requests only | One external, unambiguous measure | As above. It also pushes effort toward showing that one defect is severe, instead of measuring the next one. |
+| (b) Measurements only, no external yardstick | Independent of maintainers' time | Acceptance by maintainers is the one check on impact that does not come from this project. |
+| (c) Keep the external yardstick, and also count a measured answer to the question in section 1 as a result | A checkpoint without a severe defect still ends with a result. The external check stays. | Two measures to report instead of one. |
+
+**What a measured answer is.** For each fault type (restart, eviction, lost or replayed events): whether the gateway's view diverges, how long the divergence lasts, and what a wrong route costs (section 5.4). Then routing overhead against fleet size. Every number comes from a script in this repository, with its commit and hardware. A fault under which the view stays correct is a result too, reported with its runs.
+
+**Rejected alternatives.** (a), because the method cannot guarantee what it counts. (b), because it removes the only outside check on impact.
+
 ## 6. Risks
 
 - The KV-event area is crowded and was recently hardened. Merged fixes include duplicate batches and publisher restarts (#3140), sequence-gap replay (#3203, #3385), late events for evicted indexes (#3114), and stale prefix matches (#3125). Fault-only defects may be rarer than the plan assumed. The decision point at the end of checkpoint 1 (fallback to llm-d-router) covers this.
@@ -325,6 +403,8 @@ The language covers the harness only: workload replay, fault injection, the fake
 Candidate defects, found by source reading at `5eb34877ee63`. Checkpoint 1 verifies or rejects each one.
 
 - **Status 2026-12-01: engine restart inside the same pod: confirmed, with a narrower scope than first read.** The sequence-0 reset does fire, but only when the restarted engine publishes its first event batch, which happens after it serves a request. Until then the gateway routes on the old entries. Result: 1 over-estimate per restart, in 3 of 3 runs with sequential requests; 0 divergences after a pod deletion (1 run). Details in `WORKLOG.md` (2026-12-01).
+
+- **Status 2026-12-03: mock `/tokenize`: seen on the cluster, by hand.** One empty-prompt request from inside each pod: the mock answered HTTP 400 (`'prompt' is a required parameter`), and a vLLM 0.34.0 engine answered 200 with no tokens. It is not a scripted reproduction yet. This candidate and three other leads are triaged in `WORKLOG.md` (2026-12-03).
 
 - **Engine restart inside the same pod.** When the engine container restarts in the same pod, the pod keeps its name and IP. `OnPodUpdate` (`pkg/kvevent/manager.go`) purges a pod's index entries only when the IP changes (`isSamePod`), the model or LoRA changes, or the pod stops being subscribable, so this restart purges nothing there. The engine's cache is empty after the restart, but the index still lists the old prefixes for that pod, so the gateway would keep routing matching requests to a pod that has to recompute them. Another mechanism may cover it: `applyEventBatch` in `pkg/cache/kvcache/zmq_client.go` resets the pod's view when a live batch with sequence 0 arrives after earlier traffic. Whether that reset fires when the first batches after a restart are lost, or when the engine stays idle, is what verification must show.
 - **Mock `/tokenize` rejects an empty prompt.** The gateway's remote-tokenizer health probe sends an empty prompt, which the mocked vLLM app rejects with HTTP 400 (section 3 and section 5.1).
