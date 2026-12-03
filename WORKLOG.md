@@ -2,6 +2,59 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-03 — Is the first event batch after a restart lost under load? (E1)
+
+A maintainer asked on #3728 how often the seq-0 reset goes missing after an in-place restart while requests keep arriving. The design is in `docs/design.md`, section 4, "Lost first batch after a restart" (E1).
+
+**Setup**
+
+- AIBrix `5eb34877ee63`; kind; the two vLLM CPU engines of `cluster/vllm` (Deployment), SmolLM2-135M-Instruct, block size 128.
+- Gateway: `cluster/aibrix-kvsync-blend-v5`, that is, the AIBrix default blend plus `-vmodule=router=4,zmq_client=5`.
+- Command: `uv run python -m harness.scenario load --rate 2 --ready-timeout-s 900 --seed <n>`.
+  1. 12 salted prefixes are warmed.
+  2. Open-loop requests at 2/s start 10 s before a `crictl stop` of the engine holding the most prefixes.
+  3. The load continues until 60 s after that engine is Ready.
+- Seeds 0 to 9. Seed 5 ran with `--prefix-salt blend-load-restart_container-rate2-seed5-rerun1`:
+  - its first attempt was cut off when the working session ended, after it had warmed the default seed-5 prefixes;
+  - a second attempt exited before sending any request, printed nothing the output filter kept, and wrote no file. The cause is unknown. The third attempt's fresh-prefix check passed, so the second had sent nothing.
+- Clock skew: 0.06 to 0.17 s.
+- Table: `uv run python -m harness.summarize runs/*-scenario-load.jsonl`.
+
+| run file | seed | blend | rate | victim held | victim served after Ready | victim's first batch after restart | reset missing | skipped / missed lines / gap resets | over on victim / routed to victim before reset | over on victim after reset | load requests |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 20261203T030135Z-scenario-load.jsonl | 0 | on | 2.0 | 6 | 10 | processed 0 | no | 0 / 0 / 0 | 1/1 | 0 | 311 (6 failed) |
+| 20261203T030449Z-scenario-load.jsonl | 1 | on | 2.0 | 8 | 26 | processed 0 | no | 0 / 0 / 0 | 3/3 | 0 | 269 (6 failed) |
+| 20261203T030738Z-scenario-load.jsonl | 2 | on | 2.0 | 7 | 33 | processed 0 | no | 0 / 0 / 0 | 1/1 | 0 | 298 (2 failed) |
+| 20261203T031058Z-scenario-load.jsonl | 3 | on | 2.0 | 6 | 10 | processed 0 | no | 0 / 0 / 0 | 1/1 | 0 | 294 (2 failed) |
+| 20261203T031416Z-scenario-load.jsonl | 4 | on | 2.0 | 8 | 10 | processed 0 | no | 0 / 0 / 0 | 1/1 | 0 | 337 (5 failed) |
+| 20261203T032306Z-scenario-load.jsonl | 6 | on | 2.0 | 7 | 10 | processed 0 | no | 0 / 0 / 0 | 1/1 | 0 | 261 (4 failed) |
+| 20261203T032556Z-scenario-load.jsonl | 7 | on | 2.0 | 7 | 38 | processed 0 | no | 0 / 0 / 0 | 3/3 | 0 | 585 (4 failed) |
+| 20261203T033130Z-scenario-load.jsonl | 8 | on | 2.0 | 7 | 19 | processed 0 | no | 0 / 0 / 0 | 2/2 | 0 | 882 (6 failed) |
+| 20261203T033929Z-scenario-load.jsonl | 9 | on | 2.0 | 6 | 18 | processed 0 | no | 0 / 0 / 0 | 1/1 | 0 | 856 (2 failed) |
+| 20261203T034757Z-scenario-load.jsonl | 5 | on | 2.0 | 9 | 33 | processed 0 | no | 0 / 0 / 0 | 1/1 | 0 | 886 (5 failed) |
+
+**Findings**
+
+- 10 of 10 restarts: the victim's first batch after the restart was seq 0, and the gateway's reset line came right before it. No skipped duplicate, missed-event or gap line for the victim. The lost-first-batch case did not occur in this setup.
+- 1 to 3 requests per restart were routed to the victim on its stale entries before the reset, and all were over. None were over after the reset.
+- Most unclassified requests (`skip`) were sent while only the other engine was Ready. On that path the gateway picks the single ready pod without scoring and logs no routing record (the single-ready-pod fast path; comment at `algorithms/router.go:500`). All of them went to the other engine. The failed requests were 503s for requests in flight to the victim when it was stopped.
+- Kubelet restart back-off grew across the runs, so the later runs waited longer for Ready and sent more requests (up to 886). The per-pod checks still matched: the victim's counter restarts from zero, and it is compared with the requests it got after the injection.
+
+**Not verified**
+
+- Other request rates, more than two engines, multiple nodes, GPU engines, SGLang, and a gateway that restarts or falls behind while an engine restarts.
+
+**StormService in-place updates: one more defaulted field, by dry run**
+
+- A server-side dry run of a Pod whose env uses `fieldRef: {fieldPath: status.podIP}` comes back with `apiVersion: v1` added. A dry run of the same env in a StormService role template keeps it without `apiVersion`. `normalizePodForInPlaceComparison` does not strip it.
+- By the code, an image-only change of such a template therefore falls back to recreating the pods, like the probe defaults above. Three StormService samples in AIBrix use `fieldRef` without `apiVersion`: `samples/quickstart/tensorrt/tensor-rt-pd.yaml`, `samples/disaggregation/vllm/1e1p1d-ec-nixl.yaml` and `samples/ai-gateway-integration/disaggregation/vllm-sim-pd-stormservice.yaml`. No rollout was run to confirm it.
+- The in-place sample and the in-place tests in AIBrix use templates without probes or `fieldRef`, which would explain why the tests pass.
+
+**Next**
+
+1. Reply on #3728 with these results.
+2. E2 (a constructed loss) and E3 (the fix applied on the cluster) were not run. With no natural loss, E2 would not change the maintainer's stated criterion. E3 would be implementation before `triage/accepted`, and the regression test already shows the fix at unit level.
+
 ## 2026-12-03 — Restart through an in-place image update
 
 Prompted by a maintainer question on #3728: in which real deployments does an engine restart inside the same pod?

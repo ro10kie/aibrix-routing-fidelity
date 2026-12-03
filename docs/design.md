@@ -177,7 +177,7 @@ Rejected alternatives:
 - A2 without the A3 control. A share of requests routed to the victim cannot be read as the bug's effect: load-balance might have sent them there anyway.
 - Waiting 20+ minutes in C to watch the idle eviction clear the entries. This would only check the index's own expiry, which is not the defect.
 
-### Lost first batch after a restart (proposed 2026-12-03, not confirmed)
+### Lost first batch after a restart (E1 confirmed and run 2026-12-03; E2 and E3 not run)
 
 A maintainer asked on #3728 for three things:
 
@@ -240,7 +240,9 @@ A maintainer asked on #3728 for three things:
 - Expected by the code: the update with the new `restartCount` resubscribes and purges, so there are no stale overs. The new client starts at sequence -1, so a lost seq 0 makes a gap, and the replay from the publisher's buffer fills it.
 - This is a local check that the maintainer asked for, not a pull request. Whether it counts as implementation before `triage/accepted` is the owner's call.
 
-Order: E1 first. E2 and E3 only on the owner's go-ahead after E1. Cost: no GPU. E1 is about 1 to 1.5 hours with the code; E2 is about 40 minutes; E3 needs one gateway image build.
+Order: E1 first. E2 and E3 only on the owner's go-ahead after E1.
+
+Result of E1 (`WORKLOG.md`, 2026-12-03): in 10 of 10 restarts the first batch was seq 0 and the reset came before it; no batch was skipped. E2 and E3 were not run: with no natural loss, E2 cannot change the maintainer's stated criterion, and E3 would be implementation before `triage/accepted`. Cost: no GPU. E1 is about 1 to 1.5 hours with the code; E2 is about 40 minutes; E3 needs one gateway image build.
 
 Rejected alternatives:
 
