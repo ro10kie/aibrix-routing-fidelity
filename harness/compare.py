@@ -92,6 +92,20 @@ def compare_run(rows: list[dict], block_size: int | None = None) -> tuple[list[d
     return results, Counter(r["kind"] for r in results)
 
 
+def warm_not_match(results: list[dict]) -> list[dict]:
+    """Warm-phase requests that were not a match.
+
+    A sequential fault run tests what the gateway does with entries it holds
+    before the fault, so it needs the gateway to know what each engine holds
+    when the fault comes. If its index has expired while the engines kept
+    their caches (an earlier run on the same prefixes, more than the eviction
+    time ago), the warm requests come out under, and the after phase does not
+    test the claim.
+    """
+    return [{"index": r["index"], "kind": r["kind"]} for r in results
+            if r.get("phase") == "warm" and r["kind"] != "match"]
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Classify each replayed request as match, over or under.")
     ap.add_argument("run", type=Path)

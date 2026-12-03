@@ -58,7 +58,7 @@ from pathlib import Path
 
 from harness import faults
 from harness.cluster import Kube, klog_time
-from harness.compare import compare_run
+from harness.compare import compare_run, warm_not_match
 from harness.replay import (add_workload_args, attach_gateway_views, gateway_port, replay_requests,
                             run_meta, send_chat, write_run)
 from harness.workload import build_sessions, interleaved_order
@@ -460,10 +460,18 @@ def main(argv: list[str] | None = None) -> int:
     path = write_run(args.out, started, f"scenario-{args.fault}", rows)
 
     results, counts = compare_run(rows)
+    checks = {"type": "checks", "warm_not_match": warm_not_match(results)}
+    checks["ok"] = not checks["warm_not_match"]
+    with path.open("a") as f:
+        f.write(json.dumps(checks) + "\n")
     print()
     for r in results:
         detail = f"B={r['B']} G={r['G']} E={r['E']}" if "B" in r else r.get("reason", "")
         print(f"{r['index']:3d} {r['phase']:>5s} {r['kind']:5s} {r['target_pod']} {detail}")
+    if not checks["ok"]:
+        print(f"\nRUN FAILED: {len(checks['warm_not_match'])} warm requests were not a match, so the gateway did "
+              f"not know what the engines held before the fault. wrote {path}")
+        return 2
     print("\n" + ", ".join(f"{k}={counts.get(k, 0)}" for k in ("match", "over", "under", "skip")))
     print(f"wrote {path}")
     return 0

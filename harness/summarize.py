@@ -3,7 +3,8 @@
 Burst, stream and idle run files end with a summary row written by
 harness.scenario; this module reads those rows. Sequential runs (one fault
 between a warm and an after phase) have no summary row: their counts come from
-harness.compare, the same classification the scenario prints. Either way the
+harness.compare, the same classification the scenario prints, and a run whose
+warm phase was not all match is shown as failed (harness.compare.warm_not_match). Either way the
 numbers in WORKLOG.md and the docs come from the run files.
 
 Usage:
@@ -18,7 +19,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from harness.compare import compare_run
+from harness.compare import compare_run, warm_not_match
 
 
 def load(path: Path) -> dict:
@@ -76,7 +77,10 @@ IDLE_HEAD = ["run file", "seed", "victim held", "first request after idle", "aft
 
 def sequential_row(d: dict) -> list:
     run, fault = d["run"], d.get("fault") or {}
-    _, counts = compare_run(d["rows"])
+    results, counts = compare_run(d["rows"])
+    # Computed here rather than read from the checks row, so that runs from
+    # before the check existed are held to it too.
+    bad = warm_not_match(results)
     took = ""
     if fault.get("injected_utc") and fault.get("ready_utc"):
         took = round((datetime.fromisoformat(fault["ready_utc"])
@@ -85,8 +89,10 @@ def sequential_row(d: dict) -> list:
     same = all(p.get("uid_before", p.get("pod_uid")) == p.get("uid_after", p.get("pod_uid"))
                and p.get("ip_before", p.get("pod_ip")) == p.get("ip_after", p.get("pod_ip")) for p in pods)
     restarted = "" if fault.get("fault") == "delete_pod" else f"{len(pods)}, same UID and IP: {same}"
-    return [d["file"], run["args"]["fault"], _blend(run), run["args"]["seed"], took, restarted,
-            " ".join(f"{k}={counts.get(k, 0)}" for k in ("match", "over", "under", "skip"))]
+    counted = " ".join(f"{k}={counts.get(k, 0)}" for k in ("match", "over", "under", "skip"))
+    if bad:
+        counted = f"failed check: {len(bad)} warm requests not a match ({counted})"
+    return [d["file"], run["args"]["fault"], _blend(run), run["args"]["seed"], took, restarted, counted]
 
 
 SEQUENTIAL_HEAD = ["run file", "fault", "blend", "seed", "injected to Ready (s)", "engines restarted in place",

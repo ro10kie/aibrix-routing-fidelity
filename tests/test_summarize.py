@@ -38,3 +38,21 @@ def test_sequential_row_counts_and_in_place_check(tmp_path):
     row = sequential_row(d)
     assert row[:6] == ["s.jsonl", "inplace_image_update", "on", 0, 79.0, "2, same UID and IP: True"]
     assert row[6] == "match=0 over=0 under=0 skip=0"
+
+
+def test_sequential_row_fails_a_run_whose_warm_phase_was_not_all_match(tmp_path):
+    # 912 prompt tokens -> 7 blocks; 768 hit tokens -> E = 85. The gateway
+    # matched nothing (G = 0): its index had expired while the engine kept the
+    # prefix, so the warm request is under.
+    warm = {"type": "request", "index": 0, "phase": "warm", "status": 200, "target_pod": "a",
+            "prompt_tokens": 912, "engines": {"a": {"hit_tokens": 768}},
+            "gateway": [{"msg": "prefix_cache_matched_pods", "matched_pods": {}}]}
+    rows = [{"type": "run", "block_size": 128, "args": {"fault": "restart_container", "seed": 3},
+             "gateway_config": {"auto_blend": False}},
+            {"type": "fault", "fault": "restart_container", "pod": "a", "pod_uid": "u", "pod_ip": "1",
+             "injected_utc": "2026-12-03T01:00:00+00:00", "ready_utc": "2026-12-03T01:01:00+00:00"},
+            warm]
+    path = tmp_path / "f.jsonl"
+    path.write_text("\n".join(json.dumps(r) for r in rows))
+    assert sequential_row(load(path))[6] == \
+        "failed check: 1 warm requests not a match (match=0 over=0 under=1 skip=0)"

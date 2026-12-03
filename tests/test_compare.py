@@ -88,3 +88,12 @@ def test_blend_without_a_score_for_the_target_is_skipped():
     got = classify(blend({"vllm-a": None, "vllm-b": 0.0}), 128)
     assert got["kind"] == "skip" and got["reason"] == "no prefix-cache score for the target"
     assert classify(blend({"vllm-b": 0.0}), 128)["kind"] == "skip"
+
+
+def test_warm_not_match_flags_only_warm_requests():
+    from harness.compare import warm_not_match
+    results = [{"index": 0, "phase": "warm", "kind": "match"},
+               {"index": 1, "phase": "warm", "kind": "under"},
+               {"index": 2, "phase": "warm", "kind": "skip"},
+               {"index": 3, "phase": "after", "kind": "over"}]
+    assert warm_not_match(results) == [{"index": 1, "kind": "under"}, {"index": 2, "kind": "skip"}]
