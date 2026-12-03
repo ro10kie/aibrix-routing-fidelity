@@ -54,9 +54,9 @@ A maintainer asked on #3728 how often the seq-0 reset goes missing after an in-p
 **An engine crash as the trigger**
 
 - vLLM 0.34.0 shuts its API server down when the engine core dies: `terminate_if_errored` in `vllm/entrypoints/launchers/launcher.py` checks every 5 s, unless `VLLM_KEEP_ALIVE_ON_ENGINE_DEATH=1`. With `restartPolicy: Always`, the kubelet then restarts the container in the same pod.
-- `RESTART=engine-core repro/engine-restart-window/repro.sh` sends SIGKILL to the `VLLM::EngineCore` process only (blend off, `-vmodule=router=4`). Result, 1 run:
-  - the API server logged `EngineDeadError` and "Shutting down", and exited with code 0, 4 s after the kill;
-  - the container restarted with the same IP (`restartCount` 9 to 10);
+- `RESTART=engine-core repro/engine-restart-window/repro.sh` sends SIGKILL to the `VLLM::EngineCore` process only (blend off, `-vmodule=router=4`). Result, 3 of 3 runs (all on the same pod, which serves the script's fixed prompt; `restartCount` 9 to 12):
+  - the API server logged `EngineDeadError` and "Shutting down", and exited with code 0, 2 to 4 s after the kill;
+  - the container restarted with the same IP;
   - the next request for the warm prefix was routed back to it (`matched_pods` 100), and its hit counter did not move.
 - AIBrix fixed the same class of problem for a cache wiped without a restart in #2287 (closed 2026-10-18). Its handler comment (`handleAllBlocksCleared`, `pkg/kvevent/handler.go`) says that events alone are not enough there, because vLLM only flushes KV events inside a scheduler step, so an idle engine may never send them. `CheckSleepStateBackstop` covers that case from the engine's sleep-state metric.
 - By the code, the cost is higher when a prefix is held by several pods. The restarted pod's stale score ties with a warm pod's real score: both are 100, and `normalizeScores` gives both 1.0. Load-balance then decides, and the restarted pod, the least loaded, wins. A request that would have hit a warm cache misses. Not tested.
