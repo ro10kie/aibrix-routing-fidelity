@@ -63,7 +63,7 @@ A maintainer asked on #3728 how often the seq-0 reset goes missing after an in-p
 
 **Next**
 
-1. Reply on #3728 with these results.
+1. ~~Reply on #3728 with these results.~~ Replied on #3728 on 2026-12-03: the E1 table in short form, and the in-place restart scenarios (engine crash, StormService in-place image change, container stop) with the burst and idle edge cases. The issue is still labelled `triage`.
 2. E2 (a constructed loss) and E3 (the fix applied on the cluster) were not run. With no natural loss, E2 would not change the maintainer's stated criterion. E3 would be implementation before `triage/accepted`, and the regression test already shows the fix at unit level.
 
 ## 2026-12-03 — Restart through an in-place image update
