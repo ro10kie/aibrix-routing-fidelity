@@ -35,6 +35,10 @@ Prompted by a maintainer question on #3728: in which real deployments does an en
 
 - The first upgrade was not in place. The controller logged `InPlaceFallback`, "non-image pod fields changed; falling back to recreate", and replaced both pods. The live pod carries the probe values Kubernetes defaults (`scheme`, `timeoutSeconds`, `successThreshold`, `failureThreshold`), and `normalizePodForInPlaceComparison` does not strip them. With those values spelled out in the template, the update ran in place. So at this commit, a template whose probes leave them to defaults (as the quickstart template does) is recreated, not restarted in place, and does not hit the restart window. A later check found that port `protocol` does not matter: the StormService CRD schema defaults it to `TCP` on the template itself (`kubectl apply --dry-run=server`), so it was never the difference. Removing only the probe defaults again made the controller recreate the pods. Not reported upstream; no duplicate search yet.
 
+- A later run of the same scenario (seed 3) started 26 minutes after the previous one. The gateway's index had expired (20 minutes after the last write or match), while the engines still held the unsalted prefixes, so all 8 warm requests were under and the run did not test the window (`match=7, over=1, under=8`). The sequential scenario now writes a checks row and fails a run whose warm phase is not all match (`harness.compare.warm_not_match`); `harness.summarize` applies the same check to older files. All 10 earlier sequential runs (`restart_container`, `delete_pod`, `inplace_image_update`) pass it. A seed-4 run right after gave `match=14, over=2` again.
+- The port `protocol` is not one of the fields that blocked the in-place update; see the corrected paragraph above.
+- The gateway logged `Tokenizer for model smollm2-135m is now unhealthy` during every upgrade. Not analysed.
+
 **Not verified**
 
 - Paths 1 and 2 were not run as such; `crictl stop` (earlier entries) stands in for both.
