@@ -51,6 +51,16 @@ A maintainer asked on #3728 how often the seq-0 reset goes missing after an in-p
 - `repro/inplace-fallback/repro.sh` creates two one-pod StormServices with `InPlaceIfPossible` whose templates differ only in `fieldRef.apiVersion: v1`, and gives both the same image-only change (`busybox:stable` to `aibrix/vllm-mock:nightly`, both already on the node). Without `apiVersion`, the controller logged `InPlaceFallback` ("non-image pod fields changed; falling back to recreate") and the pod was replaced: new name, UID and IP. With it, the pod was updated in place: same name, UID and IP, `restartCount` 0 to 1, `InPlaceUpdateCompleted` 5 s later. Same result 3 times (twice by hand, in both image directions, and once with the script).
 - The in-place sample and the in-place tests in AIBrix use templates without probes or `fieldRef`, which would explain why the tests pass.
 
+**An engine crash as the trigger**
+
+- vLLM 0.34.0 shuts its API server down when the engine core dies: `terminate_if_errored` in `vllm/entrypoints/launchers/launcher.py` checks every 5 s, unless `VLLM_KEEP_ALIVE_ON_ENGINE_DEATH=1`. With `restartPolicy: Always`, the kubelet then restarts the container in the same pod.
+- `RESTART=engine-core repro/engine-restart-window/repro.sh` sends SIGKILL to the `VLLM::EngineCore` process only (blend off, `-vmodule=router=4`). Result, 1 run:
+  - the API server logged `EngineDeadError` and "Shutting down", and exited with code 0, 4 s after the kill;
+  - the container restarted with the same IP (`restartCount` 9 to 10);
+  - the next request for the warm prefix was routed back to it (`matched_pods` 100), and its hit counter did not move.
+- AIBrix fixed the same class of problem for a cache wiped without a restart in #2287 (closed 2026-10-18). Its handler comment (`handleAllBlocksCleared`, `pkg/kvevent/handler.go`) says that events alone are not enough there, because vLLM only flushes KV events inside a scheduler step, so an idle engine may never send them. `CheckSleepStateBackstop` covers that case from the engine's sleep-state metric.
+- By the code, the cost is higher when a prefix is held by several pods. The restarted pod's stale score ties with a warm pod's real score: both are 100, and `normalizeScores` gives both 1.0. Load-balance then decides, and the restarted pod, the least loaded, wins. A request that would have hit a warm cache misses. Not tested.
+
 **Next**
 
 1. Reply on #3728 with these results.
