@@ -446,7 +446,7 @@ Recommendation: (a).
 
 ### 5.7 Verifying the fix for #3728 on the cluster
 
-Status: **proposed on 2026-12-04, not confirmed.** No run below starts, and no number from one is used, before it is confirmed.
+Status: **confirmed on 2026-12-04.**
 
 **What is asked.**
 
