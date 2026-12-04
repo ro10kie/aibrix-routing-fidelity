@@ -392,7 +392,7 @@ Status: **decided on 2026-12-03: (c).**
 
 ### 5.6 The fix for #3728: what `isSamePod` compares
 
-Status: **proposed on 2026-12-04, not decided.** Read at AIBrix `5eb34877ee63`; `pkg/kvevent` is unchanged on main at `1ec8682d`.
+Status: **decided on 2026-12-04: (a) for each of D1 to D4, as recommended.** Read at AIBrix `5eb34877ee63`; `pkg/kvevent` is unchanged on main at `1ec8682d`.
 
 **Problem.** `isSamePod` (`pkg/kvevent/manager.go:374`) compares only the pod IP, so an engine container that restarts inside its pod is not seen as a new pod. Once `isSamePod` returns false, `OnPodUpdate` already does what the fix needs: it unsubscribes, purges the pod's prefixes, and subscribes again when the pod is Ready (`manager.go:221-265`). The new client starts at sequence -1 and asks for a replay from sequence 0 (`pkg/cache/kvcache/zmq_client.go:196-201`). `isSamePod` has no other caller. The direction accepted on #3728 is to also compare each container's `restartCount`, as `pkg/plugins/gateway/algorithms/pd/engine/trtllm_server_info.go:110-116` does. Four choices are left.
 
@@ -436,6 +436,13 @@ Recommendation: (a).
 Recommendation: (a).
 
 **Tests in the pull request.** The two tests from the issue: an in-place restart purges once; a readiness flap without a restart purges nothing. One more for each decision taken: under D1 (a), a restart of another container purges; under D3 (a), a count reset to 0 purges; under D4 (a), statuses that appear for the first time do not purge.
+
+**Rejected alternatives.**
+
+- D1 (b), only the engine container: rejected because nothing in AIBrix names the engine container, and a wrong match misses the restart that the fix is for.
+- D2 (b), the pod UID: rejected for this fix because its case has no reproduction and no possible cluster evidence, and it lies outside the accepted direction. The pull request names it as a possible follow-up.
+- D3 (b), only an increase: rejected because it misses a count reset to 0 after a node restart. D3 (c), `containerID`: rejected because it is not the accepted direction and, in the recorded restarts, adds nothing to `restartCount`.
+- D4 (b), the whole list as one key: rejected because a starting pod's first statuses would count as a change. That is harmless, but the rule is harder to state and to test.
 
 ## 6. Risks
 
