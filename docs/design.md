@@ -235,7 +235,7 @@ A maintainer asked on #3728 for three things:
 - Expected by the code: probes are over until about 20 minutes after warm-up, then not.
 - To check before running: `nsenter` and `iptables` in the kind node, and that libzmq does reconnect once the rule is removed.
 
-*E3. With the fix* (answers item 3).
+*E3. With the fix* (answers item 3). Superseded on 2026-12-04 by section 5.7, which runs the fix against a base image on the same cluster.
 
 - A gateway image built from the pinned commit plus a scratch `isSamePod` that also compares each container's `restartCount`.
 - Rerun 3 restarts of E1 and one E2.
@@ -443,6 +443,121 @@ Recommendation: (a).
 - D2 (b), the pod UID: rejected for this fix because its case has no reproduction and no possible cluster evidence, and it lies outside the accepted direction. The pull request names it as a possible follow-up.
 - D3 (b), only an increase: rejected because it misses a count reset to 0 after a node restart. D3 (c), `containerID`: rejected because it is not the accepted direction and, in the recorded restarts, adds nothing to `restartCount`.
 - D4 (b), the whole list as one key: rejected because a starting pod's first statuses would count as a change. That is harmless, but the rule is harder to state and to test.
+
+### 5.7 Verifying the fix for #3728 on the cluster
+
+Status: **proposed on 2026-12-04, not confirmed.** No run below starts, and no number from one is used, before it is confirmed.
+
+**What is asked.**
+
+- On #3728 a maintainer asked for testing after the fix that shows the described scenarios no longer occur, and for steps a reviewer can follow to reproduce the issue. The comment of 2026-12-04 03:47Z promised the three in-place restarts (container stop, engine crash, StormService image change), with the gateway built from main and from the pull request.
+- The pull request template asks for the tested commit and image (the head's SHA), the cluster, the steps with expected and observed results, and evidence. `AGENTS.md` requires live-cluster evidence for routing changes and says unit tests cannot provide it (level T3).
+
+**Two gateway images on one cluster.**
+
+- `B`: the upstream main commit the pull-request branch starts from. The whole cluster is installed from `B`: CRDs, dependencies, controller, gateway configuration (`WORKLOG.md`, 2026-12-04, "Next" 2).
+- `H`: the branch head, `B` plus the fix and its tests, as a commit.
+- The fix changes only `pkg/kvevent`, which is compiled only into the gateway (build tag `zmq`). So the two arms differ only in the gateway image.
+- Both gateway images are built with `make docker-build-gateway-plugins IS_MAIN_BRANCH=false` from a clean checkout: each is tagged with its commit, and neither as `nightly`. The gateway Deployment names the tag of the arm being run.
+- Every run file records the running gateway pod's image and image ID, and the tables name the arm from those. Today a run file records only the checkout's HEAD (`aibrix_commit`, `harness/replay.py`), which need not be the image that runs.
+- The pull request reports the commit and image ID that were run. If the head changes after the runs, V1, V7 and V8 are run again on the new head before it is pushed; if the base changes too (a rebase), V1 is also run again on the new base. The pull request names the commits that were run.
+
+**Gateway and engines.**
+
+- Gateway: `cluster/aibrix-kvsync-blend-v5`, as in E1: AIBrix's default routing (auto-blend on), the three KV-sync variables, and `-vmodule=router=4,zmq_client=5`. `G` is the target pod's raw prefix-cache score (section 4).
+- Engines: the two vLLM 0.34.0 CPU engines of `cluster/vllm`, the setup in the issue. V3 uses `cluster/vllm-stormservice`. V8 uses a copy of `cluster/vllm` whose pods also run a `busybox` container that only sleeps, standing in for a sidecar such as `aibrix-runtime`.
+- Each arm starts with both engine pods recreated, so their caches are empty and the kubelet's restart back-off starts again.
+- Seeds 0, 1 and 2 for every scenario, and the same order of scenarios in both arms, so both arms send the same prompts in the same sequence.
+  - The salted scenarios keep their default salts. Recreated engines make those prefixes new in each arm, and the fresh-prefix check still guards this.
+  - The sequential scenarios share their two system prompts across runs, as before (section 4, D). Both arms share them the same way.
+
+**Scenarios.** Three runs per scenario and arm.
+
+| | Scenario | Trigger | What it checks |
+|---|---|---|---|
+| V1 | sequential (`restart_container`) | `crictl stop` of the engine container | the issue's sequential row |
+| V2 | sequential, new fault `crash_engine` | SIGKILL of the `VLLM::EngineCore` process; vLLM's API server then exits, and the kubelet restarts the container | the engine crash promised on the issue |
+| V3 | sequential (`inplace_image_update`) | StormService image change; both engines restart in place | the image change promised on the issue |
+| V4 | `burst`, K = 12 | `crictl stop` | the issue's concurrent row |
+| V5 | `idle`, 300 s | `crictl stop` | the issue's idle row, which had auto-blend off. With two pods a stale entry decides the route under either setting (A1 and A2, section 4) |
+| V6 | `load`, 2 requests/s from 10 s before the restart to 60 s after Ready | `crictl stop` | E1 with the fix, the maintainer's third request |
+| V7 | sequential, new fault `pause_engine` | SIGSTOP of the vLLM API server, sent from the node, until the pod is NotReady; then SIGCONT until Ready. No restart | a readiness flap still keeps the pod's prefixes (#3402) |
+| V8 | sequential, `restart_container` on the `busybox` container | `crictl stop` of the sidecar | what D1 (a) costs: a sidecar restart purges, and the replay should refill |
+
+**A restart in the gateway log** (expected by reading; section 5.6 and `pkg/cache/kvcache/zmq_client.go`).
+
+- `B`: no `Unsubscribed` or `Subscribed` line for the restarted pod. After the first request routed to it: `KV event publisher <pod> restarted; resetting sequence and cached view` (`zmq_client.go:539`).
+- `H`:
+  - `Unsubscribed from KV events for pod <pod>` (`pkg/kvevent/manager.go:527`) when the update with the new `restartCount` arrives. After an engine restart the pod is still NotReady then: the engine takes tens of seconds to start.
+  - `Subscribed to KV events for pod <pod>` (`manager.go:407`) and `Replayed N event batches from seq 0` (`zmq_client.go:744`) once it is Ready.
+  - No `restarted; resetting` line for it is expected. The new client starts at sequence -1, so the engine's first batch, sequence 0, is not taken as a restart (`zmq_client.go:405`). Such a line in `H` would clear only the new client's entries; it is reported, but does not fail a run.
+
+**A valid run.** A run that fails any of these is reported as failed, kept, and repeated with the next seed (3, then 4), at most twice per scenario and arm.
+
+- The scenario's own checks pass (`harness/scenario.py`). Sequential scenarios: every warm request matches. The others: `cached_tokens` equal the counter deltas in the warm phase, the prefixes are fresh, and, in `burst` and `load`, the per-pod sums agree with the counters.
+- The gateway pod is the same from start to end (name and `restartCount`), and its image ID is the arm's.
+- The fault did what it should: the restarted container's `restartCount` rose by one (V7: unchanged, same container ID), with the same pod UID and IP. No other engine container restarted.
+- No pod in `kube-system`, `aibrix-system` or `envoy-gateway-system` restarted during the run. Most of them once restarted together without a known cause (`WORKLOG.md`, 2026-12-04, "Cluster").
+
+**What counts as stale.** An over-estimate (`G > E`, section 4) on a restarted pod, among the requests routed to it after the fault was injected. In V6 only the first such request for each prefix counts: a later one for the same prefix can be over while the earlier one is still running, without any stale state (section 4, B). Those are reported separately.
+
+**Pass criterion.**
+
+- V1 to V6:
+  - `H`: no stale request in any valid run. For every restart, the `Unsubscribed` line comes before the first request the gateway routed to that pod after the fault, and the `Subscribed` and `Replayed` lines follow.
+  - `B`: at least one stale request and the `B` pattern in every valid run. A `B` run without them is reported and explained before that scenario's `H` result is used: if the base does not show the defect, a zero in the head shows nothing.
+  - Under-estimates are reported for both arms. One on a restarted pod in `H` without a counterpart in `B` is explained before the pull request.
+- V7, both arms: no `Unsubscribed` line for the paused pod, and every request after the flap matches.
+- V8:
+  - `H`: the `Unsubscribed`, `Subscribed` and `Replayed` lines, with `N > 0`, and every request after the restart matches.
+  - `B`: no `Unsubscribed` line, and every request matches.
+  - An under-estimate on that pod in `H` means D1 (a) has a cost here. D1 then goes back to the owner before the pull request.
+- Unit tests:
+  - At `H`: `make test-zmq` and `go test -race -tags=zmq ./pkg/kvevent/...` pass.
+  - At `B`, with `H`'s test file copied in: the tests for an in-place restart, another container's restart and a count reset to 0 fail on their purge assertion; the readiness-flap and first-statuses tests pass. The tests call only `OnPodUpdate` and the existing test helpers, so the file compiles at `B`.
+- `git diff --check`, `gofmt -l` and `go vet -tags=zmq ./pkg/kvevent/` report nothing.
+
+**What is reported.** One table from `harness.summarize`, one row per run, with the arm: the prefixes the restarted pod held, phase counts, stale requests against the requests routed to the restarted pod after the fault, the log pattern per restart, failed runs and why. It goes into `WORKLOG.md` and, shortened, into the pull request.
+
+**Steps for reviewers.** The pull request carries, in its own text, the unit-test command and one cluster procedure: the issue's setup with the default blend; one prompt sent twice, one `crictl stop` of the pod that served it, the same prompt again; and the log lines and scores to expect with main and with the pull request. Before the pull request is posted, the procedure is run as written on each image, and that output is its evidence.
+
+**Harness changes needed** (core module; shown to the owner before any run counts):
+
+1. Run files record the gateway pod's image and image ID; `harness.summarize` names the arm.
+2. Faults `crash_engine` (as `repro/engine-restart-window/repro.sh` with `RESTART=engine-core`) and `pause_engine`. Each waits until the pod is Ready again and records `restartCount` and the container ID before and after. To check in the smoke runs: the pause turns the pod NotReady and Ready again without a restart.
+3. A container option for `restart_container` (V8), and the engine manifest with the sidecar.
+4. The validity checks, the stale count with V6's first-request rule, and the log pattern per restart, in the run file and the table.
+
+**Order and time.**
+
+1. The cluster rebuilt at `B` ("Next" 2). Then the harness changes, checked with smoke runs that are not results.
+2. Arm `B`. It needs only `B`, so it can run while the fix is written.
+3. Arm `H`, once the fix is committed in the fork.
+4. The table, a `WORKLOG.md` entry, the pull-request text.
+
+In both arms the order follows the engine setups: the `cluster/vllm` engines (V1, V2, V4, V5, V6, V7, in that order), then the sidecar copy (V8), then the StormService (V3). 48 runs in all; with restarts, back-off and the 300 s idle runs, about four to five hours, mostly unattended. No GPU.
+
+If time runs short, cut in this order: V6, V7, then V5 to one run per arm. V1 to V4 and V8 stay: V1 to V3 were promised on the issue, V4 is its largest number, and V8 tests the one behaviour the fix adds.
+
+**Not covered** (stated in the pull request):
+
+- three or more engines, GPU engines, SGLang, more than one node;
+- an OOM kill or a failed liveness probe (V2 stands in for a crash);
+- a lost first batch (E2): not constructed. With the fix the purge comes from the pod update, before any batch;
+- a `restartCount` reset to 0 after a node restart, and container statuses that appear for the first time: unit tests only;
+- an engine restarted by a supervisor inside its container: neither field changes, so it still relies on the seq-0 reset;
+- a pod recreated under the same name and IP during a watch gap (D2): not in this fix;
+- in V8, entries older than the engine's 10,000-batch replay buffer: not reached here.
+
+**Rejected alternatives.**
+
+- Comparing `H` with the issue's runs at `5eb34877` instead of running a base arm. Since the pin, Envoy Gateway moved from v1.2.8 to v1.9.4 (#3516) and `algorithms/router.go` changed. The arms must differ only in the fix, and the base must show the defect on the same cluster.
+- Unit tests alone: `AGENTS.md` says they cannot satisfy T3.
+- The harness overlay with auto-blend off: not what users run. Under the default blend the router logs each pod's raw score, so `G` is read as before.
+- All scenarios of the issue again, with the stream at two rates and the `delete_pod` control. V6 covers spread arrivals during a restart. A deleted pod goes through `OnPodDelete` and `OnPodAdd`, which the fix does not change.
+- Constructing a lost first batch (E2) on `H`: it needs iptables in the pod's network namespace, and by reading the fix does not depend on the batch.
+- Alternating the arms run by run: each switch restarts the gateway and resubscribes every engine. Blocks per arm, each starting from recreated engines, keep this out of the runs.
+- An end-to-end test in AIBrix's `test/e2e`: AIBrix has no KV-sync suite there (`test/kv-event-sync-e2e.rst`), and adding one widens the accepted scope.
 
 ## 6. Risks
 
