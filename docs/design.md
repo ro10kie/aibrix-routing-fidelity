@@ -390,6 +390,53 @@ Status: **decided on 2026-12-03: (c).**
 
 **Rejected alternatives.** (a), because the method cannot guarantee what it counts. (b), because it removes the only outside check on impact.
 
+### 5.6 The fix for #3728: what `isSamePod` compares
+
+Status: **proposed on 2026-12-04, not decided.** Read at AIBrix `5eb34877ee63`; `pkg/kvevent` is unchanged on main at `1ec8682d`.
+
+**Problem.** `isSamePod` (`pkg/kvevent/manager.go:374`) compares only the pod IP, so an engine container that restarts inside its pod is not seen as a new pod. Once `isSamePod` returns false, `OnPodUpdate` already does what the fix needs: it unsubscribes, purges the pod's prefixes, and subscribes again when the pod is Ready (`manager.go:221-265`). The new client starts at sequence -1 and asks for a replay from sequence 0 (`pkg/cache/kvcache/zmq_client.go:196-201`). `isSamePod` has no other caller. The direction accepted on #3728 is to also compare each container's `restartCount`, as `pkg/plugins/gateway/algorithms/pd/engine/trtllm_server_info.go:110-116` does. Four choices are left.
+
+**D1. Which containers count.**
+
+| Option | For | Against |
+|---|---|---|
+| (a) Every container in `status.containerStatuses` | Needs no knowledge of which container is the engine. Matches `trtllm_server_info.go` and the direction in the issue. | A sidecar restart also purges a healthy engine's prefixes. AIBrix's own samples have such a sidecar: `aibrix-runtime` in `samples/adapter/base.yaml`, with a liveness probe every 2 s. By reading, the new subscription's replay returns the engine's last 10,000 batches (`buffer_steps`, `vllm/config/kv_events.py` in vLLM 0.34.0), so entries stored within that window come back and older ones are missing until written again: an under-estimate. Not measured. |
+| (b) Only the engine container | A sidecar restart leaves the index alone. | Nothing in AIBrix names the engine container. The model port comes from the `model.aibrix.ai/port` label (`GetModelPortForPod`, `pkg/utils/pod.go:350`). Matching it to a container's declared `containerPort` fails when the port is not declared, which Kubernetes allows ("Not specifying a port here DOES NOT prevent that port from being exposed", `core/v1/types.go`, `k8s.io/api` v0.31.8). A wrong match misses the engine's restart, which is the defect itself. |
+
+In both options, init containers, native sidecars among them, are reported in `status.initContainerStatuses` and are not compared.
+
+Recommendation: (a). The two errors are not symmetric: a needless purge is followed by a replay, while a missed purge leaves the stale window that #3728 reports.
+
+**D2. The pod UID.**
+
+| Option | For | Against |
+|---|---|---|
+| (a) Leave it out of this fix | Every changed line maps to a reproduced scenario with cluster evidence, which the pull request template requires for routing changes. Stays inside the accepted direction. | Leaves the case below open. |
+| (b) Also compare `pod.UID` | `trtllm_server_info.go:105` keys on it because it "prevents Pod-name/IP reuse". By client-go's `processDeltas` (`tools/cache/controller.go`, v0.31.8), an object whose key is already in the informer's store is delivered as an update. So a pod deleted and recreated under the same name while the watch is down reaches `OnPodUpdate` as one update, and if it also kept its IP, nothing purges. | Not reproduced. A cluster run needs a watch gap and an IP that is reused, so no cluster evidence is available. It widens the accepted scope; AIBrix's `AGENTS.md` asks to return to the issue first. |
+
+Recommendation: (a), naming (b) in the pull request as a possible follow-up.
+
+**D3. What is compared for each container.**
+
+| Option | For | Against |
+|---|---|---|
+| (a) `restartCount`, compared for inequality | The accepted direction; an integer. Kubernetes notes that the count "may be reset to 0" after a node restart (`core/v1/types.go`, `ContainerStatus`); inequality also catches that, and the engine's cache is gone then as well. | None found. |
+| (b) `restartCount`, only when it increases | Reads as "restarted" | Misses the reset to 0. |
+| (c) `containerID` | Changes on every restart | Not the accepted direction. Its format comes from the container runtime. In the restart updates recorded on the cluster it changed in the same update as `restartCount` (`repro/engine-restart-window/restart_repro_test.go`), so it adds nothing there. |
+
+Recommendation: (a).
+
+**D4. A container that appears in only one of the two updates.**
+
+| Option | For | Against |
+|---|---|---|
+| (a) Compare only containers named in both, matched by name | No purge when a starting pod's statuses first appear. Matching by name does not depend on the order of the list. | None found. |
+| (b) Compare the whole list as one key, as `trtllm_server_info.go` does | Shortest | The first update that carries statuses counts as a change. By reading this is harmless: a pod without container statuses has never been Ready, so it was never subscribed, and the only effect is a purge that removes nothing (`RemovePrefix`, `pkg/utils/syncprefixcacheindexer/sync_hash.go:616`). It makes the rule harder to state and to test. |
+
+Recommendation: (a).
+
+**Tests in the pull request.** The two tests from the issue: an in-place restart purges once; a readiness flap without a restart purges nothing. One more for each decision taken: under D1 (a), a restart of another container purges; under D3 (a), a count reset to 0 purges; under D4 (a), statuses that appear for the first time do not purge.
+
 ## 6. Risks
 
 - The KV-event area is crowded and was recently hardened. Merged fixes include duplicate batches and publisher restarts (#3140), sequence-gap replay (#3203, #3385), late events for evicted indexes (#3114), and stale prefix matches (#3125). Fault-only defects may be rarer than the plan assumed. The decision point at the end of checkpoint 1 (fallback to llm-d-router) covers this.
