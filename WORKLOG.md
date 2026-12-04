@@ -46,11 +46,11 @@ Dated entries, newest first. Failed attempts stay in the log.
 **Not done**
 
 - Arms `B` and `H` of section 5.7, and the fix.
-- The amendments to section 5.7 are not confirmed.
+- ~~The amendments to section 5.7 are not confirmed.~~ Decided the same day.
 
 **Next**
 
-1. Confirm the amendments to section 5.7, then run arm `B`.
+1. ~~Confirm the amendments to section 5.7~~ (decided, `docs/design.md`, section 5.7), then run arm `B`.
 2. The fix in the fork with the tests of section 5.6, then arm `H`.
 
 ## 2026-12-04 — Cluster rebuilt at the pull request's base
