@@ -1,0 +1,7 @@
+# The two vLLM engines as a kustomize base, so that cluster/vllm-sidecar can
+# patch them. cluster/vllm/up.sh applies vllm.yaml directly.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - vllm.yaml

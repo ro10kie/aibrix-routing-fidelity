@@ -1,0 +1,38 @@
+# The engines of cluster/vllm with a second container in each pod: busybox,
+# which only sleeps. It stands in for a sidecar such as aibrix-runtime
+# (samples/adapter/base.yaml in AIBrix), for V8 of docs/design.md, section 5.7:
+# what a restart of a container other than the engine does to the gateway's
+# index.
+#
+# The Deployment keeps its name and its Recreate strategy, so applying this
+# replaces both engine pods (empty caches). Apply and go back with:
+#   kubectl apply -k cluster/vllm-sidecar
+#   kubectl apply -f cluster/vllm/vllm.yaml
+# Both are client-side applies, so the second removes the sidecar again.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../vllm
+
+patches:
+  - patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: vllm-smollm2
+        namespace: default
+      spec:
+        template:
+          spec:
+            containers:
+              - name: sidecar
+                image: busybox:stable
+                imagePullPolicy: IfNotPresent
+                command: ["sleep", "2147483647"]
+                resources:
+                  requests:
+                    cpu: 10m
+                    memory: 16Mi
+                  limits:
+                    memory: 32Mi
