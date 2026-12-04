@@ -2,6 +2,50 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-04 — #3728 accepted; the design of its fix
+
+**On the issue**
+
+- 03:13Z: another contributor offered to take the fix, comparing `pod.UID` and each container's `RestartCount` in `isSamePod`, and asked whether a sidecar restart should also purge.
+- 03:47Z: a comment asked to take the fix. It said the unit test from the issue still fails on main `1ec8682d`, and described the planned cluster verification: the same in-place restarts, with the gateway built from main and from the pull request.
+- 04:47Z: labelled `triage/accepted` and assigned to the issue's author. The maintainer asked for testing after the fix, showing that the described scenarios no longer occur, and for reproduction steps a reviewer can follow.
+
+**Checks**
+
+- `repro/engine-restart-window/run-unit-test.sh` against a worktree at upstream main `1ec8682d`: `TestReproEngineRestartInPlacePurgesPrefixes` fails for the expected reason (`purges = []`). `pkg/kvevent` and `pkg/cache/kvcache` are unchanged between `5eb34877` and `1ec8682d`.
+- AIBrix's rules, re-read on 2026-12-04 (`CONTRIBUTING.md`, `.github/PULL_REQUEST_TEMPLATE.md` and `AGENTS.md`, last changed by #3685 on 2026-12-01): an external pull request that changes routing needs live-cluster evidence for the changed scenario (level T3 in `AGENTS.md`). Kind qualifies, with the engine or GPU the scenario depends on. AIBrix has no KV-sync suite under `test/e2e` (`test/kv-event-sync-e2e.rst`, rewritten in #3737).
+- Precedent: #3730 gave its cluster evidence with `vllm/vllm-openai-cpu:v0.34.0` on kind. It was closed for a reason unrelated to the engine: the maintainer questioned the issue's scenario.
+
+**Reading for the fix** (AIBrix `5eb34877`, vLLM 0.34.0, client-go and `k8s.io/api` v0.31.8)
+
+- When `isSamePod` returns false, `OnPodUpdate` unsubscribes, purges, and subscribes again once the pod is Ready (`pkg/kvevent/manager.go:221-265`). `isSamePod` has no other caller.
+- A new subscription asks for a replay from sequence 0 (`pkg/cache/kvcache/zmq_client.go:196-201`). vLLM keeps the last 10,000 batches for replay (`buffer_steps`, `vllm/config/kv_events.py`).
+- client-go delivers an object whose key is already in the informer's store as an update (`processDeltas`, `tools/cache/controller.go`). A pod recreated under the same name during a watch gap therefore reaches `OnPodUpdate` as one update.
+- `restartCount` "may be reset to 0" after a node restart (`ContainerStatus`, `core/v1/types.go`).
+- `trtllm_server_info.go` keys on the pod UID, the address and every container's `restartCount`.
+
+**Decisions** (`docs/design.md`)
+
+- Removed from sections 4, 5.3 and 5.4: no further restart scenarios, E2 and E3 stay unrun, a filed divergence is left, E3 is not a pull request. These were written before the issue was accepted and would block the fix's verification. The decision of 2026-12-03 "No further restart scenarios. E2 and E3 stay unrun." (entry "Triage of four open leads") no longer applies.
+- The fix (section 5.6): compare `restartCount` for inequality, for every regular container present in both updates, matched by name. The pod UID stays out of this fix.
+
+**Cluster**
+
+- The kind node last started at 15:07Z. At 16:21Z most system pods and one engine had restarted about 6 minutes earlier: kube-controller-manager 18 restarts in all, the gateway 9, the AIBrix controller 19, Envoy 13, engine `jxjhb` 7. The node reported no memory, disk or PID pressure. Cause not investigated.
+
+**Not done**
+
+- The pull request's verification protocol (E3 rewritten for the fix) is not written.
+- `cluster/up.sh` stops unless AIBrix is at `5eb34877ee63`. The verification needs the pull request's base and head.
+- The fork is not synced. No branch, no code.
+
+**Next**
+
+1. Write the verification protocol into `docs/design.md`: gateway images from the base and from the head, the scenarios from the issue, the runs and the pass criterion. It is confirmed before it runs.
+2. Move the harness pin to the pull request's base and rebuild the cluster.
+3. Sync the fork, branch, and implement the fix with the tests listed in section 5.6.
+4. Run the verification. Write the pull request with reproduction steps that do not depend on this repository.
+
 ## 2026-12-04 — The four leads on hold
 
 #3728 was labelled `triage/accepted` on 2026-12-04. The four leads reproduced on 2026-12-03 (entry below) are on hold, and that entry's "Next" list no longer applies. Nothing was filed for them, and their issue drafts were discarded. Their scripts stay in `repro/` and their results in the entry below. If a lead is picked up again, its duplicate search is repeated first.
