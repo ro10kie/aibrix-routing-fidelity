@@ -5,14 +5,18 @@
 # Usage: cluster/up.sh
 # Env:   AIBRIX_DIR       path to the AIBrix checkout (default: ../aibrix)
 #        CLUSTER_NAME     kind cluster name (default: aibrix-rf)
-#        KIND_NODE_IMAGE  node image (default: the version AIBrix's CI uses)
+#        KIND_NODE_IMAGE  node image (default: v1.32.0, the version of every run
+#                         since 2026-11-30; upstream's installation tests now
+#                         use v1.34.11)
 #        SKIP_BUILD=1     reuse images already built locally
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
 AIBRIX_DIR="${AIBRIX_DIR:-$REPO/../aibrix}"
-AIBRIX_COMMIT="5eb34877ee63"
+# The base of the #3728 pull request (docs/design.md, section 5.7). Until
+# 2026-12-04 the pin was 5eb34877ee63.
+AIBRIX_COMMIT="1ec8682d404d"
 CLUSTER_NAME="${CLUSTER_NAME:-aibrix-rf}"
 KIND_NODE_IMAGE="${KIND_NODE_IMAGE:-kindest/node:v1.32.0}"
 KCTX="kind-${CLUSTER_NAME}"
