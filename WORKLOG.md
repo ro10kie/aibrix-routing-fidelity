@@ -2,6 +2,23 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-04 — Cluster rebuilt at the pull request's base
+
+**Done**
+
+- The fork clone `../aibrix` has the branch `ro10kie/bug_fix-kv-sync-in-place-restart` at upstream main `1ec8682d404d` (`B`), with no changes. Local and fork `main` stay at `5eb34877`.
+- `cluster/up.sh` now pins `1ec8682d404d`. `config/default` and the mock app (`development/app`) are unchanged since `5eb34877`, so the local overlays apply as before.
+- The kind cluster was deleted and created again (`cluster/down.sh`, `cluster/up.sh`, `cluster/vllm/up.sh`; `kindest/node:v1.32.0`):
+  - images `aibrix/controller-manager` and `aibrix/gateway-plugins` built from `1ec8682d404d`; the gateway pod runs image ID `sha256:a6c1b6a8bc97...`;
+  - Envoy Gateway v1.9.4 runs on the node; its images have arm64 builds;
+  - `cluster/smoke.sh`: HTTP 200 from a mocked engine through the gateway;
+  - the gateway subscribed to both vLLM engines, and the startup replay returned 0 batches from sequence 0 for each.
+- A smoke replay (`uv run python -m harness.replay --out runs/smoke`, seed 0, 12 requests, gateway as `cluster/aibrix-kvsync`): 12 match, 0 over, 0 under. A check of the setup, not a result.
+
+**Next**
+
+1. The harness changes listed in `docs/design.md`, section 5.7, checked with smoke runs.
+
 ## 2026-12-04 — The cluster verification of the #3728 fix
 
 **Done**
@@ -38,7 +55,7 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 **Next**
 
-1. Move the harness pin to `B` (upstream main when the branch is cut; `1ec8682d` now) and rebuild the cluster from scratch. Envoy Gateway v1.9.4 has not been run on the local kind node.
+1. ~~Move the harness pin to `B` (upstream main when the branch is cut; `1ec8682d` now) and rebuild the cluster from scratch. Envoy Gateway v1.9.4 has not been run on the local kind node.~~ Done (entry above).
 2. The harness changes listed in section 5.7, checked with smoke runs.
 3. Branch from `B` in the fork clone, and implement the fix with the tests of section 5.6.
 4. Arm `B`, then arm `H`; the table; the pull-request text.
