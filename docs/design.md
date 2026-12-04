@@ -396,7 +396,7 @@ Status: **decided on 2026-12-03: (c).**
 ## 6. Risks
 
 - The KV-event area is crowded and was recently hardened. Merged fixes include duplicate batches and publisher restarts (#3140), sequence-gap replay (#3203, #3385), late events for evicted indexes (#3114), and stale prefix matches (#3125). Fault-only defects may be rarer than the plan assumed. The decision point at the end of checkpoint 1 (fallback to llm-d-router) covers this.
-- `test/kv-event-sync-e2e.rst` refers to `test/e2e/kv_sync_e2e_simple_test.go`, which no longer exists, so upstream KV-sync end-to-end coverage may be thinner than the doc suggests.
+- `test/kv-event-sync-e2e.rst` referred to `test/e2e/kv_sync_e2e_simple_test.go`, which no longer exists, so upstream KV-sync end-to-end coverage may be thinner than the doc suggested. Upstream rewrote that guide around the tests that exist (#3737, 2026-12-03).
 
 ## 7. Open questions
 
@@ -404,7 +404,7 @@ Candidate defects, found by source reading at `5eb34877ee63`. Checkpoint 1 verif
 
 - **Status 2026-12-01: engine restart inside the same pod: confirmed, with a narrower scope than first read.** The sequence-0 reset does fire, but only when the restarted engine publishes its first event batch, which happens after it serves a request. Until then the gateway routes on the old entries. Result: 1 over-estimate per restart, in 3 of 3 runs with sequential requests; 0 divergences after a pod deletion (1 run). Details in `WORKLOG.md` (2026-12-01).
 
-- **Status 2026-12-03: mock `/tokenize`: seen on the cluster, by hand.** One empty-prompt request from inside each pod: the mock answered HTTP 400 (`'prompt' is a required parameter`), and a vLLM 0.34.0 engine answered 200 with no tokens. It is not a scripted reproduction yet. This candidate and three other leads are triaged in `WORKLOG.md` (2026-12-03).
+- **Status 2026-12-03: mock `/tokenize`: reproduced by script.** `repro/mock-tokenize-empty-prompt/repro.sh` sends the gateway's health-probe body to `/tokenize`: the mock answers HTTP 400 (`'prompt' is a required parameter`), a vLLM 0.34.0 engine answers 200 with no tokens. Through the gateway, the mock's model gets "Created tokenizer for model llama2-7b is not healthy". This candidate and three other leads are triaged and reproduced in `WORKLOG.md` (2026-12-03).
 
 - **Engine restart inside the same pod.** When the engine container restarts in the same pod, the pod keeps its name and IP. `OnPodUpdate` (`pkg/kvevent/manager.go`) purges a pod's index entries only when the IP changes (`isSamePod`), the model or LoRA changes, or the pod stops being subscribable, so this restart purges nothing there. The engine's cache is empty after the restart, but the index still lists the old prefixes for that pod, so the gateway would keep routing matching requests to a pod that has to recompute them. Another mechanism may cover it: `applyEventBatch` in `pkg/cache/kvcache/zmq_client.go` resets the pod's view when a live batch with sequence 0 arrives after earlier traffic. Whether that reset fires when the first batches after a restart are lost, or when the engine stays idle, is what verification must show.
 - **Mock `/tokenize` rejects an empty prompt.** The gateway's remote-tokenizer health probe sends an empty prompt, which the mocked vLLM app rejects with HTTP 400 (section 3 and section 5.1).

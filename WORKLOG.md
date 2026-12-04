@@ -2,6 +2,121 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-03 — Reproductions of the four triaged leads
+
+Each lead of the triage below got a scripted reproduction with one control, as `docs/design.md`, section 5.3 sets for a finding that does not go further, and an issue draft (kept outside the repository, not posted). The triage's claims were checked against the source first, at the pin `5eb34877ee63` and at upstream main `a46976ad` (and the cited files again at `1ec8682d`, below).
+
+**Setup** for every run: AIBrix `5eb34877ee63`; kind `v1.32.0`, one node, Docker Desktop (VM 9.7 GiB, 10 CPUs); the two vLLM 0.34.0 CPU engines of `cluster/vllm` (SmolLM2-135M-Instruct, block size 128) and the three mocked engines of `cluster/mock`; the gateway as `cluster/aibrix-kvsync` (auto-blend off, `-vmodule=router=4`) unless a script changes it. Run files are in `runs/` (not committed). No GPU.
+
+**Corrections to the triage**
+
+1. Upstream main changed six of the files the triage named, not only the guide: `cmd/plugins/main.go`, `config/gateway/gateway-plugin/gateway-plugin.yaml`, `deployment/standalone/docker-compose.yml`, `dist/chart/values.yaml`, `pkg/plugins/gateway/ENV_VARS.md` and `kv-event-sync.rst`. None of the changes touches the lines the leads rely on (the tokenizer-type values, the checks, the guide's variables and vLLM flags).
+2. Lead 1, the combination with only `AIBRIX_PREFIX_CACHE_KV_EVENT_SYNC_ENABLED=true`: the kvevent manager's "Disabling" warning is not logged. `validateConfiguration` in `pkg/kvevent/manager.go` runs only from `NewManager`, which the cache calls only in `initKVEventSync`, which runs only when both flags are true (`cmd/plugins/main.go:336`). The cache logs `enableKVSync=false` and nothing else about sync.
+3. Lead 1: step 1 of the guide's Quick Start also sets `AIBRIX_PREFIX_CACHE_REMOTE_TOKENIZER_ENDPOINT` (optional in its table). The conclusion is unchanged; the script leaves the variable unset.
+4. Lead 2: no AIBrix sample is exposed. The three samples with `fieldRef` and no `apiVersion`, and the samples with probes (two of them added upstream since the pin, under `samples/observability/model-serving-signals/pd/`), keep the default role strategy (`Recreate`). The one `InPlaceIfPossible` sample has neither probes nor `fieldRef`. Exposed are templates that combine `InPlaceIfPossible` with either field.
+5. Lead 2: the design doc's "only when container images are the only fields changed" states a condition, not a promise. The intent is clearer in the comment of `normalizePodSpecRuntimeFields`: defaults "should not force an otherwise image-only update to recreate the pod".
+
+**Lead 1. KV-event sync stays off with the guide's settings**
+
+- `repro/kv-sync-guide-config/repro.sh` restarts the gateway once per variant: with `AIBRIX_PREFIX_CACHE_TOKENIZER_TYPE=character`, the manifest's value, so the guide's settings (variant `guide`), and with `remote` (`control`). Each time it:
+  1. prints the gateway's KV-event start-up lines and counts the engines it subscribed to;
+  2. sends a chat request with an 898-token prompt straight to engine A, not through the gateway (a stand-in for a request routed by another gateway replica);
+  3. sends the same request through the gateway (`routing-strategy: prefix-cache`) and reads the gateway's `matched_pods` for it;
+  4. sends it straight to A again; A's `cached_tokens` shows that A holds the prompt.
+- Command: `repro/kv-sync-guide-config/repro.sh`, four runs (the fourth with the script as revised under "Failed attempts").
+
+| run file | variant | engines subscribed | gateway `matched_pods` | A's cached tokens (step 4) | routed to (cached tokens there) |
+|---|---|---|---|---|---|
+| 20261204T025321Z-repro-kv-sync-guide-config.txt | guide | 0 of 2 | `{}` | 896 of 898 | B (0) |
+| | control | 2 of 2 | `{A:100}` | 896 of 898 | A (896) |
+| 20261204T025954Z-repro-kv-sync-guide-config.txt | guide | 0 of 2 | `{}` | 896 of 898 | A (896) |
+| | control | 2 of 2 | `{A:100}` | 896 of 898 | A (896) |
+| 20261204T030133Z-repro-kv-sync-guide-config.txt | guide | 0 of 2 | `{}` | 896 of 898 | A (896) |
+| | control | 2 of 2 | `{A:100}` | 896 of 898 | A (896) |
+| 20261204T032815Z-repro-kv-sync-guide-config.txt | guide | 0 of 2 | `{}` | 896 of 898 | B (0) |
+| | control | 2 of 2 | `{A:100}` | 896 of 898 | A (896) |
+
+- With the guide's settings, in 4 of 4 runs the cache logged `Failed to initialize KV event sync: ... requires AIBRIX_PREFIX_CACHE_TOKENIZER_TYPE=remote (got "character")`, no engine was subscribed, and the router still logged `kv_sync_enabled=true`.
+- With no match, the router fell back to the least-loaded pod, a random pick between two idle pods. By the definition in `docs/design.md`, section 4, the two requests routed to A are under-estimates (G = 0, E = 100). The two routed to B match by that definition (G = E = 0), but they are mis-routes: A held the prompt, known here by construction (steps 2 and 4), and B computed all 898 tokens.
+
+**Lead 2. StormService `InPlaceIfPossible` recreates pods on an image-only change**
+
+- `repro/inplace-fallback/repro.sh` now has two pairs, each with a control that spells the default out: `noapi` / `api` (`fieldRef` without and with `apiVersion: v1`, as before), and `probe` / `probefull` (a readiness probe with only `periodSeconds`, and the same with `timeoutSeconds`, `successThreshold` and `failureThreshold`). All four get the same image-only change.
+- Command: `repro/inplace-fallback/repro.sh`, five runs (`runs/20261204T025321Z`, `T025954Z`, `T030031Z`, `T032106Z`, `T032815Z`, `-repro-inplace-fallback.txt`; the fourth with the images swapped, the fifth with the script as revised under "Failed attempts"). The same in 5 of 5:
+
+| variant | same pod name, UID and IP | restartCount | RoleSet event |
+|---|---|---|---|
+| noapi | no | 0 -> 0 | `InPlaceFallback`, "non-image pod fields changed; falling back to recreate" |
+| api | yes | 0 -> 1 | `InPlaceUpdateCompleted` 5-6 s after the change |
+| probe | no | 0 -> 0 | `InPlaceFallback`, "non-image pod fields changed; falling back to recreate" |
+| probefull | yes | 0 -> 1 | `InPlaceUpdateCompleted` 7-8 s after the change |
+
+- A server-side dry run of a Pod with the `noapi` env and the `probe` probe returns `fieldRef` with `apiVersion: v1` and the probe with `timeoutSeconds: 1`, `successThreshold: 1`, `failureThreshold: 3`.
+- The fourth run swapped the images (`IMAGE_A=docker.io/aibrix/vllm-mock:nightly IMAGE_B=busybox:stable`).
+- `grpc.service` is defaulted as well: the gateway's own manifest leaves it out of its gRPC probes, and the live gateway pod has `"service":""`.
+- No in-place test in AIBrix uses a probe or `fieldRef` (`pkg/controller/roleset`, `test/e2e/controller`, `test/integration/controller`, checked at `a46976ad`).
+
+**Lead 3. The guide's vLLM arguments are not vLLM's**
+
+- `repro/vllm-kv-event-flags/repro.sh` starts two pods from the engine image, one after the other, with the arguments of `cluster/vllm/vllm.yaml` except the KV-event ones: the guide's five flags, or `--kv-events-config` with the same five settings (control). Each pod has the `kv-events-enabled` label and a model name of its own.
+- Command: `kubectl -n default scale deploy/vllm-smollm2 --replicas=1`, then `repro/vllm-kv-event-flags/repro.sh`, then `--replicas=2`. A third engine does not fit in memory. Two runs with the same result (`runs/20261204T030358Z` and `T033012Z`, `-repro-vllm-kv-event-flags.txt`).
+- The guide's flags: the pod failed with exit code 2, `vllm: error: unrecognized arguments: --enable-kv-cache-events --kv-events-publisher=zmq --kv-events-endpoint=tcp://*:5557 --kv-events-replay-endpoint=tcp://*:5558 --kv-events-buffer-steps=10000`.
+- Control: Ready within 2 minutes, listening on 5557 and 5558. The gateway subscribed to it, and its startup replay succeeded (`Replayed 0 event batches from seq 0`; printed by the script in the second run, read from the gateway log by hand in the first).
+- In the image, `vllm/engine/arg_utils.py` defines `--kv-events-config` (line 1914) and no other KV-event argument; no file of the `vllm` package contains any of the five flags. In `KVEventsConfig`, `replay_endpoint` defaults to unset, so the JSON form must name it for the gateway's replay.
+- No vLLM release checked ever had the five flags. In `vllm/engine/arg_utils.py` at the tags v0.7.0, v0.8.0, v0.8.4 and v0.8.5 there is no KV-event argument at all, and v0.8.5 has no `vllm/distributed/kv_events.py`; v0.9.0, v0.10.0 and v0.11.0 have `--kv-events-config` only (also checked at v0.8.5 and v0.9.0: `vllm/entrypoints/openai/cli_args.py` and `vllm/config.py`). So the guide's "vLLM version 0.7.0 or later" is wrong as well: KV events start in 0.9.0 among these tags.
+- AIBrix's own semantic-router samples (`samples/semantic-router/models/*.yaml`) already pass `--kv-events-config`, with a comment that vLLM enables the publisher only through it. The guide is the only file in the repository with the five flags.
+
+**Lead 4. The mock's `/tokenize` rejects the gateway's health probe**
+
+- `repro/mock-tokenize-empty-prompt/repro.sh` sends the probe's body (`{"model":...,"prompt":"","add_special_tokens":false,"return_token_strs":false}`, as `vllmAdapter.PrepareTokenizeRequest` builds it) to a mock pod and to a vLLM pod (control), and a non-empty prompt to the mock. Then it sends a prefix-cache request for the mock's model through the gateway and prints the gateway's lines about that model's tokenizer.
+- Command: `repro/mock-tokenize-empty-prompt/repro.sh`, three runs with the same result (`runs/20261204T025901Z`, `T032356Z` and `T033001Z`, `-repro-mock-tokenize-empty-prompt.txt`; the third with the script as revised under "Failed attempts"):
+  - mock: HTTP 400, `'prompt' is a required parameter`;
+  - vLLM: HTTP 200, `{"count":0,"max_model_len":2048,"tokens":[],"token_strs":null}`;
+  - mock with `"hello world"`: HTTP 200, tokens `[100,101]`;
+  - gateway, on a prefix-cache request for the mock's model: `Created tokenizer for model llama2-7b is not healthy`.
+- The mock pods qualify as vLLM pods for the gateway's tokenizer pool by their container port 8000 (`isVLLMPod`, `tokenizer_pool.go`). After a failed probe the pool uses its default tokenizer for that endpoint until one health-check period has passed (30 s by default, `createRetryBackoff`); it probes again only when a request arrives after that.
+
+**The four answers after the reproductions** (changes to the triage's table)
+
+| Lead | Corrects itself | Who is exposed | Cost against correct behaviour | Evidence |
+|---|---|---|---|---|
+| 1 | No: no engine is subscribed | Gateways set up as the guide says, on any shipped manifest (`character`, or `tiktoken` in the compose file) | A prompt that only another path put on an engine is not matched (0 against 100 in the control). With two idle pods the request went to the pod without it in 2 of 4 runs (896 cached tokens not reused) | Script, 4 runs per variant |
+| 2 | No | Roles with `InPlaceIfPossible` whose template has a probe with a defaulted field or a `fieldRef` without `apiVersion`; no AIBrix sample | Pods recreated (new name, UID and IP) where an in-place restart was expected | Script, 5 runs (one with the images swapped) |
+| 3 | Not applicable: the engine exits at start | Whoever follows the guide's vLLM arguments: run with 0.34.0; by the release check, no vLLM version takes them | Setup time; no wrong routing | Script, 2 runs; release check |
+| 4 | No; the gateway uses its local tokenizer and probes again only on a request after each health-check period | Development setups that point the remote tokenizer at the mock | The remote-tokenizer path cannot be exercised with the mock | Script, 3 runs |
+
+- The fix sizes are unchanged. For lead 1, which of two directions to take is open: drop the `remote` requirement from the cache's check, or keep it and make the router follow the same check, with the guide listing the variable. `remote` is not a local tokenizer (`prefixcache.NewTokenizer` treats anything but `tiktoken` as `character`), and the type selects the local tokenizer in two places: the prefix-cache router's fallback when the remote tokenizer fails, and the PD prefill policies `prefix_cache`, `conductor` and `hybrid_cache_load`, which use it whatever the remote-tokenizer setting (`pd/router/router.go:372-380`). So requiring `remote` forces `character` on both, and a `tiktoken` deployment cannot keep it with KV event sync on.
+- By section 5.3, lead 1 qualifies for further scenarios on both counts: its wrong view does not correct itself, and two of four runs showed a mis-route. How far to take it is open.
+
+**Failed attempts**
+
+- The first run of lead 1's script (`runs/20261204T025121Z-repro-kv-sync-guide-config.txt`) aborted: the gateway pod name it read ended with a space (`awk` printed the whole line), so every log read failed. Fixed (`print $1`). The script's exit trap restored the gateway's tokenizer type.
+- The first run of lead 4's script (`runs/20261204T025748Z-repro-mock-tokenize-empty-prompt.txt`) got HTTP 500 from the mock for the non-empty prompt. macOS's bash 3.2 brace-expanded the quoted JSON literal inside `$(...)` within double quotes, so curl sent three malformed bodies. JSON bodies now go through variables. That run's probe results and gateway line were the same as the rerun's.
+- Lead 2's extended script waited, after the image patch, only for the pod's spec image and a ready container. Right after the patch the spec already names the new image while the old container is still running and ready, so `restartCount` and the events could be read too early; the variant order (`noapi` first) hid this in the first four runs. It now waits for the running container's image ID to change. The fifth run gave the same result.
+- Lead 1's script printed a missing routing record as a match of 0 (for example with one Ready engine, which takes the single-pod fast path), and it took engines that were Running but not Ready. It now prints `n/a` and takes Ready engines only. The fourth run used it.
+- Lead 4's gateway check for the vLLM model could not fail: a successful tokenizer creation is logged only at verbosity 3, and that tokenizer probably existed already. The script now checks the mock's model only; the direct request to vLLM is the control. The third run used it.
+
+**Duplicate search, repeated**
+
+- The network was down during most of this work. Once it was back, the triage's search was repeated in open and closed issues and pull requests of `vllm-project/aibrix`, with the triage's terms plus `"KV event sync requires"`, `kv event sync quick start`, `"falling back to recreate"`, `kv-events-publisher`, `"is not healthy" tokenizer` and `vllm-mock tokenize`.
+- Lead 3 has a prior report the triage missed: #1721 (2025-10-31) asked whether the five flags are vLLM's, since the latest vLLM had none of them. Its author closed it the same day, with no comment and no label; the guide was not changed. #1410, an open draft, adds samples that use the old flags.
+- Leads 1, 2 and 4: none. Related only: #3180 and #3181 (a tokenizer variable that was never read), #1720 (event decoding errors with sync on), #1827 and #2402 (the in-place feature), #2438 (its docs).
+- Upstream main has moved to `1ec8682d` (#3737 rewrote `test/kv-event-sync-e2e.rst`; #3714 adds autoscaling sources). None of the files the drafts cite changed.
+
+**Not verified**
+
+- Lead 1: what the guide's settings do to `BlockRemoved` events and engine restarts (by reading: nothing reaches the index), the one-flag combination (by reading), the default blend, more than one gateway replica.
+- Lead 3: vLLM releases between v0.11.0 and v0.34.0 (only these two ends and the tags above were checked).
+- Lead 4: chat-form tokenize requests to the mock (by reading, the mock rejects them: it requires `prompt`).
+
+The cluster was left as before: the gateway as `cluster/aibrix-kvsync`, the engine Deployment at two replicas (one of its pods was replaced by the scale-down for lead 3).
+
+**Next**
+
+1. Issues for the leads from the drafts. By `CONTRIBUTING.md`, lead 3's fix is a pure documentation correction and may go straight to a pull request, which would refer to #1721.
+2. How far to take lead 1 (section 5.3).
+3. #3728 is still labelled `triage`.
+
 ## 2026-12-03 — Triage of four open leads
 
 Four leads had been noted and then left (entries of 2026-11-28 and 2026-11-30, and the StormService fallback below): three without a duplicate search, and the mock `/tokenize` candidate without a reproduction. They are ranked here by the four questions of `docs/design.md`, section 5.3: does the wrong state correct itself, who is exposed, what does it cost against correct behaviour, how large is the fix.
