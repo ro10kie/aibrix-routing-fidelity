@@ -95,3 +95,110 @@ def test_inplace_image_update_rejects_recreated_pods(monkeypatch):
     recreated = {"e-9": engine_pod("u9", "10.0.0.9", A, "id-a", 0, True)}
     with pytest.raises(RuntimeError, match="engine pods changed"):
         inplace_image_update(FakeKube(B, [before, recreated]), "app=x", "ss", timeout_s=60)
+
+
+class SeqKube:
+    """pod_json() returns the given pods in turn (the last one repeats); run() records its calls."""
+
+    def __init__(self, pods):
+        self.pods_seq, self.calls = list(pods), []
+
+    def pod_json(self, name):
+        return self.pods_seq.pop(0) if len(self.pods_seq) > 1 else self.pods_seq[0]
+
+    def run(self, *args):
+        self.calls.append(args)
+        return ""
+
+
+def one_engine(restarts, cid, ready, node="aibrix-rf-control-plane"):
+    return {"metadata": {"uid": "u1"}, "spec": {"nodeName": node},
+            "status": {"podIP": "10.0.0.1",
+                       "containerStatuses": [{"name": "vllm", "containerID": f"containerd://{cid}",
+                                              "restartCount": restarts}],
+                       "conditions": [{"type": "Ready", "status": "True" if ready else "False"}]}}
+
+
+def test_crash_engine_kills_the_engine_core_and_waits_for_the_restart(monkeypatch):
+    monkeypatch.setattr(faults.time, "sleep", lambda s: None)
+    kube = SeqKube([one_engine(0, "a", True), one_engine(0, "a", False), one_engine(1, "b", False),
+                    one_engine(1, "b", True)])
+    fault = faults.crash_engine(kube, "e-0", timeout_s=60)
+    assert kube.calls == [("exec", "e-0", "-c", "vllm", "--", "pkill", "-9", "-f", "VLLM::EngineCore")]
+    assert (fault["fault"], fault["restart_count_before"], fault["restart_count_after"]) == ("crash_engine", 0, 1)
+    assert (fault["container_id_before"], fault["container_id_after"]) == ("a", "b")
+
+
+def test_pause_engine_stops_and_continues_the_main_process(monkeypatch):
+    monkeypatch.setattr(faults.time, "sleep", lambda s: None)
+    sent = []
+
+    def node_exec(node, *cmd):
+        sent.append(cmd)
+        return json.dumps({"info": {"pid": 4242}}) if cmd[-2] == "inspect" else ""
+
+    monkeypatch.setattr(faults, "node_exec", node_exec)
+    kube = SeqKube([one_engine(3, "a", True), one_engine(3, "a", True), one_engine(3, "a", False),
+                    one_engine(3, "a", True)])
+    fault = faults.pause_engine(kube, "e-0", timeout_s=60)
+    assert sent == [("crictl", "--timeout", "60s", "inspect", "a"), ("kill", "-STOP", "4242"),
+                    ("kill", "-CONT", "4242")]
+    assert fault["fault"] == "pause_engine" and fault["host_pid"] == 4242
+    assert (fault["restart_count_before"], fault["restart_count_after"]) == (3, 3)
+    assert fault["container_id_before"] == fault["container_id_after"] == "a"
+
+
+def test_pause_engine_continues_the_process_when_the_pod_never_turns_not_ready(monkeypatch):
+    clock = iter(range(0, 10_000, 30))
+    monkeypatch.setattr(faults.time, "sleep", lambda s: None)
+    monkeypatch.setattr(faults.time, "monotonic", lambda: next(clock))
+    sent = []
+
+    def node_exec(node, *cmd):
+        sent.append(cmd)
+        return json.dumps({"info": {"pid": 7}}) if cmd[-2] == "inspect" else ""
+
+    monkeypatch.setattr(faults, "node_exec", node_exec)
+    with pytest.raises(TimeoutError, match="NotReady"):
+        faults.pause_engine(SeqKube([one_engine(0, "a", True)]), "e-0", timeout_s=60)
+    assert sent[-1] == ("kill", "-CONT", "7")
+
+
+def test_restart_container_takes_the_container_to_restart(monkeypatch):
+    monkeypatch.setattr(faults.time, "sleep", lambda s: None)
+    sent = []
+    monkeypatch.setattr(faults, "node_exec", lambda node, *cmd: sent.append(cmd) or "")
+
+    def pod(sidecar_restarts, ready):
+        p = one_engine(0, "a", ready)
+        p["status"]["containerStatuses"].append({"name": "sidecar", "containerID": f"containerd://s{sidecar_restarts}",
+                                                 "restartCount": sidecar_restarts})
+        return p
+
+    kube = SeqKube([pod(0, True), pod(1, False), pod(1, True)])
+    fault = faults.restart_container(kube, "e-0", container="sidecar", timeout_s=60)
+    assert sent == [("crictl", "--timeout", "60s", "stop", "s0")]
+    assert (fault["container"], fault["restart_count_before"], fault["restart_count_after"]) == ("sidecar", 0, 1)
+
+
+def test_started_utc_reads_the_running_containers_start():
+    pod = one_engine(1, "b", True)
+    pod["status"]["containerStatuses"][0]["state"] = {"running": {"startedAt": "2026-12-05T10:00:40Z"}}
+    assert faults.started_utc(pod, "vllm") == "2026-12-05T10:00:40+00:00"
+    assert faults.started_utc(one_engine(1, "b", False), "vllm") is None
+
+
+def test_pause_engine_retries_the_resume(monkeypatch):
+    monkeypatch.setattr(faults.time, "sleep", lambda s: None)
+    sent, failures = [], iter([True, False])
+
+    def node_exec(node, *cmd):
+        sent.append(cmd)
+        if cmd[:2] == ("kill", "-CONT") and next(failures):
+            raise RuntimeError("docker exec failed")
+        return json.dumps({"info": {"pid": 9}}) if cmd[-2] == "inspect" else ""
+
+    monkeypatch.setattr(faults, "node_exec", node_exec)
+    kube = SeqKube([one_engine(0, "a", True), one_engine(0, "a", False), one_engine(0, "a", True)])
+    faults.pause_engine(kube, "e-0", timeout_s=60)
+    assert sent[-2:] == [("kill", "-CONT", "9"), ("kill", "-CONT", "9")]

@@ -2,8 +2,9 @@
 same shared prefixes again, and classify every request (harness.compare).
 
     warm    sessions over the shared prefixes, all turns
-    fault   restart_container or delete_pod on the pod that served prefix 0,
-            or inplace_image_update, which restarts every engine in place
+    fault   restart_container, crash_engine, pause_engine or delete_pod on
+            the pod that served prefix 0 (harness/faults.py), or
+            inplace_image_update, which restarts every engine in place
     after   new sessions over the same prefixes, all turns
 
 If the gateway forgets a restarted engine's cache in time, the "after" requests
@@ -41,9 +42,17 @@ under load (docs/design.md, section 4, "Lost first batch after a restart"):
 Burst and stream requests overlap, so their engine hit comes from the
 response's cached_tokens (e_source), and two checks tie it to the hit counters.
 
+Every run file ends with a verification row: the validity checks, the stale
+requests and the gateway's log pattern per faulted pod of docs/design.md,
+section 5.7 (harness/verify.py).
+
 Usage:
     uv run python -m harness.scenario restart_container --seed 0
     uv run python -m harness.scenario delete_pod --seed 0
+    uv run python -m harness.scenario crash_engine --seed 0
+    uv run python -m harness.scenario pause_engine --seed 0
+    uv run python -m harness.scenario restart_container --fault-container sidecar --seed 0
+                                        (after kubectl apply -k cluster/vllm-sidecar)
     uv run python -m harness.scenario inplace_image_update --engine-selector app=vllm-smollm2-ss \
         --ready-timeout-s 900 --seed 0      (after cluster/vllm-stormservice/up.sh)
     uv run python -m harness.scenario burst --seed 0
@@ -67,14 +76,16 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
-from harness import faults
-from harness.cluster import Kube, klog_time
+from harness import faults, verify
+from harness.cluster import Kube, klog_time, local_image_id
 from harness.compare import compare_run, warm_not_match
 from harness.replay import (add_workload_args, attach_gateway_views, gateway_port, replay_requests,
                             run_meta, send_chat, write_run)
+from harness.verify import routed_utc
 from harness.workload import build_sessions, interleaved_order
 
 FAULTS = {"restart_container": faults.restart_container, "delete_pod": faults.delete_pod,
+          "crash_engine": faults.crash_engine, "pause_engine": faults.pause_engine,
           "inplace_image_update": faults.inplace_image_update}
 WINDOW_FAULTS = ("delete_pod", "restart_container")
 # Gateway log lines about subscriptions and event-stream resets, kept for the analysis.
@@ -202,11 +213,6 @@ def publisher_resets(lines: list[str], pod: str, year: int) -> list[str]:
             and (t := klog_time(line, year))]
 
 
-def routed_utc(record: dict) -> str | None:
-    """The gateway's own time of a request's routing decision (its last routing record)."""
-    return (record.get("gateway") or [{}])[-1].get("logged_utc")
-
-
 def window_summary(results: list[dict], records: list[dict], phase: str, victim: str, cold_pod: str,
                    held: list[int], reset_utc: str | None) -> dict:
     """What a burst or stream run reports (docs/design.md, section 4).
@@ -272,6 +278,42 @@ def warm_and_fault(kube: Kube, port: int, engines, args, warm) -> tuple[list[dic
     return records, fault, victim, held
 
 
+def start_run(kube: Kube, engines, args, started: datetime, kind: str) -> dict:
+    """The run row, with the gateway image the run states and a snapshot of the
+    cluster, for the validity checks (harness/verify.py)."""
+    run = run_meta(kube, engines, args, started, kind)
+    if args.gateway_image:
+        image = f"aibrix/gateway-plugins:{args.gateway_image}"
+        run["expected_gateway"] = {"tag": args.gateway_image, "image": image, "image_id": local_image_id(image)}
+    else:
+        run["expected_gateway"] = None
+    run["snapshot_start"] = kube.cluster_snapshot(args.engine_selector)
+    return run
+
+
+def append_verification(kube: Kube, args, path: Path, rows: list[dict], checks: dict, started: datetime,
+                        first_per_prefix: bool = False) -> dict:
+    """Append the checks of docs/design.md, section 5.7 (harness/verify.py) to the
+    run file. An error here is recorded as an invalid run, not raised: the
+    scenario's own rows are already written."""
+    try:
+        end = kube.cluster_snapshot(args.engine_selector)
+        results, _ = compare_run(rows)
+        lines = kube.gateway_logs(rows[0]["started_utc"])
+        row = verify.verification(rows, checks, results, lines, end, started.year, first_per_prefix)
+    except Exception as e:  # any failure makes the run invalid, and is kept
+        row = {"type": "verification", "valid": False, "checks_ok": bool(checks.get("ok")),
+               "problems": [f"verification failed: {type(e).__name__}: {e}"], "patterns": {},
+               "after_fault_counts": {}, "faulted_pod_counts": {}, "stale": None, "stale_scores": None}
+    with path.open("a") as f:
+        f.write(json.dumps(row) + "\n")
+    print(f"\nverification: valid={row['valid']} problems={row['problems']}")
+    print(f"   stale on pods whose engine restarted: {row['stale']}")
+    for pod, p in row["patterns"].items():
+        print(f"   {pod}: log pattern {p['pattern']} {p['lines']}")
+    return row
+
+
 def finish_run(kube: Kube, args, run: dict, fault: dict, started: datetime, extra_rows: list[dict],
                records: list[dict], name: str) -> tuple[list[dict], Path]:
     run["requests_without_gateway_record"] = attach_gateway_views(kube, records, run["started_utc"])
@@ -291,7 +333,7 @@ def run_window(kube: Kube, engines, args) -> int:
     k = args.burst_prefixes
     salt = args.prefix_salt
     started = datetime.now(timezone.utc)
-    run = run_meta(kube, engines, args, started, f"scenario:{args.fault}")
+    run = start_run(kube, engines, args, started, f"scenario:{args.fault}")
     warm = build_sessions(k, k, 1, args.facts, args.seed, prefix_salt=salt)
     n = k if args.fault == "burst" else round(args.rate * args.stream_s)
     phase_sessions = renumber(build_sessions(n, k, 1, args.facts, args.seed + 1, prefix_salt=salt), 1000)
@@ -330,6 +372,7 @@ def run_window(kube: Kube, engines, args) -> int:
           f"stale prefixes={checks['stale_prefixes']}, per pod={checks['phase']}")
     print(f"publisher resets of {fault['pod']} after the fault: {fault['publisher_resets_utc']}")
     if not checks["ok"]:
+        append_verification(kube, args, path, rows, checks, started)
         print(f"\nRUN FAILED a consistency check; not classified (docs/design.md, section 4). wrote {path}")
         return 2
 
@@ -346,6 +389,7 @@ def run_window(kube: Kube, engines, args) -> int:
             detail = f"B={r['B']} G={r['G']} E={r['E']}" if "B" in r else r.get("reason", "")
             print(f"{r['index']:4d} {r['phase']} {r['kind']:5s} {r['target_pod']} {detail}")
     print("\n" + json.dumps({k2: v for k2, v in summary.items() if k2 != "type"}))
+    append_verification(kube, args, path, rows, checks, started)
     print(f"wrote {path}")
     return 0
 
@@ -355,7 +399,7 @@ def run_idle(kube: Kube, engines, args) -> int:
     k = args.burst_prefixes
     salt = args.prefix_salt
     started = datetime.now(timezone.utc)
-    run = run_meta(kube, engines, args, started, "scenario:idle")
+    run = start_run(kube, engines, args, started, "scenario:idle")
     warm = build_sessions(k, k, 1, args.facts, args.seed, prefix_salt=salt)
     later = renumber(build_sessions(k, k, 1, args.facts, args.seed + 1, prefix_salt=salt), 1000)
 
@@ -378,6 +422,7 @@ def run_idle(kube: Kube, engines, args) -> int:
     print(f"\nchecks: warm mismatches={len(checks['warm_mismatches'])}, stale prefixes={checks['stale_prefixes']}")
     print(f"publisher resets of {fault['pod']} after the fault: {fault['publisher_resets_utc']}")
     if not checks["ok"]:
+        append_verification(kube, args, path, rows, checks, started)
         print(f"\nRUN FAILED a consistency check; not classified (docs/design.md, section 4). wrote {path}")
         return 2
     results, _ = compare_run(rows)
@@ -396,6 +441,7 @@ def run_idle(kube: Kube, engines, args) -> int:
         detail = f"B={r['B']} G={r['G']} E={r['E']}" if "B" in r else r.get("reason", "")
         print(f"{r['index']:4d} after_idle {r['kind']:5s} {r['target_pod']} {detail}")
     print("\n" + json.dumps({k2: v for k2, v in summary.items() if k2 != "type"}))
+    append_verification(kube, args, path, rows, checks, started)
     print(f"wrote {path}")
     return 0
 
@@ -514,7 +560,7 @@ def run_load(kube: Kube, engines, args) -> int:
     k = args.burst_prefixes
     salt = args.prefix_salt
     started = datetime.now(timezone.utc)
-    run = run_meta(kube, engines, args, started, "scenario:load")
+    run = start_run(kube, engines, args, started, "scenario:load")
     warm = build_sessions(k, k, 1, args.facts, args.seed, prefix_salt=salt)
     n_max = int(args.rate * (args.lead_s + args.ready_timeout_s + args.after_s + 60)) + 1
     load_sessions = renumber(build_sessions(n_max, k, 1, args.facts, args.seed + 1, prefix_salt=salt), 1000)
@@ -561,6 +607,7 @@ def run_load(kube: Kube, engines, args) -> int:
     print(f"\nchecks: warm mismatches={len(checks['warm_mismatches'])}, "
           f"stale prefixes={checks['stale_prefixes']}, per pod={checks['phase']}")
     if not checks["ok"]:
+        append_verification(kube, args, path, rows, checks, started, first_per_prefix=True)
         print(f"\nRUN FAILED a consistency check; not classified (docs/design.md, section 4). wrote {path}")
         return 2
 
@@ -580,7 +627,10 @@ def run_load(kube: Kube, engines, args) -> int:
                "load_failed": sum(1 for r in load_records if r["status"] != 200),
                "victim_served_after_ready": served, **stream,
                "counts": dict(Counter(c["kind"] for c in results if c["phase"] == "load")),
-               "routed_to_victim_before_reset": sum(1 for c, _ in before_reset if c["target_pod"] == victim),
+               # Failed requests count no more: on main 1ec8682d, a 503 from the dying
+               # engine carries its target-pod header and a routing record.
+               "routed_to_victim_before_reset": sum(1 for c, r in before_reset
+                                                    if c["target_pod"] == victim and r["status"] == 200),
                "over_on_victim_before_reset": sum(1 for c, _ in before_reset
                                                   if c["kind"] == "over" and c["target_pod"] == victim),
                "over_on_victim_after_reset": sum(1 for c, _ in after_reset
@@ -588,6 +638,7 @@ def run_load(kube: Kube, engines, args) -> int:
     with path.open("a") as f:
         f.write(json.dumps(summary) + "\n")
     print("\n" + json.dumps({k2: v for k2, v in summary.items() if k2 != "type"}))
+    append_verification(kube, args, path, rows, checks, started, first_per_prefix=True)
     print(f"wrote {path}")
     return 0
 
@@ -614,6 +665,12 @@ def main(argv: list[str] | None = None) -> int:
                          "(cluster/vllm-stormservice)")
     ap.add_argument("--prefix-salt", help="burst, stream, idle and load: salt for the prefix text "
                     "(default: scenario, fault, rate and seed; pass a new one for a rerun on the same engines)")
+    ap.add_argument("--gateway-image", help="the aibrix/gateway-plugins tag the gateway is meant to run (the arm "
+                    "of docs/design.md, section 5.7, set with cluster/gateway-image.sh); the run is invalid if "
+                    "the gateway runs another image or the tag is not given")
+    ap.add_argument("--fault-container", default=faults.ENGINE_CONTAINER,
+                    help="restart_container in the sequential scenario: the container to restart, for example "
+                         "the sidecar of cluster/vllm-sidecar (docs/design.md, section 5.7, V8)")
     add_workload_args(ap)
     ap.set_defaults(turns=2)
     args = ap.parse_args(argv)
@@ -624,6 +681,8 @@ def main(argv: list[str] | None = None) -> int:
             args.prefix_salt = default_salt(args, kube.gateway_config()["auto_blend"])
     elif args.prefix_salt is not None:
         ap.error("--prefix-salt applies only to burst, stream, idle and load")
+    if args.fault_container != faults.ENGINE_CONTAINER and args.fault != "restart_container":
+        ap.error("--fault-container applies only to the sequential restart_container scenario")
     engines = kube.pods(args.engine_selector)
     if len(engines) < 2:
         print(f"need at least two engine pods matching {args.engine_selector}", file=sys.stderr)
@@ -636,7 +695,7 @@ def main(argv: list[str] | None = None) -> int:
         return run_load(kube, engines, args)
 
     started = datetime.now(timezone.utc)
-    run = run_meta(kube, engines, args, started, f"scenario:{args.fault}")
+    run = start_run(kube, engines, args, started, f"scenario:{args.fault}")
     warm = build_sessions(args.sessions, args.prefixes, args.turns, args.facts, args.seed)
     after = renumber(build_sessions(args.sessions, args.prefixes, args.turns, args.facts, args.seed + 1), 1000)
 
@@ -644,6 +703,7 @@ def main(argv: list[str] | None = None) -> int:
         records = replay_requests(kube, port, engines, warm, interleaved_order(warm, args.turns),
                                   args.model, args.max_tokens, phase="warm")
         victim = next(r["target_pod"] for r in records if r["prefix_id"] == 0 and r["status"] == 200)
+        holders = prefix_holders(records)
         print(f"\n-- {args.fault} on {victim} (served prefix 0) --")
         if args.fault == "delete_pod":
             fault = faults.delete_pod(kube, victim, args.engine_selector, timeout_s=args.ready_timeout_s)
@@ -652,11 +712,14 @@ def main(argv: list[str] | None = None) -> int:
             fault = faults.inplace_image_update(kube, args.engine_selector, args.stormservice,
                                                 timeout_s=args.ready_timeout_s)
             print(f"   {fault['image_before']} -> {fault['image_after']}; same pods: {fault['same_pods']}")
-        else:
-            fault = faults.restart_container(kube, victim, timeout_s=args.ready_timeout_s)
+        elif args.fault == "restart_container":
+            fault = faults.restart_container(kube, victim, container=args.fault_container,
+                                             timeout_s=args.ready_timeout_s)
+        else:  # crash_engine, pause_engine
+            fault = FAULTS[args.fault](kube, victim, timeout_s=args.ready_timeout_s)
         print(f"   ready at {fault['ready_utc']}; settling {args.settle_s}s\n")
         time.sleep(args.settle_s)
-        fault["settle_s"] = args.settle_s
+        fault.update(settle_s=args.settle_s, prefix_holders=holders)
         engines_after = kube.pods(args.engine_selector)
         records += replay_requests(kube, port, engines_after, after, interleaved_order(after, args.turns),
                                    args.model, args.max_tokens, phase="after", start_index=len(records))
@@ -671,6 +734,7 @@ def main(argv: list[str] | None = None) -> int:
     checks["ok"] = not checks["warm_not_match"]
     with path.open("a") as f:
         f.write(json.dumps(checks) + "\n")
+    append_verification(kube, args, path, rows, checks, started)
     print()
     for r in results:
         detail = f"B={r['B']} G={r['G']} E={r['E']}" if "B" in r else r.get("reason", "")

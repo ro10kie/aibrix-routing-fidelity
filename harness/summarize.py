@@ -7,6 +7,9 @@ harness.compare, the same classification the scenario prints, and a run whose
 warm phase was not all match is shown as failed (harness.compare.warm_not_match). Either way the
 numbers in WORKLOG.md and the docs come from the run files.
 
+Runs with a verification row (docs/design.md, section 5.7; harness/verify.py)
+also get one row each in a last table, which names the gateway image.
+
 Usage:
     uv run python -m harness.summarize runs/<file>.jsonl [...]
 """
@@ -26,7 +29,7 @@ def load(path: Path) -> dict:
     rows = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
     by_type: dict[str, dict] = {}
     for r in rows:
-        if r.get("type") in ("run", "fault", "checks", "summary"):
+        if r.get("type") in ("run", "fault", "checks", "summary", "verification"):
             by_type[r["type"]] = r
     return {"file": path.name, "rows": rows, **by_type}
 
@@ -89,6 +92,10 @@ def sequential_row(d: dict) -> list:
     same = all(p.get("uid_before", p.get("pod_uid")) == p.get("uid_after", p.get("pod_uid"))
                and p.get("ip_before", p.get("pod_ip")) == p.get("ip_after", p.get("pod_ip")) for p in pods)
     restarted = "" if fault.get("fault") == "delete_pod" else f"{len(pods)}, same UID and IP: {same}"
+    if fault.get("fault") == "pause_engine":
+        restarted = f"none (paused), same UID and IP: {same}"
+    elif fault.get("container", "vllm") != "vllm":
+        restarted = f"none ({fault['container']} restarted), same UID and IP: {same}"
     counted = " ".join(f"{k}={counts.get(k, 0)}" for k in ("match", "over", "under", "skip"))
     if bad:
         counted = f"failed check: {len(bad)} warm requests not a match ({counted})"
@@ -124,6 +131,71 @@ LOAD_HEAD = ["run file", "seed", "blend", "rate", "victim held", "victim served 
              "load requests"]
 
 
+def _image(run: dict) -> str:
+    """The gateway build a run used: its image tag and the start of its image ID."""
+    cfg = run.get("gateway_config") or {}
+    image, image_id = cfg.get("image"), cfg.get("image_id") or ""
+    if not image:
+        return ""
+    name = image.rsplit("/", 1)[-1]
+    tag = name.rsplit(":", 1)[-1] if ":" in name else "latest"
+    return f"{tag[:12]} ({image_id.rsplit('sha256:', 1)[-1][:12]})"
+
+
+def _scenario(run: dict) -> str:
+    a = run["args"]
+    name = a["fault"]
+    if name in ("burst", "stream", "idle", "load"):
+        if a.get("burst_fault", "restart_container") != "restart_container":
+            name += f" ({a['burst_fault']})"
+        if name.startswith(("stream", "load")):
+            name += f" {a.get('rate')}/s"
+    elif a.get("fault_container", "vllm") != "vllm":
+        name += f" [{a['fault_container']}]"
+    return name
+
+
+def _per_pod(pods: dict, text) -> str:
+    return "; ".join(f"{pod[-5:]}: {text(value)}" for pod, value in sorted(pods.items()))
+
+
+def _pattern(p: dict) -> str:
+    text = p["pattern"]
+    if p["pattern"] == "H" and not p.get("first_routed_utc"):
+        text += " (no request routed to it)"
+    if p.get("replayed_batches") is not None:
+        text += f", replayed {p['replayed_batches']}"
+    if p.get("resets"):
+        text += f", resets {p['resets']}"
+    return text
+
+
+def verify_row(d: dict) -> list:
+    """One run under the checks of docs/design.md, section 5.7 (harness/verify.py)."""
+    run, fault, v = d["run"], d.get("fault") or {}, d["verification"]
+    holders = fault.get("prefix_holders") or {}
+    patterns = v.get("patterns") or {}
+    stale, scores = v.get("stale"), v.get("stale_scores")
+    reasons = ([] if v["checks_ok"] else ["scenario checks failed"]) + v["problems"]
+    return [
+        d["file"], _scenario(run), _image(run), run["args"]["seed"],
+        "yes" if v["valid"] else "no: " + "; ".join(reasons),
+        _per_pod({pod: sum(1 for h in holders.values() if h == pod) for pod in patterns}, str) if holders else "",
+        " ".join(f"{k}={v['after_fault_counts'].get(k, 0)}" for k in ("match", "over", "under", "skip")),
+        _per_pod(v.get("faulted_pod_counts") or {},
+                 lambda c: " ".join(f"{k}={c.get(k, 0)}" for k in ("match", "over", "under"))),
+        "" if stale is None else f"{stale['stale']}/{stale['routed']}",
+        "" if stale is None or stale.get("repeat_routed") is None else f"{stale['repeat_over']}/{stale['repeat_routed']}",
+        "" if scores is None else f"{sum(1 for s in scores if s['score'] > 0)}/{len(scores)}",
+        _per_pod(patterns, _pattern),
+    ]
+
+
+VERIFY_HEAD = ["run file", "scenario", "gateway image", "seed", "valid", "prefixes the faulted pod held",
+               "after-fault counts", "on the faulted pod after its restart", "stale / routed (restarted pods)",
+               "later repeats over / routed", "stale scores", "log pattern per faulted pod"]
+
+
 def table(head: list[str], rows: list[list]) -> str:
     lines = ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
     lines += ["| " + " | ".join(str(c) for c in r) + " |" for r in rows]
@@ -147,6 +219,9 @@ def main(argv: list[str] | None = None) -> int:
         print("\n" + table(LOAD_HEAD, [load_row(d) for d in load_runs]))
     if sequential:
         print("\n" + table(SEQUENTIAL_HEAD, [sequential_row(d) for d in sequential]))
+    verified = [d for d in runs if d.get("verification")]
+    if verified:
+        print("\n" + table(VERIFY_HEAD, [verify_row(d) for d in verified]))
     return 0
 
 

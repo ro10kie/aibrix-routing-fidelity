@@ -1,0 +1,335 @@
+"""The run checks of docs/design.md, section 5.7 (verifying the fix for #3728).
+
+For one run, from its run file's rows, the gateway's log lines and a snapshot
+of the cluster taken at the end of the run:
+
+- validity: the scenario's own checks passed; the gateway runs the image of
+  the arm the run states (--gateway-image) and is the same pod from start to
+  end (name, UID, restartCount, image ID); the fault restarted what it should
+  and nothing else (restartCount and container ID of every engine container,
+  pod UID and IP); no pod in the system namespaces restarted or was replaced.
+- the restart boundary of each faulted pod: when its restarted container
+  started (startedAt in the pod status, on the node's clock, which the
+  gateway's log times also use). A request routed to the pod before that went
+  to the old container: it failed, or an engine that still had its cache
+  served it. For a pause, which restarts nothing, the injection time.
+- stale requests: over-estimates (G > E, docs/design.md, section 4) among the
+  successful requests the gateway routed to a pod whose engine container the
+  fault restarted, after its boundary. With first_per_prefix (the load
+  scenario), only the first such request for each prefix counts; a later one
+  for the same prefix can be over while the earlier one is still running,
+  without any stale state, and those are reported separately.
+- stale scores: for each prefix a restarted pod held before the fault, that
+  pod's raw prefix-cache score on the first request for the prefix routed
+  after its boundary while the pod was a candidate. The blended routing record
+  lists every candidate's score, whichever pod the request went to. The
+  restarted engine's cache is empty, so a score above 0 can only come from
+  stale entries. This also reads the index in runs where no request reached
+  the restarted pod.
+- the log pattern per faulted pod, from the gateway's subscription lines
+  (pkg/kvevent/manager.go) and publisher resets (pkg/cache/kvcache/zmq_client.go)
+  after the injection:
+    H     Unsubscribed, then Subscribed, then Replayed from seq 0, with the
+          Unsubscribed line before the first request the gateway routed to
+          the pod after its boundary (the fix: the pod update with the new
+          restartCount purges and resubscribes)
+    B     no Unsubscribed or Subscribed line, and a publisher reset after the
+          first request routed to the pod after its boundary (main: only the
+          engine's first event batch clears the stale entries)
+    none  none of these lines
+    other anything else
+
+Usage: the scenarios in harness/scenario.py append the row this module
+builds; harness/summarize.py prints it.
+"""
+
+from __future__ import annotations
+
+import re
+from collections import Counter
+from datetime import datetime
+
+from harness.cluster import MULTI_STRATEGY, klog_time
+from harness.faults import ENGINE_CONTAINER
+
+CLASSIFIED = ("match", "over", "under")
+
+
+def _t(utc: str) -> datetime:
+    return datetime.fromisoformat(utc)
+
+
+def routed_utc(record: dict) -> str | None:
+    """The gateway's own time of a request's routing decision (its last routing record)."""
+    return (record.get("gateway") or [{}])[-1].get("logged_utc")
+
+
+def expected_restarts(fault: dict) -> dict[tuple[str, str], int] | None:
+    """How many times the fault restarts each (pod, container); containers not
+    listed must not restart. None for delete_pod, which replaces the pod."""
+    kind = fault.get("fault")
+    if kind in ("restart_container", "crash_engine"):
+        return {(fault["pod"], fault.get("container", ENGINE_CONTAINER)): 1}
+    if kind == "pause_engine":
+        return {}
+    if kind == "inplace_image_update":
+        return {(p["pod"], fault.get("container", ENGINE_CONTAINER)): 1 for p in fault["pods"]}
+    return None
+
+
+def boundaries(fault: dict) -> dict[str, str]:
+    """Per faulted pod: the time after which a request routed to it reaches the
+    restarted container (module docstring). Falls back to the injection time
+    for records without a start time."""
+    kind = fault.get("fault")
+    if kind in ("restart_container", "crash_engine"):
+        return {fault["pod"]: fault.get("container_started_utc") or fault["injected_utc"]}
+    if kind == "pause_engine":
+        return {fault["pod"]: fault["injected_utc"]}
+    if kind == "inplace_image_update":
+        return {p["pod"]: p.get("started_after") or fault["injected_utc"] for p in fault["pods"]}
+    return {}
+
+
+def engine_restarted_pods(fault: dict) -> list[str]:
+    """The pods whose engine container the fault restarted: their KV cache is empty afterwards."""
+    expected = expected_restarts(fault) or {}
+    return sorted({pod for (pod, container), n in expected.items() if container == ENGINE_CONTAINER and n > 0})
+
+
+def _digest(image_id: str | None) -> str:
+    return (image_id or "").rsplit("sha256:", 1)[-1]
+
+
+def image_problems(gateway: dict, expected: dict | None) -> list[str]:
+    """Whether the gateway at the start of the run runs the image of the stated arm."""
+    if not expected:
+        return ["gateway image not stated (--gateway-image)"]
+    problems = []
+    if gateway.get("image") != expected["image"]:
+        problems.append(f"gateway runs {gateway.get('image')}, not {expected['image']}")
+    if not expected.get("image_id"):
+        problems.append(f"{expected['image']} is not in local Docker")
+    elif _digest(gateway.get("image_id")) != _digest(expected["image_id"]):
+        problems.append(f"gateway image ID {_digest(gateway.get('image_id'))[:12]} is not that of "
+                        f"{expected['image']} ({_digest(expected['image_id'])[:12]})")
+    return problems
+
+
+def snapshot_problems(start: dict, end: dict, fault: dict) -> list[str]:
+    """What changed between two cluster snapshots that the fault does not explain."""
+    problems = []
+    g0, g1 = start.get("gateway") or {}, end.get("gateway") or {}
+    for g in (g0, g1):
+        if "error" in g:
+            problems.append(f"gateway: {g['error']}")
+    if "error" not in g0 and "error" not in g1:
+        for key in ("pod", "uid", "restart_count", "image_id"):
+            if g0.get(key) != g1.get(key):
+                problems.append(f"gateway {key} changed: {g0.get(key)} -> {g1.get(key)}")
+
+    s0, s1 = start.get("system", {}), end.get("system", {})
+    for name, before in s0.items():
+        after = s1.get(name)
+        if after is None or after["uid"] != before["uid"]:
+            problems.append(f"system pod gone or replaced: {name}")
+        elif after["restarts"] != before["restarts"]:
+            problems.append(f"system pod restarted: {name} ({before['restarts']} -> {after['restarts']})")
+    problems += [f"new system pod: {name}" for name in sorted(set(s1) - set(s0))]
+
+    expected = expected_restarts(fault)
+    e0, e1 = start.get("engines", {}), end.get("engines", {})
+    replaced = set()
+    if expected is None:  # delete_pod: the victim goes, its replacement comes
+        replaced = {fault.get("pod"), fault.get("replacement")}
+        expected = {}
+    for pod in sorted(set(e0) | set(e1)):
+        if pod in replaced:
+            continue
+        if pod not in e0 or pod not in e1:
+            problems.append(f"engine pod {'new' if pod not in e0 else 'gone'}: {pod}")
+            continue
+        a, b = e0[pod], e1[pod]
+        if (a["uid"], a["ip"]) != (b["uid"], b["ip"]):
+            problems.append(f"engine pod {pod} changed UID or IP")
+        for container in sorted(set(a["containers"]) | set(b["containers"])):
+            ca, cb = a["containers"].get(container), b["containers"].get(container)
+            if ca is None or cb is None:
+                problems.append(f"{pod}/{container} present at one end only")
+                continue
+            want = expected.get((pod, container), 0)
+            got = cb["restart_count"] - ca["restart_count"]
+            if got != want:
+                problems.append(f"{pod}/{container} restarted {got} times, expected {want}")
+            elif want == 0 and ca["container_id"] != cb["container_id"]:
+                problems.append(f"{pod}/{container} container ID changed without a restart")
+    return problems
+
+
+# The gateway's lines about one pod's subscription and event stream.
+_POD_LINES = {
+    "unsubscribed": r"Unsubscribed from KV events for pod \S+/{pod}(?=\s|$)",
+    "subscribed": r"Subscribed to KV events for pod \S+/{pod}(?=\s|$)",
+    "replayed": r"Replayed (\d+) event batches from seq (-?\d+) for \S+/{pod}(?=\s|$)",
+    "reset": r"KV event publisher \S+/{pod} restarted",
+}
+
+
+def pod_log_events(lines: list[str], pod: str, year: int) -> list[dict]:
+    """The pod's subscription, replay and publisher-reset lines in log order."""
+    patterns = {k: re.compile(v.format(pod=re.escape(pod))) for k, v in _POD_LINES.items()}
+    events = []
+    for line in lines:
+        for kind, pattern in patterns.items():
+            m = pattern.search(line)
+            if m:
+                event = {"kind": kind, "utc": klog_time(line, year)}
+                if kind == "replayed":
+                    event.update(batches=int(m.group(1)), from_seq=int(m.group(2)))
+                events.append(event)
+                break
+    return events
+
+
+def log_pattern(events: list[dict], injected_utc: str, first_routed: str | None) -> dict:
+    """Classify one faulted pod's log lines after the injection (module docstring).
+    first_routed is the first request routed to the pod after its boundary."""
+    after = [e for e in events if e["utc"] and _t(e["utc"]) > _t(injected_utc)]
+    unsub = next((e for e in after if e["kind"] == "unsubscribed"), None)
+    sub = next((e for e in after if e["kind"] == "subscribed" and unsub and _t(e["utc"]) >= _t(unsub["utc"])), None)
+    replay = next((e for e in after if e["kind"] == "replayed" and e["from_seq"] == 0
+                   and sub and _t(e["utc"]) >= _t(sub["utc"])), None)
+    resets = [e for e in after if e["kind"] == "reset"]
+    subscriptions = [e for e in after if e["kind"] in ("unsubscribed", "subscribed")]
+    if unsub and sub and replay and (first_routed is None or _t(unsub["utc"]) < _t(first_routed)):
+        pattern = "H"
+    elif not subscriptions and resets and first_routed and _t(resets[0]["utc"]) > _t(first_routed):
+        pattern = "B"
+    elif not after:
+        pattern = "none"
+    else:
+        pattern = "other"
+    return {"pattern": pattern, "first_routed_utc": first_routed,
+            "unsubscribed_utc": unsub["utc"] if unsub else None,
+            "subscribed_utc": sub["utc"] if sub else None,
+            "replayed_batches": replay["batches"] if replay else None,
+            "resets": len(resets), "first_reset_utc": resets[0]["utc"] if resets else None,
+            "lines": [e["kind"] for e in after]}
+
+
+def _in_routing_order(results: list[dict], records: list[dict]) -> list[tuple[datetime, dict, dict]]:
+    """(routing time, classification, record) of every request with a routing record, in time order."""
+    by_index = {r["index"]: r for r in records}
+    out = []
+    for c in results:
+        r = by_index[c["index"]]
+        t = routed_utc(r)
+        if t:
+            out.append((_t(t), c, r))
+    return sorted(out, key=lambda x: x[0])
+
+
+def first_routed_to(results: list[dict], records: list[dict], pod: str, since: str) -> str | None:
+    """The gateway's time of the first request, of any status, it routed to `pod` after `since`."""
+    for t, c, r in _in_routing_order(results, records):
+        if c["target_pod"] == pod and t > _t(since):
+            return routed_utc(r)
+    return None
+
+
+def _after_boundary(results: list[dict], records: list[dict], bounds: dict[str, str]):
+    """Successful requests routed to a pod of `bounds` after that pod's boundary, in routing order."""
+    for t, c, r in _in_routing_order(results, records):
+        pod = c["target_pod"]
+        if pod in bounds and t > _t(bounds[pod]) and r.get("status") == 200:
+            yield c, r
+
+
+def stale_count(results: list[dict], records: list[dict], bounds: dict[str, str], first_per_prefix: bool) -> dict:
+    """Over-estimates on the pods of `bounds` (module docstring)."""
+    firsts, repeats, seen = [], [], set()
+    for c, r in _after_boundary(results, records, bounds):
+        key = (c["target_pod"], r["prefix_id"])
+        (repeats if first_per_prefix and key in seen else firsts).append(c)
+        seen.add(key)
+    # A first request that reached the engine but has no score (skip) still put
+    # its prefix there, so the next one for that prefix is a repeat.
+    counted = [c for c in firsts if c["kind"] in CLASSIFIED]
+    repeated = [c for c in repeats if c["kind"] in CLASSIFIED]
+    return {"stale": sum(1 for c in counted if c["kind"] == "over"), "routed": len(counted),
+            "under": sum(1 for c in counted if c["kind"] == "under"),
+            "unclassified": len(firsts) - len(counted),
+            "repeat_over": sum(1 for c in repeated if c["kind"] == "over") if first_per_prefix else None,
+            "repeat_routed": len(repeated) if first_per_prefix else None}
+
+
+def faulted_pod_counts(results: list[dict], records: list[dict], bounds: dict[str, str]) -> dict[str, dict]:
+    """Per faulted pod: the kinds of the successful requests routed to it after its boundary."""
+    out = {pod: Counter() for pod in bounds}
+    for c, _ in _after_boundary(results, records, bounds):
+        out[c["target_pod"]][c["kind"]] += 1
+    return {pod: dict(kinds) for pod, kinds in out.items()}
+
+
+def stale_scores(records: list[dict], bounds: dict[str, str], holders: dict) -> list[dict]:
+    """Each restarted pod's raw prefix-cache score on the first request, per
+    prefix it held, routed after its boundary while it was a candidate
+    (module docstring). Blend-off records list only the matched pods and are
+    not read."""
+    ordered = sorted(((routed_utc(r), r) for r in records if routed_utc(r)), key=lambda x: _t(x[0]))
+    readings = []
+    for pod, since in bounds.items():
+        held = {int(p) for p, holder in holders.items() if holder == pod}
+        seen = set()
+        for t, r in ordered:
+            prefix = r["prefix_id"]
+            if _t(t) <= _t(since) or prefix not in held or prefix in seen:
+                continue
+            last = r["gateway"][-1]
+            score = (last.get("prefix_cache_raw") or {}).get(pod) if last.get("msg") == MULTI_STRATEGY else None
+            if score is not None:
+                readings.append({"pod": pod, "prefix_id": prefix, "index": r["index"], "score": score,
+                                 "target_pod": r.get("target_pod")})
+                seen.add(prefix)
+            elif r.get("target_pod") == pod and r.get("status") == 200:
+                seen.add(prefix)  # reached the pod without a score: the engine holds the prefix now
+    return readings
+
+
+def after_fault_counts(results: list[dict], records: list[dict], injected_utc: str) -> dict:
+    """Kinds of the requests routed after the injection, on any pod. A request with no
+    routing record counts by its send time, or, in the sequential scenarios,
+    which record no send time, when it is not a warm request."""
+    by_index = {r["index"]: r for r in records}
+    kinds = Counter()
+    for c in results:
+        r = by_index[c["index"]]
+        t = routed_utc(r) or r.get("sent_utc")
+        if (t and _t(t) > _t(injected_utc)) or (not t and r.get("phase") != "warm"):
+            kinds[c["kind"]] += 1
+    return dict(kinds)
+
+
+def verification(rows: list[dict], checks: dict, results: list[dict], lines: list[str], end: dict,
+                 year: int, first_per_prefix: bool = False) -> dict:
+    """The verification row of one run (module docstring)."""
+    run = next(r for r in rows if r.get("type") == "run")
+    fault = next(r for r in rows if r.get("type") == "fault")
+    records = [r for r in rows if r.get("type") == "request"]
+    injected = fault["injected_utc"]
+    problems = (image_problems(run["snapshot_start"].get("gateway") or {}, run.get("expected_gateway"))
+                + snapshot_problems(run["snapshot_start"], end, fault))
+    bounds = boundaries(fault)
+    restarted = {pod: bounds[pod] for pod in engine_restarted_pods(fault) if pod in bounds}
+    patterns = {pod: log_pattern(pod_log_events(lines, pod, year), injected,
+                                 first_routed_to(results, records, pod, since))
+                for pod, since in bounds.items()}
+    scores = stale_scores(records, restarted, fault.get("prefix_holders") or {}) if restarted else None
+    return {"type": "verification", "valid": bool(checks.get("ok")) and not problems,
+            "checks_ok": bool(checks.get("ok")), "problems": problems, "snapshot_end": end,
+            "boundaries": bounds, "first_per_prefix": first_per_prefix,
+            "engine_restarted_pods": sorted(restarted),
+            "after_fault_counts": after_fault_counts(results, records, injected),
+            "faulted_pod_counts": faulted_pod_counts(results, records, bounds),
+            "stale": stale_count(results, records, restarted, first_per_prefix) if restarted else None,
+            "stale_scores": scores, "patterns": patterns}

@@ -65,24 +65,35 @@ class Kube:
         return out.splitlines()
 
     def gateway_config(self) -> dict:
-        """The running gateway plugin pod's args and AIBRIX_* env.
+        """The running gateway plugin pod's args, AIBRIX_* env and image.
 
         Read from the pods, not the Deployment: right after an apply, the old
         pod can still be serving. Fails unless exactly one gateway pod exists
         and it is Ready, so a run never starts during a rollout.
+
+        image and image_id say which gateway build runs. The two arms of
+        docs/design.md, section 5.7 run different images on the same cluster,
+        and the checkout's HEAD (aibrix_commit in the run row) need not be
+        the image that runs.
         """
         pods = json.loads(self.run("get", "pods", "-l", "app=gateway-plugins", "-o", "json",
                                    namespace="aibrix-system"))["items"]
-        live = [p for p in pods if not p["metadata"].get("deletionTimestamp")]
-        ready = [p for p in live if any(c["type"] == "Ready" and c["status"] == "True"
-                                        for c in p.get("status", {}).get("conditions", []))]
-        if len(live) != 1 or len(ready) != 1:
-            raise RuntimeError(f"expected one Ready gateway pod, found {len(live)} pods, {len(ready)} Ready")
-        pod = ready[0]
-        c = next(c for c in pod["spec"]["containers"] if c["name"] == "gateway-plugin")
+        state = gateway_state(pods)
+        if "error" in state or not state["ready"]:
+            raise RuntimeError(f"expected one Ready gateway pod: {state}")
+        pod = next(p for p in pods if p["metadata"]["name"] == state["pod"])
+        c = next(c for c in pod["spec"]["containers"] if c["name"] == GATEWAY_CONTAINER)
         env = {e["name"]: e.get("value") for e in c.get("env", []) if e["name"].startswith("AIBRIX_")}
-        return {"pod": pod["metadata"]["name"], "args": c.get("args", []), "env": env,
-                "auto_blend": auto_blend_on(env)}
+        return {"pod": state["pod"], "args": c.get("args", []), "env": env, "auto_blend": auto_blend_on(env),
+                "image": state["image"], "image_id": state["image_id"], "restart_count": state["restart_count"]}
+
+    def cluster_snapshot(self, engine_selector: str) -> dict:
+        """What the validity checks of docs/design.md, section 5.7 compare between
+        the start and the end of a run: the engine pods' containers, the pods of
+        the system namespaces, and the gateway pod."""
+        engines = json.loads(self.run("get", "pods", "-l", engine_selector, "-o", "json"))["items"]
+        everything = json.loads(self.run("get", "pods", "-A", "-o", "json"))["items"]
+        return snapshot(engines, everything)
 
     def node_clock_skew_s(self, node: str = "aibrix-rf-control-plane") -> float:
         """The kind node's clock (which the gateway's log times use) minus this machine's, in seconds."""
@@ -122,6 +133,63 @@ class Kube:
         finally:
             proc.terminate()
             proc.wait(timeout=5)
+
+
+GATEWAY_CONTAINER = "gateway-plugin"
+# Namespaces whose pods must not restart during a run (docs/design.md, section 5.7).
+SYSTEM_NAMESPACES = ("kube-system", "aibrix-system", "envoy-gateway-system")
+
+
+def _live(items: list[dict]) -> list[dict]:
+    return [p for p in items if not p["metadata"].get("deletionTimestamp")]
+
+
+def _is_ready(pod: dict) -> bool:
+    return any(c["type"] == "Ready" and c["status"] == "True" for c in pod.get("status", {}).get("conditions", []))
+
+
+def container_states(pod: dict) -> dict[str, dict]:
+    """Each regular container's restartCount and runtime ID, by container name."""
+    return {cs["name"]: {"restart_count": cs.get("restartCount", 0), "container_id": cs.get("containerID", "")}
+            for cs in pod.get("status", {}).get("containerStatuses", [])}
+
+
+def gateway_state(items: list[dict]) -> dict:
+    """The gateway plugin pod among `items`: name, UID, readiness, restartCount,
+    image and image ID. An "error" key instead when there is not exactly one."""
+    live = [p for p in _live(items) if (p["metadata"].get("labels") or {}).get("app") == "gateway-plugins"]
+    if len(live) != 1:
+        return {"error": f"found {len(live)} gateway pods"}
+    pod = live[0]
+    spec = next((c for c in pod["spec"]["containers"] if c["name"] == GATEWAY_CONTAINER), {})
+    status = next((cs for cs in pod.get("status", {}).get("containerStatuses", [])
+                   if cs["name"] == GATEWAY_CONTAINER), {})
+    return {"pod": pod["metadata"]["name"], "uid": pod["metadata"]["uid"], "ready": _is_ready(pod),
+            "restart_count": status.get("restartCount", 0), "image": spec.get("image"),
+            "image_id": status.get("imageID")}
+
+
+def snapshot(engine_items: list[dict], all_items: list[dict]) -> dict:
+    """Engine pods (UID, IP, containers), the system namespaces' pods (UID and
+    total restarts) and the gateway pod, at one moment."""
+    engines = {p["metadata"]["name"]: {"uid": p["metadata"]["uid"], "ip": p.get("status", {}).get("podIP", ""),
+                                       "containers": container_states(p)}
+               for p in _live(engine_items)}
+    system = {f"{p['metadata']['namespace']}/{p['metadata']['name']}":
+              {"uid": p["metadata"]["uid"],
+               "restarts": sum(c["restart_count"] for c in container_states(p).values())}
+              for p in _live(all_items) if p["metadata"]["namespace"] in SYSTEM_NAMESPACES}
+    gateway = gateway_state([p for p in all_items if p["metadata"]["namespace"] == "aibrix-system"])
+    return {"utc": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
+            "engines": engines, "system": system, "gateway": gateway}
+
+
+def local_image_id(image: str) -> str | None:
+    """The image's ID in local Docker (sha256:...), or None if it is not there."""
+    out = subprocess.run(["docker", "image", "inspect", image, "--format", "{{.Id}}"], capture_output=True, text=True)
+    if out.returncode != 0:
+        return None
+    return out.stdout.strip() or None
 
 
 def auto_blend_on(env: dict[str, str | None]) -> bool:

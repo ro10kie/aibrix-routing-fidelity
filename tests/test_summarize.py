@@ -70,3 +70,44 @@ def test_load_row_reads_the_summary(tmp_path):
     path.write_text("\n".join(json.dumps(r) for r in rows))
     assert load_row(load(path)) == ["l.jsonl", 4, "on", 2.0, 2, 12, "processed 0", "no", "0 / 0 / 0", "1/1", 0,
                                     "270 (6 failed)"]
+
+
+def test_verify_row_names_the_image_and_the_checks(tmp_path):
+    from harness.summarize import verify_row
+    rows = [{"type": "run", "args": {"fault": "restart_container", "seed": 1, "fault_container": "sidecar"},
+             "gateway_config": {"image": "aibrix/gateway-plugins:1ec8682d404deaf47f2b",
+                                "image_id": "docker.io/library/import-2026-12-04@sha256:a6c1b6a8bc97eaf8"}},
+            {"type": "fault", "fault": "restart_container", "pod": "vllm-x-gq8j9", "container": "sidecar",
+             "prefix_holders": {"0": "vllm-x-gq8j9", "1": "vllm-x-zz111"}},
+            {"type": "verification", "valid": False, "checks_ok": True,
+             "problems": ["vllm-x-gq8j9/vllm restarted 1 times, expected 0"],
+             "after_fault_counts": {"match": 7, "under": 1},
+             "faulted_pod_counts": {"vllm-x-gq8j9": {"match": 3, "under": 1}}, "stale": None, "stale_scores": None,
+             "patterns": {"vllm-x-gq8j9": {"pattern": "H", "first_routed_utc": "x", "replayed_batches": 24,
+                                           "resets": 0}}}]
+    path = tmp_path / "v.jsonl"
+    path.write_text("\n".join(json.dumps(r) for r in rows))
+    assert verify_row(load(path)) == [
+        "v.jsonl", "restart_container [sidecar]", "1ec8682d404d (a6c1b6a8bc97)", 1,
+        "no: vllm-x-gq8j9/vllm restarted 1 times, expected 0", "gq8j9: 1", "match=7 over=0 under=1 skip=0",
+        "gq8j9: match=3 over=0 under=1", "", "", "", "gq8j9: H, replayed 24"]
+
+
+def test_verify_row_of_a_load_run(tmp_path):
+    from harness.summarize import verify_row
+    rows = [{"type": "run", "args": {"fault": "load", "seed": 0, "rate": 2.0, "burst_fault": "restart_container"},
+             "gateway_config": {"image": "aibrix/gateway-plugins:nightly", "image_id": "sha256:0123456789abcdef"}},
+            {"type": "fault", "fault": "restart_container", "pod": "p-11111",
+             "prefix_holders": {"0": "p-11111", "3": "p-11111", "5": "p-11111", "1": "p-22222"}},
+            {"type": "verification", "valid": True, "checks_ok": True, "problems": [],
+             "after_fault_counts": {"match": 40, "over": 2},
+             "faulted_pod_counts": {"p-11111": {"match": 20, "over": 2}},
+             "stale": {"stale": 1, "routed": 4, "repeat_over": 1, "repeat_routed": 9},
+             "stale_scores": [{"score": 100.0}, {"score": 0.0}, {"score": 0.0}],
+             "patterns": {"p-11111": {"pattern": "H", "first_routed_utc": None, "replayed_batches": 0,
+                                      "resets": 0}}}]
+    path = tmp_path / "l.jsonl"
+    path.write_text("\n".join(json.dumps(r) for r in rows))
+    assert verify_row(load(path)) == [
+        "l.jsonl", "load 2.0/s", "nightly (0123456789ab)", 0, "yes", "11111: 3", "match=40 over=2 under=0 skip=0",
+        "11111: match=20 over=2 under=0", "1/4", "1/9", "1/3", "11111: H (no request routed to it), replayed 0"]

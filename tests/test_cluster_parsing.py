@@ -84,3 +84,43 @@ def test_parse_multi_strategy_na_score():
 def test_multi_strategy_record_does_not_swallow_the_next_record():
     got = parse_route_logs(MULTI[:2] + LOGS[:1])
     assert set(got) == {"94c42c4d-7a5b-49f7-a8aa-994e21dfa679", "abc-1"}
+
+
+def k8s_pod(ns, name, uid, restarts, labels=None, ready=True, image=None, image_id=None, deleting=False,
+            containers=("main",)):
+    meta = {"namespace": ns, "name": name, "uid": uid, "labels": labels or {}}
+    if deleting:
+        meta["deletionTimestamp"] = "2026-12-05T10:00:00Z"
+    return {"metadata": meta,
+            "spec": {"containers": [{"name": c, "image": image} for c in containers]},
+            "status": {"podIP": "10.0.0.9",
+                       "containerStatuses": [{"name": c, "restartCount": restarts, "imageID": image_id,
+                                              "containerID": f"containerd://{name}-{c}"} for c in containers],
+                       "conditions": [{"type": "Ready", "status": "True" if ready else "False"}]}}
+
+
+def test_snapshot_reads_engines_system_pods_and_the_gateway():
+    from harness.cluster import snapshot
+    gw = k8s_pod("aibrix-system", "gw-1", "g1", 2, {"app": "gateway-plugins"}, image="aibrix/gateway-plugins:abc",
+                 image_id="docker.io/library/import@sha256:feed", containers=("gateway-plugin",))
+    old_gw = k8s_pod("aibrix-system", "gw-0", "g0", 0, {"app": "gateway-plugins"}, deleting=True,
+                     containers=("gateway-plugin",))
+    api = k8s_pod("kube-system", "kube-apiserver", "k1", 1)
+    engine = k8s_pod("default", "e-0", "e0", 3, containers=("vllm", "sidecar"))
+    snap = snapshot([engine], [gw, old_gw, api, engine])
+    assert snap["engines"] == {"e-0": {"uid": "e0", "ip": "10.0.0.9", "containers": {
+        "vllm": {"restart_count": 3, "container_id": "containerd://e-0-vllm"},
+        "sidecar": {"restart_count": 3, "container_id": "containerd://e-0-sidecar"}}}}
+    assert snap["system"] == {"aibrix-system/gw-1": {"uid": "g1", "restarts": 2},
+                              "kube-system/kube-apiserver": {"uid": "k1", "restarts": 1}}
+    assert snap["gateway"] == {"pod": "gw-1", "uid": "g1", "ready": True, "restart_count": 2,
+                               "image": "aibrix/gateway-plugins:abc",
+                               "image_id": "docker.io/library/import@sha256:feed"}
+
+
+def test_gateway_state_wants_exactly_one_live_gateway_pod():
+    from harness.cluster import gateway_state
+    a = k8s_pod("aibrix-system", "gw-1", "g1", 0, {"app": "gateway-plugins"}, containers=("gateway-plugin",))
+    b = k8s_pod("aibrix-system", "gw-2", "g2", 0, {"app": "gateway-plugins"}, containers=("gateway-plugin",))
+    assert gateway_state([a, b]) == {"error": "found 2 gateway pods"}
+    assert gateway_state([])["error"] == "found 0 gateway pods"
