@@ -2,6 +2,47 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-04 — The cluster verification of the #3728 fix
+
+**Done**
+
+- The verification protocol for the fix is in `docs/design.md`, section 5.7:
+  - two gateway images on one kind cluster: `B`, the commit the pull-request branch starts from, and `H`, `B` plus the fix. Everything else is installed from `B`;
+  - eight scenarios, three runs per scenario and image: the issue's sequential, burst, idle and load cases; the three in-place restart triggers named on the issue (container stop, engine crash, StormService image change); a readiness flap without a restart; a sidecar restart;
+  - what makes a run valid, what counts as stale, the pass criterion per scenario, and the harness changes the runs need.
+
+**Found while writing it**
+
+- Run files record the HEAD of the `../aibrix` checkout (`aibrix_commit`, `harness/replay.py`), not the gateway image that runs. With two gateway images on one cluster that would mislabel runs. The run files are to record the gateway pod's image and image ID.
+- Upstream main `1ec8682d` against the pin `5eb34877`:
+  - `pkg/kvevent`, `pkg/cache/kvcache` and `pkg/utils/syncprefixcacheindexer` are unchanged;
+  - Envoy Gateway moved from v1.2.8 to v1.9.4 and Envoy from v1.33.2 to v1.39.6 (#3516); the gateway's policies use `targetRefs` instead of `targetRef`;
+  - `algorithms/router.go` changed (#3724) and `prefixcache/preble.go` (#3712). The log lines the harness parses have the same text, and the parser does not depend on line numbers;
+  - the Makefile builds the gateway from the package `./cmd/plugins` (#3655);
+  - upstream's installation tests run on `kindest/node:v1.34.11`; the local cluster uses v1.32.0.
+- `pkg/kvevent` is built only with the `zmq` tag, which only the gateway image uses (`Makefile:252`, `build/container/Dockerfile.gateway:47`). So the gateway image is the only difference between the two arms.
+- By reading, a restart looks different in the gateway's log with the fix:
+  - `Unsubscribed` when the update with the new `restartCount` arrives, and `Subscribed` and `Replayed N event batches from seq 0` once the pod is Ready;
+  - no `restarted; resetting` line, because the new client starts at sequence -1 (`zmq_client.go:405`).
+  - A replay that applies sequence 0 before the same batch arrives live would still log a reset. It would clear only the new client's entries. Not run.
+- In the load scenario, a later request for the same prefix can be over while the request before it is still running, without any stale state. There the stale count takes only the first request per prefix routed to the restarted pod.
+- AIBrix has no KV-sync suite under `test/e2e` (`test/kv-event-sync-e2e.rst`). For level T3, `AGENTS.md` also accepts a reproducible scenario run against a cluster with the change deployed.
+
+**Decisions** (`docs/design.md`, section 5.7)
+
+- The fix is verified on one cluster against a gateway image built from its base commit, under AIBrix's default routing, with the eight scenarios and the pass criterion of section 5.7.
+
+**Not done**
+
+- No harness change, no cluster run, no fix. The cluster still runs `5eb34877`.
+
+**Next**
+
+1. Move the harness pin to `B` (upstream main when the branch is cut; `1ec8682d` now) and rebuild the cluster from scratch. Envoy Gateway v1.9.4 has not been run on the local kind node.
+2. The harness changes listed in section 5.7, checked with smoke runs.
+3. Branch from `B` in the fork clone, and implement the fix with the tests of section 5.6.
+4. Arm `B`, then arm `H`; the table; the pull-request text.
+
 ## 2026-12-04 — #3728 accepted; the design of its fix
 
 **On the issue**
@@ -41,7 +82,7 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 **Next**
 
-1. Write the verification protocol into `docs/design.md`: gateway images from the base and from the head, the scenarios from the issue, the runs and the pass criterion. It is confirmed before it runs.
+1. ~~Write the verification protocol into `docs/design.md`: gateway images from the base and from the head, the scenarios from the issue, the runs and the pass criterion. It is confirmed before it runs.~~ Written as section 5.7 (entry above).
 2. Move the harness pin to the pull request's base and rebuild the cluster.
 3. Sync the fork, branch, and implement the fix with the tests listed in section 5.6.
 4. Run the verification. Write the pull request with reproduction steps that do not depend on this repository.
