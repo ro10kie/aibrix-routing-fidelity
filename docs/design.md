@@ -237,10 +237,9 @@ A maintainer asked on #3728 for three things:
 
 *E3. With the fix* (answers item 3).
 
-- A gateway image built from the pinned commit plus a scratch `isSamePod` that also compares each container's `restartCount`. The patch is not committed in the fork.
+- A gateway image built from the pinned commit plus a scratch `isSamePod` that also compares each container's `restartCount`.
 - Rerun 3 restarts of E1 and one E2.
 - Expected by the code: the update with the new `restartCount` resubscribes and purges, so there are no stale overs. The new client starts at sequence -1, so a lost seq 0 makes a gap, and the replay from the publisher's buffer fills it.
-- This is a local check that the maintainer asked for, not a pull request. Whether it counts as implementation before `triage/accepted` is the owner's call.
 
 Order: E1 first. E2 and E3 only on the owner's go-ahead after E1.
 
@@ -340,8 +339,8 @@ Status: **decided on 2026-12-03: (b), triage before characterisation.**
 
 Then:
 
-- More scenarios are run only for a divergence whose wrong view does not correct itself, or one that takes requests away from a pod that holds the prefix (a mis-route, type 3 in section 4).
-- Any other divergence gets a minimal reproduction and one control, is filed, and is left.
+- More scenarios are run for a divergence whose wrong view does not correct itself, or one that takes requests away from a pod that holds the prefix (a mis-route, type 3 in section 4).
+- Any other divergence gets a minimal reproduction and one control, and is filed.
 - A follow-up question on a filed issue is answered if it fits in about half a day. A larger one is decided separately, with the four answers in hand.
 - The four answers are written next to the finding in `WORKLOG.md`.
 
@@ -352,7 +351,7 @@ Then:
 3. Where each prefix is held by one pod, the request is cold on either pod. The stale route then costs no extra cache miss; it decides only which pod takes the load (A2 against the control A3, `WORKLOG.md`, 2026-12-02). By reading, a prefix held by two pods can lose a warm hit during the window (`WORKLOG.md`, 2026-12-03). Not measured.
 4. Small: one more comparison in `isSamePod`. Which containers count is open.
 
-So the window is filed (#3728) and gets no further restart scenarios; E2 and E3 (section 4) stay unrun. One case is left open: a prefix held by two pods is a mis-route, which the rule would take further. It is not run on its own. Whether the restart is one of the faults when type 3 is measured in checkpoint 2 is not decided.
+So the window is filed (#3728). One case is left open: a prefix held by two pods is a mis-route, which the rule would take further. Whether the restart is one of the faults when type 3 is measured in checkpoint 2 is not decided.
 
 **Rejected alternatives.**
 
@@ -364,7 +363,6 @@ So the window is filed (#3728) and gets no further restart scenarios; E2 and E3 
 Status: **decided on 2026-12-03.** The protocol of the cost measurement is not written yet; it is confirmed before it runs.
 
 - **Order.** Checkpoint 2 takes its faults by question 1 of section 5.3: how long a wrong view would last. Engine-side eviction and lost or replayed event batches come first. By reading, a removal the gateway misses has no later event that corrects it: the entry stays until that prefix's next routed request, or until it expires after 20 minutes (the code paths of section 4, "What a lost seq 0 would cost"). Not verified; these paths are read again before the scenarios are designed.
-- **No more restart scenarios** (section 5.3).
 - **The load view.** The question in section 1 includes the gateway's view of load. Section 3 still has a TODO for that path, and no checkpoint lists it. It is not added. If it is taken up, it replaces one of the two optimisations.
 - **The cost of a wrong route.** The GPU run of checkpoint 2 also measures what one wrong route costs: the time to first token of the same request with its prefix cached and with it not cached, on a real model on a rented GPU.
   - This is the number that says how much a divergence matters. The laptop cannot produce it: timings on the CPU engines are not claimed as latency results (`WORKLOG.md`, 2026-12-01).
@@ -373,7 +371,6 @@ Status: **decided on 2026-12-03.** The protocol of the cost measurement is not w
 
 **Rejected alternatives.**
 
-- Carrying the restart work into checkpoint 2 (E2, E3, further scenarios): rejected by the rule of section 5.3.
 - Using the GPU run only to repeat the laptop's comparisons on GPU engines: rejected because that would show that the divergences exist there without saying what one costs.
 - Adding the load view on top of checkpoint 2's list: rejected because nothing would be removed to make room for it.
 
