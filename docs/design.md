@@ -446,7 +446,12 @@ Recommendation: (a).
 
 ### 5.7 Verifying the fix for #3728 on the cluster
 
-Status: **confirmed on 2026-12-04.**
+Status: **confirmed on 2026-12-04.** Amended the same day after the first smoke runs; the four amendments are marked "Amended, not confirmed" below:
+
+1. requests count from the restarted container's start, not from the injection ("What counts as stale", "Pass criterion");
+2. stale scores, a reading of the index that does not depend on where requests went ("Stale scores");
+3. a run states its arm, and is invalid on another image ("A valid run");
+4. what is reported ("What is reported").
 
 **What is asked.**
 
@@ -498,13 +503,25 @@ Status: **confirmed on 2026-12-04.**
 - The gateway pod is the same from start to end (name and `restartCount`), and its image ID is the arm's.
 - The fault did what it should: the restarted container's `restartCount` rose by one (V7: unchanged, same container ID), with the same pod UID and IP. No other engine container restarted.
 - No pod in `kube-system`, `aibrix-system` or `envoy-gateway-system` restarted during the run. Most of them once restarted together without a known cause (`WORKLOG.md`, 2026-12-04, "Cluster").
+- *Amended, not confirmed.* The run states its arm (`--gateway-image <tag>`), and the gateway runs that image: `aibrix/gateway-plugins:<tag>`, with the image ID of the local image of that tag. A run that states no arm is not valid. Without this, a run on the wrong image, for example after an overlay was applied again and set the image back to `nightly`, would pass.
 
-**What counts as stale.** An over-estimate (`G > E`, section 4) on a restarted pod, among the requests routed to it after the fault was injected. In V6 only the first such request for each prefix counts: a later one for the same prefix can be over while the earlier one is still running, without any stale state (section 4, B). Those are reported separately.
+**What counts as stale.** *Amended, not confirmed.* An over-estimate (`G > E`, section 4) among the successful requests the gateway routed to a restarted pod after its restarted container started. In V6 only the first such request for each prefix counts: a later one for the same prefix can be over while the earlier one is still running, without any stale state (section 4, B). Those are reported separately.
+
+- The start is `startedAt` of the restarted container in the pod status. The kubelet sets it on the node, whose clock the gateway's log times also use.
+- Why not from the injection, as first written: a request routed between the injection and that start goes to the old container. It fails, or the engine that still has its cache serves it, so it says nothing about stale entries. In a smoke run of the load scenario the gateway routed one to the victim 0.17 s after the injection; it failed with 503.
+- Counted from the injection, such a request also broke two other checks. It counted as the first request routed to the pod, which with the fix comes before the `Unsubscribed` line, so the `H` pattern would fail for the wrong reason. And, had the old engine served it, it would have taken the "first request" of its prefix in V6, and the restarted engine's stale request for that prefix would have counted as a repeat.
+
+**Stale scores.** *Amended, not confirmed.* For each prefix a restarted pod held before the fault: that pod's raw prefix-cache score on the first request for the prefix routed after the restarted container started while the pod was a candidate.
+
+- The blended routing record lists every candidate's score, whichever pod the request went to (section 4, A). A request that reached the pod without a score ends the search for its prefix.
+- The restarted engine's cache is empty, so a score above 0 can only come from stale entries.
+- This reads the index even in runs where no request reached the restarted pod. With the fix that can happen: no pod matches the victim's old prefixes, so load-balance decides, and the stale count is then 0 of 0.
 
 **Pass criterion.**
 
 - V1 to V6:
   - `H`: no stale request in any valid run. For every restart, the `Unsubscribed` line comes before the first request the gateway routed to that pod after the fault, and the `Subscribed` and `Replayed` lines follow.
+    - *Amended, not confirmed:* "after the fault" means after the restarted container started (above). Also no stale score above 0. A run in which no request reached the restarted pod is reported as such; its evidence is then the log pattern and the stale scores.
   - `B`: at least one stale request and the `B` pattern in every valid run. A `B` run without them is reported and explained before that scenario's `H` result is used: if the base does not show the defect, a zero in the head shows nothing.
   - Under-estimates are reported for both arms. One on a restarted pod in `H` without a counterpart in `B` is explained before the pull request.
 - V7, both arms: no `Unsubscribed` line for the paused pod, and every request after the flap matches.
@@ -518,6 +535,8 @@ Status: **confirmed on 2026-12-04.**
 - `git diff --check`, `gofmt -l` and `go vet -tags=zmq ./pkg/kvevent/` report nothing.
 
 **What is reported.** One table from `harness.summarize`, one row per run, with the arm: the prefixes the restarted pod held, phase counts, stale requests against the requests routed to the restarted pod after the fault, the log pattern per restart, failed runs and why. It goes into `WORKLOG.md` and, shortened, into the pull request.
+
+*Amended, not confirmed.* The table also shows the stale scores, and, per faulted pod, the match, over and under counts of the requests routed to it after its restart. The second shows an under-estimate on the sidecar pod in V8, which the stale count does not cover: that pod's engine did not restart.
 
 **Steps for reviewers.** The pull request carries, in its own text, the unit-test command and one cluster procedure: the issue's setup with the default blend; one prompt sent twice, one `crictl stop` of the pod that served it, the same prompt again; and the log lines and scores to expect with main and with the pull request. Before the pull request is posted, the procedure is run as written on each image, and that output is its evidence.
 
