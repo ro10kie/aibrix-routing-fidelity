@@ -2,6 +2,57 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-04 — Harness checks for verifying the #3728 fix
+
+**Done**
+
+- `harness/verify.py`: the run checks of `docs/design.md`, section 5.7. Every scenario now appends a verification row to its run file:
+  - validity: the scenario's own checks; the gateway runs the image of the arm the run states and stays the same pod; the fault restarted what it should and nothing else; no system pod restarted;
+  - stale requests, stale scores, and the log pattern per faulted pod.
+  - `harness.summarize` prints one row per run with the gateway image.
+- `harness/faults.py`:
+  - `crash_engine`: SIGKILL of `VLLM::EngineCore`;
+  - `pause_engine`: SIGSTOP of the container's PID 1 from the node until the pod is NotReady, then SIGCONT;
+  - `restart_container` takes the container to restart (`--fault-container`, for a sidecar);
+  - every restart records the new container's `startedAt`.
+- `harness/cluster.py`: the gateway's image and image ID in each run row; a snapshot of the engine containers, the system pods and the gateway at the start and end of a run.
+- `cluster/vllm-sidecar` (the engines with a `busybox` sidecar) and `cluster/gateway-image.sh` (run the gateway from a given image tag).
+- Unit tests: 92, all passing (`uv run --group dev pytest`).
+
+**Smoke runs** (not results)
+
+- Setup: gateway `cluster/aibrix-kvsync-blend-v5` with `aibrix/gateway-plugins:1ec8682d404d...` (image ID `a6c1b6a8bc97`); the two vLLM CPU engines. Run files in `runs/smoke/` (not committed).
+- Nine runs, all valid: `crash_engine`, `pause_engine`, `burst`, `idle` (30 s), `load` (30 s after Ready), a sidecar restart; then `restart_container`, `pause_engine` and `load` again after the corrections below.
+- Every engine restart showed the pattern of main: no `Unsubscribed` or `Subscribed` line for the restarted pod, a publisher reset after the first request routed to it, and 1 to 7 stale requests.
+- The pause and the sidecar restart logged no subscription line for their pod, and every request after them matched.
+- `pause_engine`: the pod turned NotReady about 12 s after SIGSTOP and Ready again within 0.2 s of SIGCONT; `restartCount` and container ID unchanged. The readiness probe that was waiting on the stopped server got its answer at SIGCONT.
+- The sidecar restart took 2.3 s from `crictl stop` to Ready.
+
+**Corrections after the first smoke runs**
+
+- In a load run the gateway routed a request to the victim 0.17 s after `crictl stop`. It failed with 503, and on main `1ec8682d` such a 503 carries the `target-pod` header and a routing record.
+  - Counted from the injection, it was the first request routed to the restarted pod. With the fix that would fail the head's log pattern (its `Unsubscribed` line comes later), and, had the old engine served it, it could hide a stale request in V6's first-per-prefix count.
+  - Requests now count from the restarted container's `startedAt` (`docs/design.md`, section 5.7, amendment 1).
+- The checks now also require the run to state its arm (`--gateway-image`) and the gateway to run that image, and require the `Replayed` line to start at seq 0.
+- Stale scores read the restarted pod's score for its old prefixes on requests routed anywhere, so a run in which no request reached the restarted pod still shows the index.
+- A failed verification is recorded as an invalid run instead of stopping the scenario. A paused engine is resumed on SIGTERM or SIGHUP, and the resume is retried.
+- The load summary's `routed_to_victim_before_reset` now counts only successful requests. It had included the 503s above (4 of 5 in the first smoke load run).
+
+**Cluster**
+
+- While another workload ran in the same Docker Desktop VM (about 1.3 GiB), the VM's available memory fell to 379 MiB (memory pressure "some" avg10 82%). The API server stopped answering for more than 80 s, and most system pods and the mocked engines restarted; the vLLM engines did not. The cluster recovered once that workload was stopped.
+- The restarts of the entry "#3728 accepted; the design of its fix" (2026-12-04, "Cluster") looked the same. Whether they had the same cause is not known.
+
+**Not done**
+
+- Arms `B` and `H` of section 5.7, and the fix.
+- The amendments to section 5.7 are not confirmed.
+
+**Next**
+
+1. Confirm the amendments to section 5.7, then run arm `B`.
+2. The fix in the fork with the tests of section 5.6, then arm `H`.
+
 ## 2026-12-04 — Cluster rebuilt at the pull request's base
 
 **Done**
@@ -17,7 +68,7 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 **Next**
 
-1. The harness changes listed in `docs/design.md`, section 5.7, checked with smoke runs.
+1. ~~The harness changes listed in `docs/design.md`, section 5.7, checked with smoke runs.~~ Done (entry above).
 
 ## 2026-12-04 — The cluster verification of the #3728 fix
 
