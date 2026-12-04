@@ -2,6 +2,10 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-04 — The four leads on hold
+
+#3728 was labelled `triage/accepted` on 2026-12-04. The four leads reproduced on 2026-12-03 (entry below) are on hold, and that entry's "Next" list no longer applies. Nothing was filed for them, and their issue drafts were discarded. Their scripts stay in `repro/` and their results in the entry below. If a lead is picked up again, its duplicate search is repeated first.
+
 ## 2026-12-03 — Reproductions of the four triaged leads
 
 Each lead of the triage below got a scripted reproduction with one control, as `docs/design.md`, section 5.3 sets for a finding that does not go further, and an issue draft (kept outside the repository, not posted). The triage's claims were checked against the source first, at the pin `5eb34877ee63` and at upstream main `a46976ad` (and the cited files again at `1ec8682d`, below).
