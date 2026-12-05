@@ -420,7 +420,7 @@ Recommendation: (a), naming (b) in the pull request as a possible follow-up.
 
 | Option | For | Against |
 |---|---|---|
-| (a) `restartCount`, compared for inequality | The accepted direction; an integer. Kubernetes notes that the count "may be reset to 0" after a node restart (`core/v1/types.go`, `ContainerStatus`); inequality also catches that, and the engine's cache is gone then as well. | None found. |
+| (a) `restartCount`, compared for inequality | The accepted direction; an integer. Kubernetes notes that the count "may be reset to 0" after a node restart (`core/v1/types.go`, `ContainerStatus`); inequality also catches that, and the engine's cache is gone then as well. | Misses one rare restart: when a node reboot has cleared the container runtime's state, the kubelet takes the count from the container's log directory and starts at 0 if that directory is missing or empty (`startContainer` and `calcRestartCountByLogDir`, `pkg/kubelet/kuberuntime/kuberuntime_container.go`, Kubernetes v1.31.8). An engine that had never restarted, in a pod that keeps its IP (for example with `hostNetwork`), then goes from 0 to 0 and is not purged; it stays stale until the sequence-0 reset, as before the fix. Read on 2026-12-04; not reproduced. |
 | (b) `restartCount`, only when it increases | Reads as "restarted" | Misses the reset to 0. |
 | (c) `containerID` | Changes on every restart | Not the accepted direction. Its format comes from the container runtime. In the restart updates recorded on the cluster it changed in the same update as `restartCount` (`repro/engine-restart-window/restart_repro_test.go`), so it adds nothing there. |
 
