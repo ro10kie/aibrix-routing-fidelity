@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Run the engine-restart reproduction test against an AIBrix checkout, inside
 # Docker (the test needs libzmq). Exits non-zero while the defect is present.
+# TEST_RUN, a `go test -run` pattern, runs other tests of pkg/kvevent instead;
+# TEST_RUN=. runs the whole package.
 #
-# Usage: repro/engine-restart-window/run-unit-test.sh [path-to-aibrix]   (default ../aibrix)
+# Usage: [TEST_RUN=<pattern>] repro/engine-restart-window/run-unit-test.sh [path-to-aibrix]   (default ../aibrix)
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 AIBRIX_DIR="${1:-$HERE/../../../aibrix}"
@@ -11,6 +13,7 @@ LOG="$(mktemp)"
 trap 'rm -f "$LOG"' EXIT
 set +e
 DOCKER_BUILDKIT=1 docker build --progress=plain --build-arg "RUN_ID=$(date +%s)" \
+  --build-arg "TEST_RUN=${TEST_RUN:-TestReproEngineRestartInPlacePurgesPrefixes}" \
   -f "$HERE/go-test.Dockerfile" --build-context "repro=$HERE" "$AIBRIX_DIR" >"$LOG" 2>&1
 status=$?
 set -e
