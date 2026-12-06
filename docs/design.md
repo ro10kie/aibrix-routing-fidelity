@@ -588,7 +588,7 @@ If time runs short, cut in this order: V6, V7, then V5 to one run per arm. V1 to
 
 ### 5.8 The run checks of 5.7 after their review
 
-Status: **decided on 2026-12-05: (a) for each of R1 to R7, as recommended.** Seven amendments to the run checks of section 5.7. None needs a run repeated ("Effect on the 48 runs").
+Status: **decided on 2026-12-05: (a) for each of R1 to R7, as recommended.** Seven amendments to the run checks of section 5.7. None needs a run repeated ("Effect on the 48 runs"). Both arms are run again all the same, with the amended harness ("Runs", decided the same day).
 
 **What was reviewed.** The code that judges a run of section 5.7:
 
@@ -726,15 +726,22 @@ Recommendation: (a).
   No pass or fail changes, and no stale score or log pattern changes.
 - **R5 to R7 (a).** Every run meets them.
 
-So no run is repeated. The table that counts comes from the harness once the decided amendments are in it. The amendments change only how a stored run is read. Collecting more, for example the gateway's full log in each run, would need new runs, and is not proposed.
+So no run needs to be repeated. The amendments change only how a stored run is read. Collecting more, for example the gateway's full log in each run, would need new runs, and is not proposed.
 
 The load table's first-batch column (E1) cannot be recomputed from the run files, for example from the boundary instead of the injection. It needs the gateway's `Processed` lines, which the run files do not keep. Section 5.7 does not use it. The `H` gateway's full log is kept with the run files; `B`'s went with its pod.
 
 **Harness changes** (core module):
 
-1. A command that recomputes the verification rows of run files from what they store, and `harness.summarize` printing its table from the recomputed rows. The stored rows stay as written, so a run file still shows what was checked when it ran.
-2. The decided amendments, in `harness/verify.py`, so that they apply to the stored runs too, and in `harness/summarize.py` (R4).
-3. Unit tests for each decided amendment, and for two cases no test covers now: an `H` pattern with a reset line, and the arm runner's order of scenarios and setups.
+1. The decided amendments, in `harness/verify.py`, with the configuration check shared by the arm runner (R7), and in `harness/summarize.py` (R4).
+2. Unit tests for each decided amendment, and for two cases no test covers now: an `H` pattern with a reset line, and the arm runner's order of scenarios and setups.
+
+**Runs.** Both arms of section 5.7 are run again with the amended harness:
+
+- in the order of section 5.7, arm `B` and then arm `H`;
+- on the same gateway images: `B` is `1ec8682d` (image ID `a6c1b6a8bc97`) and `H` is `c0aa8a82` (`6457fb84f862`);
+- into new run directories, `runs/arm-b2/` and `runs/arm-h2/` (not committed).
+
+The verification rows written at run time are the table's only source. The 48 runs above are kept.
 
 **Rejected alternatives.**
 
@@ -745,6 +752,10 @@ The load table's first-batch column (E1) cannot be recomputed from the run files
 - R5 (b), keep the validity of burst, idle and load as it is: a load run whose gateway log is incomplete passes as a valid run that looks like a correct `H` row.
 - R6 (b), keep the last warm holder: a stale entry can be left unread.
 - R7 (b), check the gateway's configuration only at the start of an arm: a change of configuration within an arm goes unseen.
+- Recomputing the 48 stored runs with a command, first proposed as a harness change.
+  - What it would have given: every amendment can be recomputed from the run files, and with the current code all 48 rows recompute identically.
+  - Why it was rejected: running both arms again exercises the amended checks on the cluster from start to end, and leaves the rows written at run time as the table's only source.
+  - What the rerun costs: about three hours of the local cluster and no money.
 
 ## 6. Risks
 

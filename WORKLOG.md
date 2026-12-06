@@ -47,6 +47,19 @@ Dated entries, newest first. Failed attempts stay in the log.
   - burst, idle and load also require warm routing records that match;
   - stale scores read every prefix a pod served before the fault;
   - every run checks the gateway's configuration.
+- Both arms are run again with the amended harness, into `runs/arm-b2/` and `runs/arm-h2/`, rather than recomputed from the stored runs: the rows written at run time are the table's only source.
+
+**Harness amended** (section 5.8)
+
+- `harness/verify.py`:
+  - R1, R2: requests on faulted pods are counted whatever their status and routing record;
+  - R3: the one-second boundary;
+  - R5, R7: the warm-record and configuration checks;
+  - R6: the held prefixes.
+- `harness/summarize.py`: R4.
+- `harness/arm.py`: the configuration check is shared with every run.
+- Tests: 106, all passing (`uv run --group dev pytest`). The new tests also cover a reset line under the fix and the order of an arm's runs.
+- Read back over the 48 stored runs, the amended checks change only `B` V6 seed 1, as expected, and every run stays valid. This is a check of the code, not a result.
 - **Logs kept.** The `H` gateway's full log is kept with the run files (`runs/arm-h/gateway-plugin-full.log`); `B`'s went with its pod.
 
 **Not done**
@@ -56,7 +69,7 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 **Next**
 
-1. ~~Decide R1 to R7 (section 5.8)~~ (decided, above); put them and a recompute command in the harness, with tests; then add the table to this log.
+1. ~~Decide R1 to R7 (section 5.8)~~ (decided, above); ~~put them in the harness, with tests~~ (done, above); run both arms again; then add the table to this log.
 2. Run the reviewer procedure on both images; fetch upstream again; draft the pull request.
 
 ## 2026-12-04 — Harness checks for verifying the #3728 fix
