@@ -2,6 +2,42 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-05 — The #3728 fix; arms B and H of its verification
+
+**Done**
+
+- The fix, in the fork clone `../aibrix`, branch `ro10kie/bug_fix-kv-sync-in-place-restart`: commit `c0aa8a82577b` (`H`) on upstream main `1ec8682d404d` (`B`). It changes `pkg/kvevent/manager.go` and its test file only.
+  - `isSamePod` now also compares the `restartCount` of each container that both pod updates report, matched by name. A container that restarts in place keeps the pod and its IP, so the old check (IP only) let `OnPodUpdate` keep the restarted engine's prefixes.
+  - Decisions of `docs/design.md`, section 5.6: every container counts (D1 a), any change counts, a drop to 0 included (D3 a), and a container is compared only when both updates carry its status (D4 a). The pod UID is not compared (D2 a).
+- `TestManagerPodUpdateContainerRestart`, five cases through `OnPodUpdate`: an engine restart in place, a readiness flap without a restart, a restart of another container, a count reset to 0, and container statuses that appear for the first time. The first, third and fourth expect a purge, an unsubscribe and a new subscription; the other two expect none.
+- Checks of `H` (Docker, `golang:1.22` with libzmq, from `git archive c0aa8a82`):
+  - `gofmt -l`, `go vet -tags=zmq ./pkg/kvevent/` and `git diff --check 1ec8682d c0aa8a82` report nothing;
+  - `go test -tags=zmq ./pkg/kvevent/... ./pkg/cache/... -count=1` (what `make test-zmq` runs): four packages ok;
+  - `go test -race -tags=zmq ./pkg/kvevent/... -count=1`: ok; the new test alone with `-race -count=30`: ok.
+  - `golangci-lint` v2.13.1 (the Makefile's version) with `--build-tags=zmq`: 0 issues.
+- `B` with `H`'s test file copied in: the in-place restart, other-container and reset cases fail on the purge assertion (`purges = []`); the readiness-flap and first-statuses cases pass.
+- Mutations of `isSamePod`, each run against the package's tests: IP only (as `B`), only an increase counts, only the first container counts, a missing status read as 0, the whole status list compared, the IP check dropped, and every update treated as a new pod. Each fails at least one test.
+- Arms `B` and `H` of section 5.7 on the kind cluster, each started from recreated engines, 24 runs each in the order V1, V2, V4, V5, V6, V7, V8, V3 with seeds 0 to 2:
+  - `B`: `aibrix/gateway-plugins:1ec8682d404d...`, image ID `a6c1b6a8bc97`; 2026-12-04 22:51Z to 2026-12-05 00:13Z.
+  - `H`: `aibrix/gateway-plugins:c0aa8a82577b...`, image ID `6457fb84f862`; 2026-12-06 01:14Z to 02:17Z.
+  - Command: `uv run python -m harness.arm --gateway-image <tag> --out runs/arm-<b|h>`. Every run passed the validity checks of section 5.7, so no run was repeated. Run files in `runs/arm-b/` and `runs/arm-h/` (not committed).
+
+**Found**
+
+- The first version of the first-statuses case gave the engine `restartCount` 0. Then dropping `ok &&` from the comparison, so that a container missing from the earlier update reads as 0, failed no test. With the count at 1 that mutation fails the case.
+- CI runs `make lint` without build tags. Every file of `pkg/kvevent` carries the `zmq` tag, so `golangci-lint` without tags finds no Go files there: CI does not lint the package.
+- In one `H` load run (seed 2) the load table's "victim's first batch after restart" shows `processed 90`. That batch was logged 51 ms after `crictl stop` and before the new container started: the old engine's last batch. That column (from E1) counts from the injection, not from the container's start as section 5.7 now does. Section 5.7 does not use it.
+
+**Not done**
+
+- The A/B table from `harness.summarize` and its reading against the pass criterion of section 5.7. Both wait until the run checks they come from (`harness/verify.py`, `harness/faults.py`, `harness/scenario.py`, `harness/arm.py`) are confirmed.
+- The reviewer procedure of section 5.7, run on each image; the pull-request text.
+
+**Next**
+
+1. Confirm the run checks, then add the table to this log.
+2. Run the reviewer procedure on both images; fetch upstream again; draft the pull request.
+
 ## 2026-12-04 — Harness checks for verifying the #3728 fix
 
 **Done**
