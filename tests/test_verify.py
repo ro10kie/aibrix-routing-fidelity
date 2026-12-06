@@ -199,7 +199,7 @@ def test_stale_counts_every_request_to_the_restarted_container():
     # gateway's entries for the pod, so 7 is reported apart (R2).
     assert stale_count(RESULTS, RECORDS, BOUNDS, first_per_prefix=False) == \
         {"stale": 2, "routed": 2, "under": 0, "unclassified": 1, "repeat_over": None, "repeat_routed": None,
-         "repeat_unclassified": None, "after_failed": 1}
+         "repeat_unclassified": None, "after_failed": 1, "after_failed_over": 0}
 
 
 def test_stale_in_the_load_scenario_counts_the_first_request_per_prefix():
@@ -207,7 +207,7 @@ def test_stale_in_the_load_scenario_counts_the_first_request_per_prefix():
     # unclassified; 7 a repeat.
     assert stale_count(RESULTS, RECORDS, BOUNDS, first_per_prefix=True) == \
         {"stale": 1, "routed": 1, "under": 0, "unclassified": 1, "repeat_over": 1, "repeat_routed": 2,
-         "repeat_unclassified": 0, "after_failed": None}
+         "repeat_unclassified": 0, "after_failed": None, "after_failed_over": None}
 
 
 def test_counts_on_the_faulted_pod():
@@ -244,7 +244,7 @@ def test_a_request_without_a_routing_record_counts():
     # It takes prefix 0's first slot, unclassified; request 2 is a repeat (R1).
     assert stale_count(ONE_POD_RESULTS, ONE_POD, BOUNDS, first_per_prefix=True) == \
         {"stale": 0, "routed": 0, "under": 0, "unclassified": 1, "repeat_over": 0, "repeat_routed": 1,
-         "repeat_unclassified": 0, "after_failed": None}
+         "repeat_unclassified": 0, "after_failed": None, "after_failed_over": None}
     assert faulted_pod_counts(ONE_POD_RESULTS, ONE_POD, BOUNDS) == {POD: {"skip": 1, "match": 1}}
     assert without_record(ONE_POD, BOUNDS) == {POD: 1}
     # It ends the stale-score search for prefix 0: request 2's 100 is not stale.
@@ -264,14 +264,18 @@ def test_a_sequential_request_without_a_record_or_a_send_time():
     assert log_pattern(events, INJECTED, None, untimed=True)["pattern"] == "other"
 
 
-def test_held_prefixes_are_every_prefix_the_pod_served_before_the_injection():
+def test_held_prefixes_are_those_of_every_request_routed_before_the_boundary():
+    # docs/design.md, section 5.8, R6 as revised: the gateway added each to the
+    # pod's entries when it routed the request, whether it then succeeded or not.
     records = [req(0, POD, 5, "09:59:10", phase="warm"),
-               req(1, OTHER, 5, "09:59:20", phase="warm"),        # the last holder is another pod
-               req(2, POD, 6, "09:59:50", status=503, phase="warm"),
-               req(3, POD, 7, None, phase="load", sent="09:59:59"),  # load before the fault, no record
-               req(4, POD, 9, "10:00:05", phase="load")]            # after the injection
-    assert held_before(records, POD, INJECTED) == [5, 7]
-    assert held_before(records, OTHER, INJECTED) == [5]
+               req(1, OTHER, 5, "09:59:20", phase="warm"),           # the last holder is another pod
+               req(2, POD, 6, "09:59:50", status=503, phase="warm"),  # failed: still in the entries
+               req(3, POD, 7, None, phase="load", sent="09:59:59"),   # before the fault, no record
+               req(4, POD, 9, "10:00:05", phase="load"),               # after the injection, old engine
+               req(5, POD, 4, None, phase="warm"),                     # warm, no time: before the fault
+               req(6, POD, 11, "10:00:42", phase="load")]              # after the boundary
+    assert held_before(records, POD, BOUNDARY) == [4, 5, 6, 7, 9]
+    assert held_before(records, OTHER, BOUNDARY) == [5]
 
 
 def test_after_fault_counts_use_routing_time_or_phase():
@@ -292,7 +296,8 @@ def test_verification_row():
     assert row["valid"] and row["problems"] == []
     assert row["engine_restarted_pods"] == [POD] and row["boundaries"] == {POD: BOUNDARY}
     assert row["stale"]["stale"] == 2 and row["stale"]["after_failed"] == 1
-    assert row["held_before_fault"] == {POD: [0, 1]}
+    # Prefix 8: request 1 failed on the old container after the injection, before the boundary.
+    assert row["held_before_boundary"] == {POD: [0, 1, 8]}
     assert [s["score"] for s in row["stale_scores"]] == [100.0, 0.0]
     # Unsubscribed at 10:00:41, before request 4 was routed to the restarted container at 10:01:35.
     assert row["patterns"][POD]["pattern"] == "H" and row["patterns"][POD]["first_routed_index"] == 4
@@ -331,6 +336,78 @@ def test_every_warm_request_needs_a_routing_record_and_a_match():
     row = verification([*run_rows()[:2], *records], {"ok": True}, results, H_LINES,
                        snap(vllm_a=1, cid_a="c-a1"), 2026)
     assert not row["valid"]
+
+
+def test_a_request_is_timed_by_its_routing_record_before_its_send_time():
+    r = req(0, POD, 0, "10:01:35", sent="10:01:34.900")
+    assert request_utc(r) == "2026-12-05T10:01:35+00:00"
+    assert request_utc(req(1, POD, 0, None, sent="10:01:34.900")) == "2026-12-05T10:01:34.900+00:00"
+    assert request_utc(req(2, POD, 0, None)) is None
+
+
+def test_a_warm_request_without_any_time_comes_before_the_fault():
+    records = [req(0, POD, 3, None, phase="warm"), req(1, POD, 3, "10:01:35", raw={POD: 100.0, OTHER: 0.0})]
+    results = [res(0, POD, "skip"), res(1, POD, "over")]
+    assert first_routed_to(results, records, POD, STARTED)["index"] == 1
+    assert held_before(records, POD, BOUNDARY) == [3]
+    assert stale_count(results, records, BOUNDS, first_per_prefix=False)["stale"] == 1
+
+
+def test_requests_are_ordered_by_routing_time_not_by_index():
+    # Concurrent requests: index 1 was sent first but routed after index 2.
+    records = [req(1, POD, 0, "10:01:36", phase="load", raw={POD: 100.0, OTHER: 0.0}),
+               req(2, POD, 0, "10:01:35", phase="load", raw={POD: 100.0, OTHER: 0.0})]
+    results = [res(1, POD, "match"), res(2, POD, "over")]
+    assert first_routed_to(results, records, POD, STARTED)["index"] == 2
+    assert stale_count(results, records, BOUNDS, first_per_prefix=True)["stale"] == 1
+    assert [s["index"] for s in stale_scores(records, BOUNDS, {POD: [0]})] == [2]
+
+
+def test_the_verification_of_a_run_whose_first_request_has_no_time():
+    # A sequential request without a routing record: it cannot be shown to come
+    # after the Unsubscribed line, so the pattern is not H.
+    records = [req(0, POD, 0, "09:59:30", phase="warm", raw={POD: 100.0, OTHER: 0.0}),
+               req(1, POD, 0, None),
+               req(2, POD, 1, "10:01:40", raw={POD: 0.0, OTHER: 0.0})]
+    results = [res(0, POD, "match"), res(1, POD, "skip"), res(2, POD, "match")]
+    row = verification([*run_rows()[:2], *records], {"ok": True}, results, H_LINES,
+                       snap(vllm_a=1, cid_a="c-a1"), 2026)
+    assert row["valid"]
+    assert row["patterns"][POD]["pattern"] == "other" and row["patterns"][POD]["first_routed_index"] == 1
+
+
+def test_a_request_without_a_record_before_the_boundary_is_not_counted_on_the_pod():
+    early = req(9, POD, 2, None, phase="load", sent="10:00:20")   # before the boundary
+    assert without_record([early, *ONE_POD], BOUNDS) == {POD: 1}
+
+
+def test_a_failed_request_without_a_score_ends_the_stale_score_search():
+    records = [req(1, POD, 0, None, status=503, phase="load", sent="10:01:30"),
+               req(2, OTHER, 0, "10:01:35", phase="load", raw={POD: 100.0, OTHER: 0.0})]
+    # The 100 comes from request 1's entry: the gateway added it when it routed request 1.
+    assert stale_scores(records, BOUNDS, {POD: [0]}) == []
+
+
+def test_each_restarted_pod_keeps_its_own_failed_prefixes():
+    # V3 restarts both engines. A failed request on one pod says nothing about
+    # the other pod's entries for the same prefix.
+    records = [req(1, POD, 0, "10:01:30", status=503),
+               req(2, OTHER, 0, "10:01:35", raw={POD: 0.0, OTHER: 100.0}),
+               req(3, POD, 0, "10:01:40", raw={POD: 100.0, OTHER: 0.0})]
+    results = [res(1, POD, "skip"), res(2, OTHER, "over"), res(3, POD, "over")]
+    assert stale_count(results, records, {POD: STARTED, OTHER: STARTED}, first_per_prefix=False) == \
+        {"stale": 1, "routed": 1, "under": 0, "unclassified": 1, "repeat_over": None, "repeat_routed": None,
+         "repeat_unclassified": None, "after_failed": 1, "after_failed_over": 1}
+
+
+def test_a_failed_warm_request_is_not_a_match():
+    records = copy.deepcopy(RECORDS)
+    records[0]["status"] = 503
+    assert warm_problems([res(0, POD, "skip"), *RESULTS[1:]], records) == ["warm requests not a match: 0 (skip)"]
+
+
+def test_the_configuration_needs_both_log_levels():
+    assert config_problems({**CONFIG, "args": ["-vmodule=router=4"]}) == [f"gateway args lack {VMODULE}"]
 
 
 def test_a_failing_verification_is_recorded_as_an_invalid_run(tmp_path):

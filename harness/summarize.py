@@ -182,10 +182,11 @@ def _with(text: str, extras: list[tuple[int | None, str]]) -> str:
 
 
 def _held(v: dict, fault: dict, pods) -> str:
-    """How many prefixes each faulted pod served before the fault (R6). Rows
-    written before held_before_fault existed count the last warm holder."""
-    if "held_before_fault" in v:
-        return _per_pod({pod: len(prefixes) for pod, prefixes in v["held_before_fault"].items()}, str)
+    """How many prefixes the requests routed to each faulted pod before its
+    boundary had (R6). Rows written before held_before_boundary existed count
+    the last warm holder."""
+    if "held_before_boundary" in v:
+        return _per_pod({pod: len(prefixes) for pod, prefixes in v["held_before_boundary"].items()}, str)
     holders = fault.get("prefix_holders") or {}
     return _per_pod({pod: sum(1 for h in holders.values() if h == pod) for pod in pods}, str) if holders else ""
 
@@ -216,7 +217,8 @@ def verify_row(d: dict) -> list:
                  lambda c: " ".join(f"{k}={c.get(k, 0)}" for k in ("match", "over", "under", "skip"))),
         "" if stale is None else _with(f"{stale['stale']}/{stale['routed']}",
                                        [(stale.get("unclassified"), "unclassified"),
-                                        (stale.get("after_failed"), "after a failed request")]),
+                                        (stale.get("after_failed"),
+                                         f"after a failed request ({stale.get('after_failed_over')} over)")]),
         "" if stale is None or stale.get("repeat_routed") is None else
         _with(f"{stale['repeat_over']}/{stale['repeat_routed']}", [(stale.get("repeat_unclassified"), "unclassified")]),
         "" if scores is None else f"{sum(1 for s in scores if s['score'] > 0)}/{len(scores)}",

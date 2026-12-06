@@ -122,7 +122,7 @@ def test_verify_row_shows_the_requests_the_checks_could_not_classify(tmp_path):
              "requests_without_gateway_record": 204},
             {"type": "fault", "fault": "restart_container", "pod": "p-11111", "prefix_holders": {"0": "p-22222"}},
             {"type": "verification", "valid": True, "checks_ok": True, "problems": [],
-             "held_before_fault": {"p-11111": [0, 1, 3]},
+             "held_before_boundary": {"p-11111": [0, 1, 3]},
              "after_fault_counts": {"match": 120, "over": 2, "skip": 206},
              "without_record_on_faulted_pods": {"p-11111": 2},
              "faulted_pod_counts": {"p-11111": {"over": 2, "match": 26, "skip": 2}},
@@ -146,11 +146,12 @@ def test_verify_row_of_a_sequential_run_with_a_failed_request(tmp_path):
              "requests_without_gateway_record": 0},
             {"type": "fault", "fault": "restart_container", "pod": "p-11111"},
             {"type": "verification", "valid": True, "checks_ok": True, "problems": [],
-             "held_before_fault": {"p-11111": [0, 1]}, "after_fault_counts": {"match": 5, "skip": 1},
+             "held_before_boundary": {"p-11111": [0, 1]}, "after_fault_counts": {"match": 5, "skip": 1},
              "without_record_on_faulted_pods": {"p-11111": 0},
              "faulted_pod_counts": {"p-11111": {"match": 3, "skip": 1}},
              "stale": {"stale": 0, "routed": 1, "under": 0, "unclassified": 1, "repeat_over": None,
-                       "repeat_routed": None, "repeat_unclassified": None, "after_failed": 2},
+                       "repeat_routed": None, "repeat_unclassified": None, "after_failed": 2,
+                       "after_failed_over": 1},
              "stale_scores": [{"score": 0.0}, {"score": 0.0}],
              "patterns": {"p-11111": {"pattern": "H", "first_routed_utc": None, "first_routed_index": None,
                                       "replayed_batches": 0, "resets": 0}}}]
@@ -158,5 +159,5 @@ def test_verify_row_of_a_sequential_run_with_a_failed_request(tmp_path):
     path.write_text("\n".join(json.dumps(r) for r in rows))
     row = verify_row(load(path))
     assert row[5:] == ["11111: 2", "match=5 over=0 under=0 skip=1", "0", "11111: match=3 over=0 under=0 skip=1",
-                       "0/1, 1 unclassified, 2 after a failed request", "", "0/2",
+                       "0/1, 1 unclassified, 2 after a failed request (1 over)", "", "0/2",
                        "11111: H (no request routed to it), replayed 0"]

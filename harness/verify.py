@@ -35,9 +35,11 @@ of the cluster taken at the end of the run:
   request for the same prefix on the same pod are reported apart: the gateway
   added the prefix to the pod's entries when it routed the failed request,
   and the engine never had it (R2).
-- stale scores: for each prefix a restarted pod served successfully before
-  the injection (R6), that pod's raw prefix-cache score on the first request
-  for the prefix routed after its boundary while the pod was a candidate. The
+- stale scores: for each prefix of a request routed to a restarted pod before
+  its boundary, of any status (R6, as revised: the gateway added the prefix to
+  the pod's entries when it routed the request), that pod's raw prefix-cache
+  score on the first request for the prefix routed after its boundary while
+  the pod was a candidate. The
   blended routing record lists every candidate's score, whichever pod the
   request went to. A request that reached the pod without a score ends the
   search for its prefix. The restarted engine's cache is empty, so a score
@@ -253,8 +255,7 @@ def log_pattern(events: list[dict], injected_utc: str, first_routed: str | None,
     """Classify one faulted pod's log lines after the injection (module docstring).
     first_routed is the time of the first request routed to the pod after its
     boundary. untimed says that such a request exists but its time is not
-    known (a sequential request without a routing record): then neither H nor B
-    can be shown."""
+    known (request_utc): then neither H nor B can be shown."""
     after = [e for e in events if e["utc"] and _t(e["utc"]) > _t(injected_utc)]
     unsub = next((e for e in after if e["kind"] == "unsubscribed"), None)
     sub = next((e for e in after if e["kind"] == "subscribed" and unsub and _t(e["utc"]) >= _t(unsub["utc"])), None)
@@ -282,22 +283,25 @@ def request_utc(record: dict) -> str | None:
     """When the gateway routed a request: the time of its routing record, or, for
     a request without one, its send time (this machine's clock, within 0.2 s of
     the node's in the runs of section 5.7; docs/design.md, section 5.8, R1).
-    None for a sequential request without a routing record: those scenarios
-    record no send time."""
+    None for a request without a routing record that harness.replay sent: it
+    records no send time. It sends the warm phase of every scenario, the
+    sequential scenarios' requests after the fault, and the idle scenario's
+    requests after its idle period, one at a time."""
     return routed_utc(record) or record.get("sent_utc")
 
 
 def _after(record: dict, since: str) -> bool:
-    """Whether a request was routed after `since`. A request without any time is
-    from a sequential scenario, where only the warm phase comes before the fault."""
+    """Whether a request was routed after `since`. A request without any time was
+    sent by harness.replay (request_utc), where only the warm phase comes before
+    the fault."""
     t = request_utc(record)
     return _t(t) > _t(since) if t else record.get("phase") != "warm"
 
 
 def _in_order(records: list[dict]) -> list[dict]:
     """Requests in the order the gateway routed them: by time, or by index when
-    one has no time (only in the sequential scenarios, whose requests go one at
-    a time)."""
+    one has no time (only requests harness.replay sent, one at a time and in
+    the order of their index)."""
     if all(request_utc(r) for r in records):
         return sorted(records, key=lambda r: _t(request_utc(r)))
     return sorted(records, key=lambda r: r["index"])
@@ -345,7 +349,8 @@ def stale_count(results: list[dict], records: list[dict], bounds: dict[str, str]
             "repeat_over": sum(1 for c in repeated if c["kind"] == "over") if first_per_prefix else None,
             "repeat_routed": len(repeated) if first_per_prefix else None,
             "repeat_unclassified": len(repeats) - len(repeated) if first_per_prefix else None,
-            "after_failed": None if first_per_prefix else len(after_failed)}
+            "after_failed": None if first_per_prefix else len(after_failed),
+            "after_failed_over": None if first_per_prefix else sum(1 for c in after_failed if c["kind"] == "over")}
 
 
 def faulted_pod_counts(results: list[dict], records: list[dict], bounds: dict[str, str]) -> dict[str, dict]:
@@ -361,11 +366,12 @@ def without_record(records: list[dict], bounds: dict[str, str]) -> dict[str, int
             for pod, since in bounds.items()}
 
 
-def held_before(records: list[dict], pod: str, injected_utc: str) -> list[int]:
-    """The prefixes `pod` served successfully before the injection (R6): the
-    entries the gateway can hold for it when the fault comes."""
-    return sorted({r["prefix_id"] for r in records
-                   if r.get("target_pod") == pod and r.get("status") == 200 and not _after(r, injected_utc)})
+def held_before(records: list[dict], pod: str, since: str) -> list[int]:
+    """The prefixes of every request routed to `pod` before `since`, its boundary,
+    of any status (R6, as revised): the gateway added each to the pod's entries
+    when it routed the request, and the old engine could serve a request routed
+    after the injection."""
+    return sorted({r["prefix_id"] for r in records if r.get("target_pod") == pod and not _after(r, since)})
 
 
 def stale_scores(records: list[dict], bounds: dict[str, str], held: dict[str, list[int]]) -> list[dict]:
@@ -421,7 +427,7 @@ def verification(rows: list[dict], checks: dict, results: list[dict], lines: lis
                 + warm_problems(results, records))
     bounds = boundaries(fault)
     restarted = {pod: bounds[pod] for pod in engine_restarted_pods(fault) if pod in bounds}
-    held = {pod: held_before(records, pod, injected) for pod in bounds}
+    held = {pod: held_before(records, pod, since) for pod, since in bounds.items()}
     patterns = {}
     for pod, since in bounds.items():
         first = first_routed_to(results, records, pod, since)
@@ -433,7 +439,7 @@ def verification(rows: list[dict], checks: dict, results: list[dict], lines: lis
     return {"type": "verification", "valid": bool(checks.get("ok")) and not problems,
             "checks_ok": bool(checks.get("ok")), "problems": problems, "snapshot_end": end,
             "boundaries": bounds, "first_per_prefix": first_per_prefix,
-            "engine_restarted_pods": sorted(restarted), "held_before_fault": held,
+            "engine_restarted_pods": sorted(restarted), "held_before_boundary": held,
             "after_fault_counts": after_fault_counts(results, records, injected),
             "faulted_pod_counts": faulted_pod_counts(results, records, bounds),
             "without_record_on_faulted_pods": without_record(records, bounds),
