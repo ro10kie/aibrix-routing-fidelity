@@ -2,6 +2,39 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-06 — The amended run checks: tests that pin them, and R6 revised
+
+**Found in the amended checks** (`docs/design.md`, section 5.8)
+
+- **Recomputation.** Recomputed over the 48 stored runs with their stored gateway lines and end snapshots, the amended checks change only the rows section 5.8 names. They raise no error, also on 3,000 generated record shapes with fields missing or None.
+- **Tests that did not pin the rules.** Several amended rules could be implemented wrongly with every test still passing, for example:
+  - the held prefixes taken from the last warm holder;
+  - requests ordered by index rather than by routing time;
+  - a request timed by its send time before its routing record;
+  - the verification ignoring a first request without a time.
+
+  Thirteen such wrong implementations were made in a copy of the harness; each now fails at least one test.
+- **A gap in R6 as first decided.** It left out the prefixes the gateway adds for a pod at routing time from requests that failed, or that were routed between the injection and the boundary. In `B` V6 seed 0, request 46 (prefix 10) reached the victim 2.5 s after the injection and failed with 503.
+- **The recorded commit.** The run row's "changed" flag for the harness commit turned on for any tracked change, `WORKLOG.md` included.
+
+**Decisions** (section 5.8)
+
+- R6 revised to (c): the held prefixes are those of every request routed to the pod before its boundary, of any status.
+
+**Done**
+
+- `harness/verify.py`: R6 as revised. The verification also counts how many requests after a failed one were over, and `harness/summarize.py` shows it.
+- `harness/replay.py`: the changed flag covers `harness/` and `cluster/` only, new files included.
+- Tests: 117, all passing (`uv run --group dev pytest`).
+- Read back over the 48 stored runs, as a check of the code and not a result:
+  - `B` V6 seed 0 gains one stale-score reading (prefix 10, score 0);
+  - `B` V6 seed 1 changes as before;
+  - every run stays valid.
+
+**Next**
+
+1. Run both arms again (section 5.8, "Runs"); then add the table to this log.
+
 ## 2026-12-05 — The #3728 fix; arms B and H of its verification
 
 **Done**
