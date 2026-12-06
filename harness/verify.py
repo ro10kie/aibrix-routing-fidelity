@@ -12,7 +12,11 @@ of the cluster taken at the end of the run:
   started (startedAt in the pod status, on the node's clock, which the
   gateway's log times also use). A request routed to the pod before that went
   to the old container: it failed, or an engine that still had its cache
-  served it. For a pause, which restarts nothing, the injection time.
+  served it. startedAt has whole seconds, so for an engine container the
+  boundary is one second after it (docs/design.md, section 5.8, R3); the pod
+  is NotReady for tens of seconds after that, until the engine has loaded.
+  A sidecar's restart (V8) keeps its startedAt: the engine never stopped. For
+  a pause, which restarts nothing, the injection time.
 - stale requests: over-estimates (G > E, docs/design.md, section 4) among the
   successful requests the gateway routed to a pod whose engine container the
   fault restarted, after its boundary. With first_per_prefix (the load
@@ -47,7 +51,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from harness.cluster import MULTI_STRATEGY, klog_time
 from harness.faults import ENGINE_CONTAINER
@@ -77,17 +81,27 @@ def expected_restarts(fault: dict) -> dict[tuple[str, str], int] | None:
     return None
 
 
+def _engine_start(started_utc: str | None, container: str) -> str | None:
+    """The boundary from a container's startedAt: one second later for the engine
+    container, whose start lies within the second startedAt names (R3)."""
+    if not started_utc or container != ENGINE_CONTAINER:
+        return started_utc
+    return (_t(started_utc) + timedelta(seconds=1)).isoformat()
+
+
 def boundaries(fault: dict) -> dict[str, str]:
     """Per faulted pod: the time after which a request routed to it reaches the
     restarted container (module docstring). Falls back to the injection time
     for records without a start time."""
     kind = fault.get("fault")
+    container = fault.get("container", ENGINE_CONTAINER)
     if kind in ("restart_container", "crash_engine"):
-        return {fault["pod"]: fault.get("container_started_utc") or fault["injected_utc"]}
+        return {fault["pod"]: _engine_start(fault.get("container_started_utc"), container) or fault["injected_utc"]}
     if kind == "pause_engine":
         return {fault["pod"]: fault["injected_utc"]}
     if kind == "inplace_image_update":
-        return {p["pod"]: p.get("started_after") or fault["injected_utc"] for p in fault["pods"]}
+        return {p["pod"]: _engine_start(p.get("started_after"), container) or fault["injected_utc"]
+                for p in fault["pods"]}
     return {}
 
 

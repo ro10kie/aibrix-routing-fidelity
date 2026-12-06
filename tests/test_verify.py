@@ -10,6 +10,7 @@ from harness.verify import (after_fault_counts, boundaries, engine_restarted_pod
 POD, OTHER = "vllm-a-xyz12", "vllm-b-abc34"
 INJECTED = "2026-12-05T10:00:00+00:00"
 STARTED = "2026-12-05T10:00:40+00:00"   # the restarted container's startedAt
+BOUNDARY = "2026-12-05T10:00:41+00:00"  # one second later, for an engine container (R3)
 IMAGE = "aibrix/gateway-plugins:base"
 
 
@@ -94,7 +95,15 @@ def test_inplace_update_expects_every_engine_restarted_once_and_has_a_boundary_p
                "pods": [{"pod": POD, "started_after": STARTED}, {"pod": OTHER, "started_after": None}]}
     assert snapshot_problems(snap(), snap(vllm_a=1, cid_a="c-a1", vllm_b=1), inplace) == []
     assert engine_restarted_pods(inplace) == sorted([POD, OTHER])
-    assert boundaries(inplace) == {POD: STARTED, OTHER: INJECTED}
+    assert boundaries(inplace) == {POD: BOUNDARY, OTHER: INJECTED}
+
+
+def test_an_engine_restart_starts_one_second_after_its_whole_second_start():
+    # startedAt names the second the engine started in; a request routed within
+    # it can still reach the old engine (docs/design.md, section 5.8, R3).
+    assert boundaries(RESTART) == {POD: BOUNDARY}
+    assert boundaries({**RESTART, "fault": "crash_engine"}) == {POD: BOUNDARY}
+    assert boundaries({**RESTART, "container_started_utc": None}) == {POD: INJECTED}
 
 
 # Line formats from pkg/kvevent/manager.go:407 and :527 and
@@ -215,7 +224,7 @@ def run_rows(expected=EXPECTED):
 def test_verification_row():
     row = verification(run_rows(), {"ok": True}, RESULTS, H_LINES, snap(vllm_a=1, cid_a="c-a1"), 2026)
     assert row["valid"] and row["problems"] == []
-    assert row["engine_restarted_pods"] == [POD] and row["boundaries"] == BOUNDS
+    assert row["engine_restarted_pods"] == [POD] and row["boundaries"] == {POD: BOUNDARY}
     assert row["stale"]["stale"] == 2
     assert [s["score"] for s in row["stale_scores"]] == [100.0, 0.0]
     # Unsubscribed at 10:00:41, before request 4 was routed to the restarted container at 10:01:35.
