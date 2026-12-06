@@ -94,6 +94,19 @@ def aibrix_commit() -> str | None:
         return None
 
 
+def harness_commit() -> dict:
+    """This repository's commit, and whether its tracked files had changes, so
+    that a run file names the harness that wrote it and checked it."""
+    try:
+        head = subprocess.run(["git", "-C", str(REPO), "rev-parse", "HEAD"],
+                              check=True, capture_output=True, text=True).stdout.strip()
+        changes = subprocess.run(["git", "-C", str(REPO), "status", "--porcelain", "--untracked-files=no"],
+                                 check=True, capture_output=True, text=True).stdout.strip()
+    except (subprocess.CalledProcessError, FileNotFoundError):
+        return {"commit": None, "changed": None}
+    return {"commit": head, "changed": bool(changes)}
+
+
 def gateway_port(kube: Kube):
     """Context manager: a local port forwarded to the AIBrix gateway's Envoy Service."""
     return kube.port_forward(f"svc/{kube.gateway_service()}", 80, "envoy-gateway-system")
@@ -105,6 +118,7 @@ def run_meta(kube: Kube, engines, args: argparse.Namespace, started: datetime, k
         "kind": kind,
         "started_utc": started.isoformat(timespec="seconds"),
         "aibrix_commit": aibrix_commit(),
+        "harness": harness_commit(),
         "context": kube.context,
         "block_size": kube.engine_block_size(engines[0].name),
         "gateway_config": kube.gateway_config(),
