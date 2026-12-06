@@ -94,13 +94,15 @@ def aibrix_commit() -> str | None:
         return None
 
 
-def harness_commit() -> dict:
-    """This repository's commit, and whether its tracked files had changes, so
-    that a run file names the harness that wrote it and checked it."""
+def harness_commit(repo: Path = REPO) -> dict:
+    """This repository's commit, and whether the files a run uses (harness/ and
+    cluster/, new files included) differ from it, so that a run file names the
+    harness that wrote it and checked it. Changes elsewhere, for example to
+    WORKLOG.md while an arm runs, do not count."""
     try:
-        head = subprocess.run(["git", "-C", str(REPO), "rev-parse", "HEAD"],
+        head = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"],
                               check=True, capture_output=True, text=True).stdout.strip()
-        changes = subprocess.run(["git", "-C", str(REPO), "status", "--porcelain", "--untracked-files=no"],
+        changes = subprocess.run(["git", "-C", str(repo), "status", "--porcelain", "--", "harness", "cluster"],
                                  check=True, capture_output=True, text=True).stdout.strip()
     except (subprocess.CalledProcessError, FileNotFoundError):
         return {"commit": None, "changed": None}
