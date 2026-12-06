@@ -588,7 +588,7 @@ If time runs short, cut in this order: V6, V7, then V5 to one run per arm. V1 to
 
 ### 5.8 The run checks of 5.7 after their review
 
-Status: **decided on 2026-12-05: (a) for each of R1 to R7, as recommended.** Seven amendments to the run checks of section 5.7. None needs a run repeated ("Effect on the 48 runs"). Both arms are run again all the same, with the amended harness ("Runs", decided the same day).
+Status: **decided on 2026-12-05: (a) for each of R1 to R7, as recommended; R6 revised to (c) on 2026-12-06.** Seven amendments to the run checks of section 5.7. None needs a run repeated ("Effect on the 48 runs"). Both arms are run again all the same, with the amended harness ("Runs", decided the same day).
 
 **What was reviewed.** The code that judges a run of section 5.7:
 
@@ -694,10 +694,13 @@ Recommendation: (a).
 
 | Option | For | Against |
 |---|---|---|
-| (a) Every prefix the pod served successfully before the injection | Reads the index for every prefix the pod can hold | None found |
+| (a) Every prefix the pod served successfully before the injection | Reads the index for more of the prefixes the pod can hold | Found in the review of the amended checks (below): it leaves out prefixes the gateway added for the pod at routing time from requests that failed, or that were routed between the injection and the boundary |
 | (b) Keep | No change | Can leave a stale entry unread |
+| (c) Every prefix routed to the pod before its boundary, of any status | Reads every entry the gateway can hold for the pod when its restarted container starts: the gateway adds a request's prefix when it routes the request, whether the request then succeeds or not, and the old engine can serve requests routed after the injection | None found |
 
-Recommendation: (a).
+Recommendation: (c). (a) was decided on 2026-12-05.
+
+*Revised on 2026-12-06.* A review of the amended checks found the gap in (a). In `B` V6 seed 0, request 46 (prefix 10) reached the victim 2.5 s after the injection and failed with 503, and prefix 10 is not in the victim's held set under (a). It changed nothing there: that request's prefix-cache score was N/A, and the first later reading came after `B`'s reset.
 
 **R7. The gateway's configuration in each run.**
 
@@ -724,7 +727,8 @@ Recommendation: (a).
   - repeats 0 over of 26 and one unclassified, instead of 0 of 25.
 
   No pass or fail changes, and no stale score or log pattern changes.
-- **R5 to R7 (a).** Every run meets them.
+- **R5 and R7 (a).** Every run meets them.
+- **R6.** Under (a) the stale scores do not change. Under (c), as revised, they also read the prefixes of requests that failed or that were routed between the injection and the boundary (R6).
 
 So no run needs to be repeated. The amendments change only how a stored run is read. Collecting more, for example the gateway's full log in each run, would need new runs, and is not proposed.
 
@@ -750,7 +754,7 @@ The verification rows written at run time are the table's only source. The 48 ru
 - R3 (b), the later of `startedAt` and the injection: it can still include up to a second in which the old engine serves.
 - R4, keep the table as it is: unclassified and skipped requests, and requests without a routing record, stay out of sight.
 - R5 (b), keep the validity of burst, idle and load as it is: a load run whose gateway log is incomplete passes as a valid run that looks like a correct `H` row.
-- R6 (b), keep the last warm holder: a stale entry can be left unread.
+- R6 (b), keep the last warm holder: a stale entry can be left unread. R6 (a), every prefix the pod served successfully before the injection, as first decided: it leaves out prefixes the gateway added for the pod at routing time from requests that failed, or that were routed between the injection and the boundary.
 - R7 (b), check the gateway's configuration only at the start of an arm: a change of configuration within an arm goes unseen.
 - Recomputing the 48 stored runs with a command, first proposed as a harness change.
   - What it would have given: every amendment can be recomputed from the run files, and with the current code all 48 rows recompute identically.
