@@ -27,6 +27,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from harness.cluster import Kube
+from harness.verify import config_problems
 
 REPO = Path(__file__).resolve().parent.parent
 SEEDS = (0, 1, 2)
@@ -89,11 +90,14 @@ class Arm:
         self.context = args.context
 
     def check_gateway(self) -> None:
+        """The gateway runs the arm's image with the configuration of section 5.7,
+        which every run checks again (harness/verify.py, config_problems)."""
         cfg = Kube(self.context).gateway_config()
         image = f"aibrix/gateway-plugins:{self.args.gateway_image}"
-        if cfg["image"] != image or not cfg["auto_blend"] or "-vmodule=router=4,zmq_client=5" not in cfg["args"]:
-            raise SystemExit(f"the gateway is not set up for this arm: {cfg['image']}, args {cfg['args']}, "
-                             f"auto_blend {cfg['auto_blend']}; expected {image} with cluster/aibrix-kvsync-blend-v5")
+        problems = ([] if cfg["image"] == image else [f"gateway runs {cfg['image']}"]) + config_problems(cfg)
+        if problems:
+            raise SystemExit(f"the gateway is not set up for this arm: {'; '.join(problems)}; "
+                             f"expected {image} with cluster/aibrix-kvsync-blend-v5")
 
     def setup(self, engines: str) -> None:
         if engines == "vllm":

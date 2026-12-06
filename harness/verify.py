@@ -8,6 +8,10 @@ of the cluster taken at the end of the run:
   end (name, UID, restartCount, image ID); the fault restarted what it should
   and nothing else (restartCount and container ID of every engine container,
   pod UID and IP); no pod in the system namespaces restarted or was replaced.
+  Also (docs/design.md, section 5.8): the gateway ran with auto-blend on and
+  the log levels whose lines the checks read (R7), and every warm request has
+  a routing record and is a match (R5), so the gateway's log of the run is
+  complete. The sequential scenarios' own checks already require the match.
 - the restart boundary of each faulted pod: when its restarted container
   started (startedAt in the pod status, on the node's clock, which the
   gateway's log times also use). A request routed to the pod before that went
@@ -137,6 +141,37 @@ def image_problems(gateway: dict, expected: dict | None) -> list[str]:
         problems.append(f"gateway image ID {_digest(gateway.get('image_id'))[:12]} is not that of "
                         f"{expected['image']} ({_digest(expected['image_id'])[:12]})")
     return problems
+
+
+# The gateway configuration of section 5.7 (cluster/aibrix-kvsync-blend-v5):
+# AIBrix's default routing, with auto-blend, and the log levels whose lines
+# the checks read.
+VMODULE = "-vmodule=router=4,zmq_client=5"
+
+
+def config_problems(cfg: dict | None) -> list[str]:
+    """What in the gateway's configuration at the start of a run is not that of
+    section 5.7 (R7). The arm runner checks the same before an arm starts."""
+    if not cfg:
+        return ["gateway configuration not recorded"]
+    problems = []
+    if not cfg.get("auto_blend"):
+        problems.append("gateway runs with auto-blend off")
+    if VMODULE not in (cfg.get("args") or []):
+        problems.append(f"gateway args lack {VMODULE}")
+    return problems
+
+
+def warm_problems(results: list[dict], records: list[dict]) -> list[str]:
+    """Warm requests without a routing record, or not a match (R5). Without
+    them, a run whose gateway log lines are incomplete would show no request on
+    the restarted pod and still be valid."""
+    by_index = {r["index"]: r for r in records}
+    warm = [c for c in results if by_index[c["index"]].get("phase") == "warm"]
+    missing = [c["index"] for c in warm if not by_index[c["index"]].get("gateway")]
+    not_match = [f"{c['index']} ({c['kind']})" for c in warm if c["kind"] != "match" and c["index"] not in missing]
+    return (([f"warm requests without a routing record: {missing}"] if missing else [])
+            + ([f"warm requests not a match: {', '.join(not_match)}"] if not_match else []))
 
 
 def snapshot_problems(start: dict, end: dict, fault: dict) -> list[str]:
@@ -381,7 +416,9 @@ def verification(rows: list[dict], checks: dict, results: list[dict], lines: lis
     records = [r for r in rows if r.get("type") == "request"]
     injected = fault["injected_utc"]
     problems = (image_problems(run["snapshot_start"].get("gateway") or {}, run.get("expected_gateway"))
-                + snapshot_problems(run["snapshot_start"], end, fault))
+                + config_problems(run.get("gateway_config"))
+                + snapshot_problems(run["snapshot_start"], end, fault)
+                + warm_problems(results, records))
     bounds = boundaries(fault)
     restarted = {pod: bounds[pod] for pod in engine_restarted_pods(fault) if pod in bounds}
     held = {pod: held_before(records, pod, injected) for pod in bounds}

@@ -3,10 +3,10 @@
 import copy
 import json
 
-from harness.verify import (after_fault_counts, boundaries, engine_restarted_pods, expected_restarts,
-                            faulted_pod_counts, first_routed_to, held_before, image_problems, log_pattern,
-                            pod_log_events, request_utc, snapshot_problems, stale_count, stale_scores,
-                            verification, without_record)
+from harness.verify import (VMODULE, after_fault_counts, boundaries, config_problems, engine_restarted_pods,
+                            expected_restarts, faulted_pod_counts, first_routed_to, held_before, image_problems,
+                            log_pattern, pod_log_events, request_utc, snapshot_problems, stale_count, stale_scores,
+                            verification, warm_problems, without_record)
 
 POD, OTHER = "vllm-a-xyz12", "vllm-b-abc34"
 INJECTED = "2026-12-05T10:00:00+00:00"
@@ -269,9 +269,12 @@ def test_after_fault_counts_use_routing_time_or_phase():
     assert after_fault_counts(RESULTS, RECORDS, INJECTED) == {"skip": 3, "match": 4, "over": 2}
 
 
-def run_rows(expected=EXPECTED):
+CONFIG = {"image": IMAGE, "auto_blend": True, "args": ["--enable-kv-sync", VMODULE]}
+
+
+def run_rows(expected=EXPECTED, config=CONFIG):
     run = {"type": "run", "started_utc": "2026-12-05T09:58:00+00:00", "snapshot_start": snap(),
-           "expected_gateway": expected}
+           "expected_gateway": expected, "gateway_config": config}
     return [run, {"type": "fault", **RESTART}, *copy.deepcopy(RECORDS)]
 
 
@@ -294,6 +297,31 @@ def test_a_run_whose_scenario_checks_failed_or_that_names_no_arm_is_not_valid():
     assert not row["valid"] and not row["checks_ok"] and row["problems"] == []
     row = verification(run_rows(expected=None), {"ok": True}, RESULTS, [], snap(vllm_a=1, cid_a="c-a1"), 2026)
     assert not row["valid"] and row["problems"] == ["gateway image not stated (--gateway-image)"]
+
+
+def test_every_run_checks_the_gateway_configuration():
+    # docs/design.md, section 5.8, R7: what the arm runner checks at its start.
+    assert config_problems(CONFIG) == []
+    assert config_problems({**CONFIG, "auto_blend": False}) == ["gateway runs with auto-blend off"]
+    assert config_problems({**CONFIG, "args": ["-v=4"]}) == [f"gateway args lack {VMODULE}"]
+    assert config_problems(None) == ["gateway configuration not recorded"]
+    row = verification(run_rows(config={**CONFIG, "auto_blend": False}), {"ok": True}, RESULTS, H_LINES,
+                       snap(vllm_a=1, cid_a="c-a1"), 2026)
+    assert not row["valid"] and row["problems"] == ["gateway runs with auto-blend off"]
+
+
+def test_every_warm_request_needs_a_routing_record_and_a_match():
+    # docs/design.md, section 5.8, R5: without its records, the gateway's view
+    # of the run is not known to be complete.
+    assert warm_problems(RESULTS, RECORDS) == []
+    records = copy.deepcopy(RECORDS)
+    records[0]["gateway"] = []
+    results = [res(0, POD, "skip"), *RESULTS[1:10], res(10, POD, "under")]
+    assert warm_problems(results, records) == ["warm requests without a routing record: [0]",
+                                               "warm requests not a match: 10 (under)"]
+    row = verification([*run_rows()[:2], *records], {"ok": True}, results, H_LINES,
+                       snap(vllm_a=1, cid_a="c-a1"), 2026)
+    assert not row["valid"]
 
 
 def test_a_failing_verification_is_recorded_as_an_invalid_run(tmp_path):
