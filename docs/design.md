@@ -453,7 +453,13 @@ Status: **confirmed on 2026-12-04, with four amendments confirmed the same day.*
 3. a run states its arm, and is invalid on another image ("A valid run");
 4. what is reported ("What is reported").
 
-Seven further amendments to the run checks, R1 to R7, were proposed on 2026-12-05 after the checks were reviewed against the runs of both arms. They are in section 5.8 and not decided.
+Seven further amendments to the run checks, R1 to R7, were decided on 2026-12-05 after the checks were reviewed against the runs of both arms (section 5.8). They amend:
+
+- "A valid run" (R5, R7);
+- "What counts as stale" (R1 to R3);
+- "Stale scores" (R1, R6);
+- the first request routed to a restarted pod in the "Pass criterion" (R1);
+- "What is reported" (R4).
 
 **What is asked.**
 
@@ -582,7 +588,7 @@ If time runs short, cut in this order: V6, V7, then V5 to one run per arm. V1 to
 
 ### 5.8 The run checks of 5.7 after their review
 
-Status: **proposed on 2026-12-05; not decided.** Seven amendments, R1 to R7, to the run checks of section 5.7. None needs a run repeated ("Effect on the 48 runs").
+Status: **decided on 2026-12-05: (a) for each of R1 to R7, as recommended.** Seven amendments to the run checks of section 5.7. None needs a run repeated ("Effect on the 48 runs").
 
 **What was reviewed.** The code that judges a run of section 5.7:
 
@@ -724,11 +730,21 @@ So no run is repeated. The table that counts comes from the harness once the dec
 
 The load table's first-batch column (E1) cannot be recomputed from the run files, for example from the boundary instead of the injection. It needs the gateway's `Processed` lines, which the run files do not keep. Section 5.7 does not use it. The `H` gateway's full log is kept with the run files; `B`'s went with its pod.
 
-**Harness changes** (core module; after the decision):
+**Harness changes** (core module):
 
 1. A command that recomputes the verification rows of run files from what they store, and `harness.summarize` printing its table from the recomputed rows. The stored rows stay as written, so a run file still shows what was checked when it ran.
 2. The decided amendments, in `harness/verify.py`, so that they apply to the stored runs too, and in `harness/summarize.py` (R4).
 3. Unit tests for each decided amendment, and for two cases no test covers now: an `H` pattern with a reset line, and the arm runner's order of scenarios and setups.
+
+**Rejected alternatives.**
+
+- R1 (b), keep dropping requests without a routing record and report their number: the count stays wrong where it happens, as in `B` V6 seed 1. R1 (c), make such a run invalid: nothing in the run is wrong, and `B` V6 seed 1 would need a spare seed on the cluster.
+- R2 (b), keep counting only successful requests: a request that fails on the restarted pod in `H` can produce a false stale request.
+- R3 (b), the later of `startedAt` and the injection: it can still include up to a second in which the old engine serves.
+- R4, keep the table as it is: unclassified and skipped requests, and requests without a routing record, stay out of sight.
+- R5 (b), keep the validity of burst, idle and load as it is: a load run whose gateway log is incomplete passes as a valid run that looks like a correct `H` row.
+- R6 (b), keep the last warm holder: a stale entry can be left unread.
+- R7 (b), check the gateway's configuration only at the start of an arm: a change of configuration within an arm goes unseen.
 
 ## 6. Risks
 
