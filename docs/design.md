@@ -392,7 +392,7 @@ Status: **decided on 2026-12-03: (c).**
 
 ### 5.6 The fix for #3728: what `isSamePod` compares
 
-Status: **decided on 2026-12-04: (a) for each of D1 to D4, as recommended.** Read at AIBrix `5eb34877ee63`; `pkg/kvevent` is unchanged on main at `1ec8682d`.
+Status: **decided on 2026-12-04: (a) for each of D1 to D4, as recommended.** Read at AIBrix `5eb34877ee63`; `pkg/kvevent` is unchanged on main at `1ec8682d`. On 2026-12-06 D1 gained option (c), rejected, and D3 (c) its one case.
 
 **Problem.** `isSamePod` (`pkg/kvevent/manager.go:374`) compares only the pod IP, so an engine container that restarts inside its pod is not seen as a new pod. Once `isSamePod` returns false, `OnPodUpdate` already does what the fix needs: it unsubscribes, purges the pod's prefixes, and subscribes again when the pod is Ready (`manager.go:221-265`). The new client starts at sequence -1 and asks for a replay from sequence 0 (`pkg/cache/kvcache/zmq_client.go:196-201`). `isSamePod` has no other caller. The direction accepted on #3728 is to also compare each container's `restartCount`, as `pkg/plugins/gateway/algorithms/pd/engine/trtllm_server_info.go:110-116` does. Four choices are left.
 
@@ -400,10 +400,11 @@ Status: **decided on 2026-12-04: (a) for each of D1 to D4, as recommended.** Rea
 
 | Option | For | Against |
 |---|---|---|
-| (a) Every container in `status.containerStatuses` | Needs no knowledge of which container is the engine. Matches `trtllm_server_info.go` and the direction in the issue. | A sidecar restart also purges a healthy engine's prefixes. AIBrix's own samples have such a sidecar: `aibrix-runtime` in `samples/adapter/base.yaml`, with a liveness probe every 2 s. By reading, the new subscription's replay returns the engine's last 10,000 batches (`buffer_steps`, `vllm/config/kv_events.py` in vLLM 0.34.0), so entries stored within that window come back and older ones are missing until written again: an under-estimate. Not measured. |
+| (a) Every container in `status.containerStatuses` | Needs no knowledge of which container is the engine. Matches `trtllm_server_info.go` and the direction proposed on the issue on 2026-12-03. The issue's own text had left "which containers count" open, leaning towards not purging on a restart of a sidecar such as `aibrix-runtime`. | A sidecar restart also purges a healthy engine's prefixes. AIBrix's own samples have such a sidecar: `aibrix-runtime` in `samples/adapter/base.yaml`, with a liveness probe every 2 s. By reading, the new subscription's replay returns the engine's last 10,000 batches (`buffer_steps`, `vllm/config/kv_events.py` in vLLM 0.34.0), so entries stored within that window come back and older ones are missing until written again: an under-estimate. Not measured. |
 | (b) Only the engine container | A sidecar restart leaves the index alone. | Nothing in AIBrix names the engine container. The model port comes from the `model.aibrix.ai/port` label (`GetModelPortForPod`, `pkg/utils/pod.go:350`). Matching it to a container's declared `containerPort` fails when the port is not declared, which Kubernetes allows ("Not specifying a port here DOES NOT prevent that port from being exposed", `core/v1/types.go`, `k8s.io/api` v0.31.8). A wrong match misses the engine's restart, which is the defect itself. |
+| (c) Every container except one named `aibrix-runtime` | A restart of the runtime sidecar that AIBrix's webhook injects (`SidecarName`, `pkg/webhook/sidecar_injection.go:34`) leaves the index alone. | The name does not mark a container without an engine. In the ModelClaim sample the pod's only container is named `aibrix-runtime`, and it runs the engines: its agent starts one engine process per claim (`samples/modelclaim/warm-runtime-pool.yaml:24-29`; `subprocess.Popen` in `python/aibrix/aibrix/runtime/model_runtime.py:1015`). Skipping it misses those engines' restarts, which is the defect itself. No annotation tells the two roles apart: both `samples/adapter/base.yaml` and the ModelClaim sample declare the container by hand, without the webhook's `model.aibrix.ai/sidecar-injection` annotation. Whether ModelClaim pods use KV-event sync was not checked. Read on 2026-12-06 at `c0aa8a82`. |
 
-In both options, init containers, native sidecars among them, are reported in `status.initContainerStatuses` and are not compared.
+In every option, init containers, native sidecars among them, are reported in `status.initContainerStatuses` and are not compared.
 
 Recommendation: (a). The two errors are not symmetric: a needless purge is followed by a replay, while a missed purge leaves the stale window that #3728 reports.
 
@@ -422,7 +423,7 @@ Recommendation: (a), naming (b) in the pull request as a possible follow-up.
 |---|---|---|
 | (a) `restartCount`, compared for inequality | The accepted direction; an integer. Kubernetes notes that the count "may be reset to 0" after a node restart (`core/v1/types.go`, `ContainerStatus`); inequality also catches that, and the engine's cache is gone then as well. | Misses one rare restart: when a node reboot has cleared the container runtime's state, the kubelet takes the count from the container's log directory and starts at 0 if that directory is missing or empty (`startContainer` and `calcRestartCountByLogDir`, `pkg/kubelet/kuberuntime/kuberuntime_container.go`, Kubernetes v1.31.8). An engine that had never restarted, in a pod that keeps its IP (for example with `hostNetwork`), then goes from 0 to 0 and is not purged; it stays stale until the sequence-0 reset, as before the fix. Read on 2026-12-04; not reproduced. |
 | (b) `restartCount`, only when it increases | Reads as "restarted" | Misses the reset to 0. |
-| (c) `containerID` | Changes on every restart | Not the accepted direction. Its format comes from the container runtime. In the restart updates recorded on the cluster it changed in the same update as `restartCount` (`repro/engine-restart-window/restart_repro_test.go`), so it adds nothing there. |
+| (c) `containerID` | Changes on every restart. By reading, it would also catch the node reboot that (a) misses, since a new container starts there with count 0; not reproduced. | Not the accepted direction. Its format comes from the container runtime. In the one restart whose pod updates were watched on the cluster (`WORKLOG.md`, 2026-12-02; `repro/engine-restart-window/restart_repro_test.go`), it changed in the same update as `restartCount`, so it adds nothing in the reproduced cases. |
 
 Recommendation: (a).
 
@@ -440,8 +441,9 @@ Recommendation: (a).
 **Rejected alternatives.**
 
 - D1 (b), only the engine container: rejected because nothing in AIBrix names the engine container, and a wrong match misses the restart that the fix is for.
+- D1 (c), every container except `aibrix-runtime`: rejected because a container of that name runs the engines in AIBrix's ModelClaim sample, so skipping it misses their restarts. The pull request says that not purging on a runtime sidecar's restart needs a marker other than the container name.
 - D2 (b), the pod UID: rejected for this fix because its case has no reproduction and no possible cluster evidence, and it lies outside the accepted direction. The pull request names it as a possible follow-up.
-- D3 (b), only an increase: rejected because it misses a count reset to 0 after a node restart. D3 (c), `containerID`: rejected because it is not the accepted direction and, in the recorded restarts, adds nothing to `restartCount`.
+- D3 (b), only an increase: rejected because it misses a count reset to 0 after a node restart. D3 (c), `containerID`: rejected because it is not the accepted direction and, in the reproduced cases, adds nothing to `restartCount`. The one case it would add, the node reboot of D3 (a), is not reproduced; the pull request lists it under "Not covered" and names `containerID` as a possible follow-up.
 - D4 (b), the whole list as one key: rejected because a starting pod's first statuses would count as a change. That is harmless, but the rule is harder to state and to test.
 
 ### 5.7 Verifying the fix for #3728 on the cluster
