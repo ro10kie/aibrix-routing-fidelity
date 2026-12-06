@@ -37,6 +37,16 @@ Dated entries, newest first. Failed attempts stay in the log.
 - **Requests without a routing record.** 1,088 requests, all in V6, have none. Two of them reached the restarted pod after it was Ready (`B` V6 seed 1), because the load-imbalance gate left one pod. The checks drop such requests, so the stale count took a repeat as the first request for its prefix: 2 stale of 3 instead of 2 of 2 and one unclassified.
 - **The restart boundary.** It is `startedAt` in whole seconds, and lies up to a second before the container's start: 0.40 s before the injection in `B` V1 seed 0. No request to a faulted pod fell into that second.
 - **Proposed amendments.** Seven amendments, R1 to R7, are proposed in section 5.8. Recomputed outside the harness, they change that one row and no pass or fail. No run is repeated.
+
+**Decisions** (`docs/design.md`, section 5.8)
+
+- R1 to R7, option (a) each:
+  - requests on a faulted pod without a routing record, and failed ones, count as unclassified;
+  - an engine's restart starts one second after its `startedAt`;
+  - the table shows unclassified and skipped requests and requests without a record;
+  - burst, idle and load also require warm routing records that match;
+  - stale scores read every prefix a pod served before the fault;
+  - every run checks the gateway's configuration.
 - **Logs kept.** The `H` gateway's full log is kept with the run files (`runs/arm-h/gateway-plugin-full.log`); `B`'s went with its pod.
 
 **Not done**
@@ -46,7 +56,7 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 **Next**
 
-1. Decide R1 to R7 (section 5.8); put the decided ones and a recompute command in the harness, with tests; then add the table to this log.
+1. ~~Decide R1 to R7 (section 5.8)~~ (decided, above); put them and a recompute command in the harness, with tests; then add the table to this log.
 2. Run the reviewer procedure on both images; fetch upstream again; draft the pull request.
 
 ## 2026-12-04 — Harness checks for verifying the #3728 fix
