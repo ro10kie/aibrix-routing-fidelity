@@ -40,7 +40,8 @@ PORT=18889
 START="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 TMP="$(mktemp -d)"
 
-# A new prompt on every run, several full KV blocks long (about 700 tokens with SmolLM2).
+# A new prompt on every run, several full KV blocks long (more than 768 tokens with SmolLM2:
+# request 2 reuses six full 128-token blocks).
 PROMPT="Run $(date -u +%s)-$RANDOM. $(for i in $(seq 1 45); do printf 'Note %d: record %d is filed under shelf %d. ' "$i" "$((i * 37))" "$((i * 11))"; done)"
 BODY="{\"model\":\"$MODEL\",\"max_tokens\":8,\"temperature\":0,\"messages\":[{\"role\":\"system\",\"content\":\"$PROMPT\"},{\"role\":\"user\",\"content\":\"Which shelf holds record 74?\"}]}"
 
