@@ -89,8 +89,8 @@ def test_verify_row_names_the_image_and_the_checks(tmp_path):
     path.write_text("\n".join(json.dumps(r) for r in rows))
     assert verify_row(load(path)) == [
         "v.jsonl", "restart_container [sidecar]", "1ec8682d404d (a6c1b6a8bc97)", 1,
-        "no: vllm-x-gq8j9/vllm restarted 1 times, expected 0", "gq8j9: 1", "match=7 over=0 under=1 skip=0",
-        "gq8j9: match=3 over=0 under=1", "", "", "", "gq8j9: H, replayed 24"]
+        "no: vllm-x-gq8j9/vllm restarted 1 times, expected 0", "gq8j9: 1", "match=7 over=0 under=1 skip=0", "",
+        "gq8j9: match=3 over=0 under=1 skip=0", "", "", "", "gq8j9: H, replayed 24"]
 
 
 def test_verify_row_of_a_load_run(tmp_path):
@@ -110,4 +110,53 @@ def test_verify_row_of_a_load_run(tmp_path):
     path.write_text("\n".join(json.dumps(r) for r in rows))
     assert verify_row(load(path)) == [
         "l.jsonl", "load 2.0/s", "nightly (0123456789ab)", 0, "yes", "11111: 3", "match=40 over=2 under=0 skip=0",
-        "11111: match=20 over=2 under=0", "1/4", "1/9", "1/3", "11111: H (no request routed to it), replayed 0"]
+        "", "11111: match=20 over=2 under=0 skip=0", "1/4", "1/9", "1/3",
+        "11111: H (no request routed to it), replayed 0"]
+
+
+def test_verify_row_shows_the_requests_the_checks_could_not_classify(tmp_path):
+    # docs/design.md, section 5.8, R4 (and R1, R2, R6 for the counts it shows).
+    from harness.summarize import verify_row
+    rows = [{"type": "run", "args": {"fault": "load", "seed": 1, "rate": 2.0},
+             "gateway_config": {"image": "aibrix/gateway-plugins:nightly", "image_id": "sha256:0123456789abcdef"},
+             "requests_without_gateway_record": 204},
+            {"type": "fault", "fault": "restart_container", "pod": "p-11111", "prefix_holders": {"0": "p-22222"}},
+            {"type": "verification", "valid": True, "checks_ok": True, "problems": [],
+             "held_before_fault": {"p-11111": [0, 1, 3]},
+             "after_fault_counts": {"match": 120, "over": 2, "skip": 206},
+             "without_record_on_faulted_pods": {"p-11111": 2},
+             "faulted_pod_counts": {"p-11111": {"over": 2, "match": 26, "skip": 2}},
+             "stale": {"stale": 2, "routed": 2, "under": 0, "unclassified": 1, "repeat_over": 0,
+                       "repeat_routed": 26, "repeat_unclassified": 1, "after_failed": None},
+             "stale_scores": [{"score": 100.0}, {"score": 0.0}],
+             "patterns": {"p-11111": {"pattern": "B", "first_routed_utc": "x", "first_routed_index": 249,
+                                      "replayed_batches": None, "resets": 1}}}]
+    path = tmp_path / "a.jsonl"
+    path.write_text("\n".join(json.dumps(r) for r in rows))
+    assert verify_row(load(path)) == [
+        "a.jsonl", "load 2.0/s", "nightly (0123456789ab)", 1, "yes", "11111: 3", "match=120 over=2 under=0 skip=206",
+        "204 (2 on faulted pods)", "11111: match=26 over=2 under=0 skip=2", "2/2, 1 unclassified",
+        "0/26, 1 unclassified", "1/2", "11111: B, resets 1"]
+
+
+def test_verify_row_of_a_sequential_run_with_a_failed_request(tmp_path):
+    from harness.summarize import verify_row
+    rows = [{"type": "run", "args": {"fault": "restart_container", "seed": 0},
+             "gateway_config": {"image": "aibrix/gateway-plugins:nightly", "image_id": "sha256:0123456789abcdef"},
+             "requests_without_gateway_record": 0},
+            {"type": "fault", "fault": "restart_container", "pod": "p-11111"},
+            {"type": "verification", "valid": True, "checks_ok": True, "problems": [],
+             "held_before_fault": {"p-11111": [0, 1]}, "after_fault_counts": {"match": 5, "skip": 1},
+             "without_record_on_faulted_pods": {"p-11111": 0},
+             "faulted_pod_counts": {"p-11111": {"match": 3, "skip": 1}},
+             "stale": {"stale": 0, "routed": 1, "under": 0, "unclassified": 1, "repeat_over": None,
+                       "repeat_routed": None, "repeat_unclassified": None, "after_failed": 2},
+             "stale_scores": [{"score": 0.0}, {"score": 0.0}],
+             "patterns": {"p-11111": {"pattern": "H", "first_routed_utc": None, "first_routed_index": None,
+                                      "replayed_batches": 0, "resets": 0}}}]
+    path = tmp_path / "s.jsonl"
+    path.write_text("\n".join(json.dumps(r) for r in rows))
+    row = verify_row(load(path))
+    assert row[5:] == ["11111: 2", "match=5 over=0 under=0 skip=1", "0", "11111: match=3 over=0 under=0 skip=1",
+                       "0/1, 1 unclassified, 2 after a failed request", "", "0/2",
+                       "11111: H (no request routed to it), replayed 0"]

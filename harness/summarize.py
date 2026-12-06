@@ -8,7 +8,10 @@ warm phase was not all match is shown as failed (harness.compare.warm_not_match)
 numbers in WORKLOG.md and the docs come from the run files.
 
 Runs with a verification row (docs/design.md, section 5.7; harness/verify.py)
-also get one row each in a last table, which names the gateway image.
+also get one row each in a last table, which names the gateway image. It
+also shows the requests the checks could not classify: unclassified ones in
+the stale counts, skipped ones on the faulted pod, and requests without a
+routing record (docs/design.md, section 5.8, R4).
 
 Usage:
     uv run python -m harness.summarize runs/<file>.jsonl [...]
@@ -161,7 +164,10 @@ def _per_pod(pods: dict, text) -> str:
 
 def _pattern(p: dict) -> str:
     text = p["pattern"]
-    if p["pattern"] == "H" and not p.get("first_routed_utc"):
+    # first_routed_index is None when no request was routed to the pod; rows
+    # written before it existed have only first_routed_utc.
+    routed = p["first_routed_index"] is not None if "first_routed_index" in p else bool(p.get("first_routed_utc"))
+    if p["pattern"] == "H" and not routed:
         text += " (no request routed to it)"
     if p.get("replayed_batches") is not None:
         text += f", replayed {p['replayed_batches']}"
@@ -170,30 +176,58 @@ def _pattern(p: dict) -> str:
     return text
 
 
+def _with(text: str, extras: list[tuple[int | None, str]]) -> str:
+    """text, followed by each count above 0 with what it counts."""
+    return ", ".join([text] + [f"{n} {what}" for n, what in extras if n])
+
+
+def _held(v: dict, fault: dict, pods) -> str:
+    """How many prefixes each faulted pod served before the fault (R6). Rows
+    written before held_before_fault existed count the last warm holder."""
+    if "held_before_fault" in v:
+        return _per_pod({pod: len(prefixes) for pod, prefixes in v["held_before_fault"].items()}, str)
+    holders = fault.get("prefix_holders") or {}
+    return _per_pod({pod: sum(1 for h in holders.values() if h == pod) for pod in pods}, str) if holders else ""
+
+
+def _without_record(run: dict, v: dict) -> str:
+    """Requests without a routing record: in the run, and on faulted pods after their boundary."""
+    total = run.get("requests_without_gateway_record")
+    if not total:
+        return "" if total is None else "0"
+    if "without_record_on_faulted_pods" not in v:  # a row written before the count existed
+        return str(total)
+    return f"{total} ({sum(v['without_record_on_faulted_pods'].values())} on faulted pods)"
+
+
 def verify_row(d: dict) -> list:
     """One run under the checks of docs/design.md, section 5.7 (harness/verify.py)."""
     run, fault, v = d["run"], d.get("fault") or {}, d["verification"]
-    holders = fault.get("prefix_holders") or {}
     patterns = v.get("patterns") or {}
     stale, scores = v.get("stale"), v.get("stale_scores")
     reasons = ([] if v["checks_ok"] else ["scenario checks failed"]) + v["problems"]
     return [
         d["file"], _scenario(run), _image(run), run["args"]["seed"],
         "yes" if v["valid"] else "no: " + "; ".join(reasons),
-        _per_pod({pod: sum(1 for h in holders.values() if h == pod) for pod in patterns}, str) if holders else "",
+        _held(v, fault, patterns),
         " ".join(f"{k}={v['after_fault_counts'].get(k, 0)}" for k in ("match", "over", "under", "skip")),
+        _without_record(run, v),
         _per_pod(v.get("faulted_pod_counts") or {},
-                 lambda c: " ".join(f"{k}={c.get(k, 0)}" for k in ("match", "over", "under"))),
-        "" if stale is None else f"{stale['stale']}/{stale['routed']}",
-        "" if stale is None or stale.get("repeat_routed") is None else f"{stale['repeat_over']}/{stale['repeat_routed']}",
+                 lambda c: " ".join(f"{k}={c.get(k, 0)}" for k in ("match", "over", "under", "skip"))),
+        "" if stale is None else _with(f"{stale['stale']}/{stale['routed']}",
+                                       [(stale.get("unclassified"), "unclassified"),
+                                        (stale.get("after_failed"), "after a failed request")]),
+        "" if stale is None or stale.get("repeat_routed") is None else
+        _with(f"{stale['repeat_over']}/{stale['repeat_routed']}", [(stale.get("repeat_unclassified"), "unclassified")]),
         "" if scores is None else f"{sum(1 for s in scores if s['score'] > 0)}/{len(scores)}",
         _per_pod(patterns, _pattern),
     ]
 
 
 VERIFY_HEAD = ["run file", "scenario", "gateway image", "seed", "valid", "prefixes the faulted pod held",
-               "after-fault counts", "on the faulted pod after its restart", "stale / routed (restarted pods)",
-               "later repeats over / routed", "stale scores", "log pattern per faulted pod"]
+               "after-fault counts", "requests without a routing record", "on the faulted pod after its restart",
+               "stale / routed (restarted pods)", "later repeats over / routed", "stale scores",
+               "log pattern per faulted pod"]
 
 
 def table(head: list[str], rows: list[list]) -> str:
