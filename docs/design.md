@@ -453,6 +453,8 @@ Status: **confirmed on 2026-12-04, with four amendments confirmed the same day.*
 3. a run states its arm, and is invalid on another image ("A valid run");
 4. what is reported ("What is reported").
 
+Seven further amendments to the run checks, R1 to R7, were proposed on 2026-12-05 after the checks were reviewed against the runs of both arms. They are in section 5.8 and not decided.
+
 **What is asked.**
 
 - On #3728 a maintainer asked for testing after the fix that shows the described scenarios no longer occur, and for steps a reviewer can follow to reproduce the issue. The comment of 2026-12-04 03:47Z promised the three in-place restarts (container stop, engine crash, StormService image change), with the gateway built from main and from the pull request.
@@ -577,6 +579,156 @@ If time runs short, cut in this order: V6, V7, then V5 to one run per arm. V1 to
 - Constructing a lost first batch (E2) on `H`: it needs iptables in the pod's network namespace, and by reading the fix does not depend on the batch.
 - Alternating the arms run by run: each switch restarts the gateway and resubscribes every engine. Blocks per arm, each starting from recreated engines, keep this out of the runs.
 - An end-to-end test in AIBrix's `test/e2e`: AIBrix has no KV-sync suite there (`test/kv-event-sync-e2e.rst`), and adding one widens the accepted scope.
+
+### 5.8 The run checks of 5.7 after their review
+
+Status: **proposed on 2026-12-05; not decided.** Seven amendments, R1 to R7, to the run checks of section 5.7. None needs a run repeated ("Effect on the 48 runs").
+
+**What was reviewed.** The code that judges a run of section 5.7:
+
+- `harness/verify.py`;
+- the checks each scenario passes to it, and the prefixes it records as held (`harness/scenario.py`);
+- the faults (`harness/faults.py`);
+- the arm runner (`harness/arm.py`);
+- the verification table (`harness/summarize.py`).
+
+Each finding was checked against the gateway source at `c0aa8a82` and the run files of both arms (`runs/arm-b/`, `runs/arm-h/`; not committed).
+
+**Two facts about the gateway that the checks did not account for.**
+
+- **One candidate pod.** When one candidate pod is left, the gateway routes to it without scoring and logs no routing record (`selectTargetPod`, `pkg/plugins/gateway/gateway.go`, the `len(readyPods) == 1` branch after `ApplyLoadImbalanceGate`). One pod is left when the other is NotReady, or when the load-imbalance gate keeps only the least-loaded pods (`ApplyLoadImbalanceGate`, `pkg/plugins/gateway/algorithms/load_balance.go:571`).
+- **Prefix entries at routing time.** On both paths the gateway adds the request's prefix to the target pod's entries when it routes the request, before the engine has it:
+  - `multiStrategyRouter.Route` calls `runPostRouteUpdates` (`pkg/plugins/gateway/algorithms/router.go:408`);
+  - the one-pod path calls `PostRouteUpdate`;
+  - the KV-sync prefix-cache router's `PostRouteUpdate` ends in `AddPrefix` (`pkg/plugins/gateway/algorithms/prefixcache/router.go:587-608`).
+
+  A failed request does not take its entry back: `RemovePrefix` is called only from `pkg/kvevent/manager.go`.
+
+**Requests without a routing record in the 48 runs.** There are 1,088, all in V6, all successful.
+
+- 1,086 went to the other pod while the restarted pod was NotReady.
+- Two went to the restarted pod after it was Ready: requests 269 and 276 of `B` V6 seed 1. The other pod had 15 to 17 requests outstanding against its 0 to 2, so the load-imbalance gate left one pod.
+- Every warm request of the 48 runs has a routing record and is a match.
+
+**R1. A request routed to a faulted pod without a routing record.**
+
+- `harness/verify.py` orders requests by the time of their routing record and drops the others (`_in_routing_order`).
+- Such a request is then missing from:
+  - the stale count;
+  - the counts per faulted pod;
+  - the search for the first request routed to the pod (the log pattern);
+  - the stale scores, where a request that reached the pod should end the search for its prefix ("Stale scores", section 5.7).
+- In `B` V6 seed 1, request 269 was the first for prefix 5 on the restarted pod. The count took request 281 as the first instead: a match, whose `G` = 100 came from request 269. It showed 2 stale of 3 routed instead of 2 of 2 and one unclassified.
+
+| Option | For | Against |
+|---|---|---|
+| (a) Count it, as unclassified. Its time is its send time (this machine's clock, 0.04 to 0.16 s from the node's in these runs); in the sequential scenarios, which record no send time, every request after the warm phase is after the boundary. It takes its prefix's first slot in V6, can be the first request routed to the pod, and ends the stale-score search for its prefix | Treats it like a request that has a record but no score. Every request that reached a faulted pod is accounted for | Orders these requests by another clock. The skew is far below the time from a restart to Ready, tens of seconds, before which a faulted pod gets no request |
+| (b) Keep dropping it, and report how many reached each faulted pod | Smallest change | The count stays wrong where it happens, as in `B` V6 seed 1 |
+| (c) Make the run invalid | Strict | Nothing in such a run is wrong: the gateway routed by load, as configured. `B` V6 seed 1 would need a spare seed, run on the cluster |
+
+Recommendation: (a).
+
+**R2. A failed request routed to a faulted pod.**
+
+- The stale count reads only successful requests.
+- A request that fails on the restarted pod has still left its prefix there (above). So the next request for that prefix on that pod can be over without any entry from before the restart, and it would count as stale.
+- No failed request reached a faulted pod after its boundary in the 48 runs.
+
+| Option | For | Against |
+|---|---|---|
+| (a) Count it as unclassified; it takes its prefix's first slot in V6. In the other scenarios, later requests for that prefix on that pod are reported apart and not counted | Keeps an effect of the gateway's routing-time entries out of the stale count | One more number in the table |
+| (b) Keep as is | No change | A request that fails on the restarted pod in `H` can produce a false stale request |
+
+Recommendation: (a).
+
+**R3. The restart boundary.**
+
+- The boundary is the restarted container's `startedAt`. The pod status gives it in whole seconds, as in every run file, and the container started within the second after it.
+- In `B` V1 seed 0 the boundary lies 0.40 s before the injection, and in `B` V3 seed 0 0.07 s before it.
+- A request routed in that second can still reach the old container, which amendment 1 was written to exclude.
+- No request was routed to a faulted pod in that second in the 48 runs.
+
+| Option | For | Against |
+|---|---|---|
+| (a) `startedAt` plus 1 s, when the restarted container is the engine | Never before the engine's start | Excludes a request routed to the new engine in its first second. None can be: the pod is NotReady until the engine has loaded, tens of seconds later |
+| (b) The later of `startedAt` and the injection | Never before the injection | Can still include up to a second in which the old engine serves |
+
+Recommendation: (a), for V3's per-pod starts too.
+
+V8 restarts the sidecar. The engine keeps its cache and serves throughout, so no request there can reach an old engine, and its boundary stays `startedAt`.
+
+**R4. What the table shows.**
+
+- `harness/summarize.py` shows stale against routed without the unclassified requests.
+- It shows the counts per faulted pod without `skip`.
+- It does not show the number of requests without a routing record, which the run row has.
+
+Proposed: show all three, and R2's requests reported apart. Presentation only.
+
+Recommendation: show them.
+
+**R5. Validity of burst, idle and load: the warm phase's routing records.**
+
+- Their validity reads the engines' counters, not the gateway's records (`checks` in `run_window`, `run_idle` and `run_load`, `harness/scenario.py`). The sequential scenarios require every warm request to be a match (`warm_not_match`).
+- If the gateway's log lines of a run were incomplete, a load run would show no request on the restarted pod, stale 0 of 0 and stale scores 0 of 0. That is the shape of a correct `H` row, and the run would be valid.
+- Not seen: the `H` gateway's log is one 3.1 MB file for the whole arm, not rotated.
+
+| Option | For | Against |
+|---|---|---|
+| (a) Also require every warm request to have a routing record and be a match | Catches a run whose gateway log is incomplete. All 48 runs meet it | None found |
+| (b) Keep | No change | The case above passes as a valid run |
+
+Recommendation: (a).
+
+**R6. The prefixes a restarted pod held, for the stale scores.**
+
+- `prefix_holders` (`harness/scenario.py`) takes the pod that served the last successful warm request of each prefix. Stale scores are read only for those prefixes.
+- That leaves out a prefix the pod served before the fault when another pod served it later. In V6 it also leaves out one the pod gained during the 10 s of load before the restart.
+- In the 48 runs, no restarted pod served a prefix before the injection that is not in its held set.
+
+| Option | For | Against |
+|---|---|---|
+| (a) Every prefix the pod served successfully before the injection | Reads the index for every prefix the pod can hold | None found |
+| (b) Keep | No change | Can leave a stale entry unread |
+
+Recommendation: (a).
+
+**R7. The gateway's configuration in each run.**
+
+- The arm runner checks the gateway's image, auto-blend and log levels once, at its start (`check_gateway`, `harness/arm.py`). Each run's validity checks only the image.
+- A configuration changed in the middle of an arm that keeps the image would pass.
+- Each run row records the gateway's configuration. Within each arm, all 24 are the same.
+
+| Option | For | Against |
+|---|---|---|
+| (a) Each run's validity also checks what `check_gateway` checks: auto-blend on, and `-vmodule=router=4,zmq_client=5` | Covers the whole arm, not only its start. All 48 runs meet it | None found |
+| (b) Keep | No change | A change of configuration within an arm goes unseen |
+
+Recommendation: (a).
+
+**Effect on the 48 runs.**
+
+- **What the run files keep.** They keep what the checks read:
+  - the request records with their routing records;
+  - the gateway's subscription, replay and reset lines (the fault row's `gateway_log`);
+  - the cluster snapshots at the start and the end of each run.
+- **Recomputation with the current code.** Recomputed from the run files, all 48 verification rows equal the stored ones.
+- **Recomputation with R1 to R3 (a).** A recomputation outside the harness changes one row, `B` V6 seed 1:
+  - 2 stale of 2 routed and one unclassified, instead of 2 of 3;
+  - repeats 0 over of 26 and one unclassified, instead of 0 of 25.
+
+  No pass or fail changes, and no stale score or log pattern changes.
+- **R5 to R7 (a).** Every run meets them.
+
+So no run is repeated. The table that counts comes from the harness once the decided amendments are in it. The amendments change only how a stored run is read. Collecting more, for example the gateway's full log in each run, would need new runs, and is not proposed.
+
+The load table's first-batch column (E1) cannot be recomputed from the run files, for example from the boundary instead of the injection. It needs the gateway's `Processed` lines, which the run files do not keep. Section 5.7 does not use it. The `H` gateway's full log is kept with the run files; `B`'s went with its pod.
+
+**Harness changes** (core module; after the decision):
+
+1. A command that recomputes the verification rows of run files from what they store, and `harness.summarize` printing its table from the recomputed rows. The stored rows stay as written, so a run file still shows what was checked when it ran.
+2. The decided amendments, in `harness/verify.py`, so that they apply to the stored runs too, and in `harness/summarize.py` (R4).
+3. Unit tests for each decided amendment, and for two cases no test covers now: an `H` pattern with a reset line, and the arm runner's order of scenarios and setups.
 
 ## 6. Risks
 
