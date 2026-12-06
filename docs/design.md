@@ -747,6 +747,8 @@ The load table's first-batch column (E1) cannot be recomputed from the run files
 
 The verification rows written at run time are the table's only source. The 48 runs above are kept.
 
+Both arms were run again on 2026-12-06: all 48 runs valid, and every scenario meets the pass criterion of section 5.7 (`WORKLOG.md`, 2026-12-06).
+
 **Rejected alternatives.**
 
 - R1 (b), keep dropping requests without a routing record and report their number: the count stays wrong where it happens, as in `B` V6 seed 1. R1 (c), make such a run invalid: nothing in the run is wrong, and `B` V6 seed 1 would need a spare seed on the cluster.
