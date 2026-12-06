@@ -28,14 +28,25 @@ Dated entries, newest first. Failed attempts stay in the log.
 - CI runs `make lint` without build tags. Every file of `pkg/kvevent` carries the `zmq` tag, so `golangci-lint` without tags finds no Go files there: CI does not lint the package.
 - In one `H` load run (seed 2) the load table's "victim's first batch after restart" shows `processed 90`. That batch was logged 51 ms after `crictl stop` and before the new container started: the old engine's last batch. That column (from E1) counts from the injection, not from the container's start as section 5.7 now does. Section 5.7 does not use it.
 
+**Found in the run checks** (`docs/design.md`, section 5.8)
+
+- The run files keep what the checks read. Recomputed from them, all 48 verification rows equal the stored ones.
+- **Two gateway behaviours the checks did not account for:**
+  - When one candidate pod is left, the gateway routes without scoring and logs no routing record (`selectTargetPod`, `gateway.go`).
+  - On every path, it adds a request's prefix to the target pod when it routes the request, failed requests included (`router.go:408`; `prefixcache/router.go:587-608`).
+- **Requests without a routing record.** 1,088 requests, all in V6, have none. Two of them reached the restarted pod after it was Ready (`B` V6 seed 1), because the load-imbalance gate left one pod. The checks drop such requests, so the stale count took a repeat as the first request for its prefix: 2 stale of 3 instead of 2 of 2 and one unclassified.
+- **The restart boundary.** It is `startedAt` in whole seconds, and lies up to a second before the container's start: 0.40 s before the injection in `B` V1 seed 0. No request to a faulted pod fell into that second.
+- **Proposed amendments.** Seven amendments, R1 to R7, are proposed in section 5.8. Recomputed outside the harness, they change that one row and no pass or fail. No run is repeated.
+- **Logs kept.** The `H` gateway's full log is kept with the run files (`runs/arm-h/gateway-plugin-full.log`); `B`'s went with its pod.
+
 **Not done**
 
-- The A/B table from `harness.summarize` and its reading against the pass criterion of section 5.7. Both wait until the run checks they come from (`harness/verify.py`, `harness/faults.py`, `harness/scenario.py`, `harness/arm.py`) are confirmed.
+- The A/B table from `harness.summarize` and its reading against the pass criterion of section 5.7. Both wait until the run checks they come from (`harness/verify.py`, `harness/faults.py`, `harness/scenario.py`, `harness/arm.py`) are confirmed, with the amendments of section 5.8 decided.
 - The reviewer procedure of section 5.7, run on each image; the pull-request text.
 
 **Next**
 
-1. Confirm the run checks, then add the table to this log.
+1. Decide R1 to R7 (section 5.8); put the decided ones and a recompute command in the harness, with tests; then add the table to this log.
 2. Run the reviewer procedure on both images; fetch upstream again; draft the pull request.
 
 ## 2026-12-04 — Harness checks for verifying the #3728 fix
