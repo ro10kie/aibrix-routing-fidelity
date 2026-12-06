@@ -141,6 +141,15 @@ def test_the_fix_needs_the_unsubscribe_first_and_a_replay_from_seq_0():
     assert log_pattern(later, INJECTED, first_routed=None)["pattern"] == "other"
 
 
+def test_a_reset_line_does_not_change_the_pattern_of_the_fix():
+    # Section 5.7: a reset line in H would clear only the new client's
+    # entries; it is reported, and does not fail the run.
+    lines = H_LINES + [line("10:01:40.000000", f"KV event publisher default/{POD} restarted; "
+                                               "resetting sequence and cached view")]
+    p = log_pattern(pod_log_events(lines, POD, 2026), INJECTED, first_routed="2026-12-05T10:01:35+00:00")
+    assert p["pattern"] == "H" and p["resets"] == 1
+
+
 def test_log_pattern_of_main_and_of_a_quiet_pod():
     p = log_pattern(pod_log_events(B_LINES, POD, 2026), INJECTED, first_routed="2026-12-05T10:01:35+00:00")
     assert p["pattern"] == "B" and p["resets"] == 1
