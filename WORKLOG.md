@@ -2,6 +2,47 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-06 — Steps for reviewers of the #3728 fix, run on both images
+
+**Done**
+
+- `repro/engine-restart-window/reviewer.sh`: the cluster procedure of `docs/design.md`, section 5.7 ("Steps for reviewers"), for the pull request's text. What it does:
+  - sends a new prompt twice;
+  - stops the engine container of the pod that served it with `crictl stop` on its node;
+  - once the pod is Ready, sends the prompt again.
+- What it prints:
+  - per request: the target pod, `cached_tokens` and the router's prefix-cache score for each pod;
+  - the gateway's subscription, replay and publisher-reset lines for the restarted pod, in log order with the three routing decisions;
+  - a result line.
+- Run as written on each image, on the kind cluster of section 5.7:
+  - two vLLM 0.34.0 CPU engines, `smollm2-135m`;
+  - auto-blend on, `-vmodule=router=4,zmq_client=5`.
+- Requests 1 and 2, on both images:
+  - request 1 scored 0 on both pods, with `cached_tokens` 0, so the prompt was new;
+  - request 2 went to the same pod, scored 100 there, with `cached_tokens` 768.
+- `B` (`1ec8682d`, image ID `a6c1b6a8bc97`), 16:16Z:
+  - request 3 went to the restarted pod, scored 100, with `cached_tokens` 0;
+  - no `Unsubscribed` or `Subscribed` line for the pod;
+  - the `restarted; resetting` line came 1.06 s after request 3's routing decision.
+- `H` (`c0aa8a82`, image ID `6457fb84f862`), 16:18Z:
+  - `Unsubscribed` came while the pod was NotReady, 43 s after it turned NotReady;
+  - `Subscribed` and `Replayed 0 event batches from seq 0` came as it turned Ready;
+  - on request 3 the restarted pod scored 0; the request went to the other pod, which also scored 0, with `cached_tokens` 0;
+  - no reset line.
+- Command: `KCTX=kind-aibrix-rf repro/engine-restart-window/reviewer.sh`, after `cluster/gateway-image.sh <tag>`. Output in `runs/reviewer/` (not committed).
+- A first `H` run (16:14Z) gave the same result, with `Unsubscribed` 15 s after NotReady. It ran before a change to how the script stops its port-forward on exit.
+
+**Found**
+
+- **The delay before `Unsubscribed` varies.** From NotReady to `Unsubscribed` took 15 s at the container's third restart and 43 s at its fifth.
+  - The line comes with the pod update that carries the new `restartCount`, sent when the new container starts.
+  - The growing delay fits the kubelet's restart back-off. Not checked in the kubelet's log.
+  - The pull request's expected output names the order of the lines, not their timing.
+
+**Next**
+
+1. Fetch upstream again; draft the pull request, with this procedure and its two outputs in its text.
+
 ## 2026-12-06 — Arms B and H of the #3728 verification, run again with the amended checks
 
 **Done**
@@ -113,7 +154,7 @@ The command also prints the per-scenario tables of section 4 and E1; section 5.7
 
 **Next**
 
-1. Run the reviewer procedure of section 5.7 on both images; fetch upstream again; draft the pull request.
+1. ~~Run the reviewer procedure of section 5.7 on both images~~ (done, entry above); fetch upstream again; draft the pull request.
 
 ## 2026-12-06 — The amended run checks: tests that pin them, and R6 revised
 
