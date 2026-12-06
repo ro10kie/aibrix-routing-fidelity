@@ -120,7 +120,7 @@ The command also prints the per-scenario tables of section 4 and E1; section 5.7
 - V1 to V6, `H`:
   - no stale request in any run, and no stale score above 0;
   - the `H` pattern for every faulted pod, with no reset line.
-  - In seven runs no request reached a restarted pod: V1 seeds 0 and 2, V2 seed 1, all three V6 runs, and one of the two pods in each V3 run. There the evidence is the log pattern and the stale scores.
+  - In nine runs, one restarted pod got no request after its restart: V1 seeds 0 and 2, V2 seed 1, all three V6 runs, and one of the two pods in each V3 run. There the evidence is the log pattern and the stale scores.
 - V1 to V6, `B`: at least one stale request and the `B` pattern in every run.
   - V1 and V2: 1 of 4 in each run.
   - V3: 1 of 8.
