@@ -2,6 +2,57 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-07 — The reset gap: duplicate search and a minimal reproduction
+
+The reset's stale route of the eviction results (entry below), taken through section 5.3's step for a divergence that corrects itself: a minimal reproduction with one control, and a duplicate search.
+
+**Duplicate search** (open and closed issues and pull requests of `vllm-project/aibrix`, 2026-12-07; terms `reset_prefix_cache`, `AllBlocksCleared`, `prefix cache reset`, `sleep state backstop`, `CheckSleepStateBackstop`, `idle engine kv event`, `clear prefix cache stale`, `2287`, `engine_sleep_state`, `reset prefix cache routing`)
+
+- #2287 (closed 2026-10-18): "Prefix cache index not invalidated when a vLLM engine clears its prefix cache (reset/OOM/sleep)". Its reproduction is this one: reset pod A's cache, send the same prefix, and it is still routed to A. Its text already notes that vLLM publishes queued events only inside a scheduler step, so an idle engine may never send `AllBlocksCleared`.
+  - It was fixed in two parts. #2385 (merged 2026-07-01) purges a pod's prefixes on `AllBlocksCleared`. #2735 (merged 2026-09-25, "Closes #2287") adds a backstop on the sleep-state metric, which purges when an engine goes from awake to asleep. #2735's text says of the event handler: "It's not complete". Its backstop covers sleep only.
+  - In the thread, one comment asks to "wait until #2290 is implemented" (#2290 is an RFC on control-plane orchestration of sleep mode).
+  - It was closed with a note to reopen it "if the problem persists or anything remains unaddressed".
+- #3728 (this project's issue, closed 2026-12-07 after #3774) has the same shape: stale entries until the engine serves a request. Its fix compares containers' restart counts, which a reset does not change. In its thread a maintainer called the window after a restart "a short, self-correcting window" and low priority unless the reset is missed. A comment there (2026-12-03) already says that an idle engine keeping stale entries is "the limitation #2287 described".
+- #2420 (closed 2026-10-19, "[Testing] vllm sleep/wakeup testing") calls `POST /reset_prefix_cache` after waking an engine from sleep level 2.
+- No open issue or pull request tracks a reset of an awake engine. Related only: #3108 (a ModelClaim crash).
+- Who can reach the reset: vLLM serves it only in development mode, and logs a warning that development endpoints should not be used in production. AIBrix's own runtime starts engines with `VLLM_SERVER_DEV_MODE=1` by default, to serve `/sleep` and `/wake_up` (`python/aibrix/aibrix/runtime/model_runtime.py`). Nothing in AIBrix's code calls `/reset_prefix_cache`.
+- AIBrix's contribution rules and bug template, read again at upstream main `d7c5fccc`: unchanged on these points (issue first; `triage/accepted` before any pull request). Main moved from `1d3b1b00` by two commits (#3769, #3770) that touch none of the gateway paths involved.
+
+**Reproduction**
+
+- `repro/reset-idle-engine/repro.sh`:
+  1. sends a new prompt twice through the gateway, and stops unless the second request reused the first one's prefix on the same pod (A);
+  2. resets A's prefix cache with `POST /reset_prefix_cache`, from inside the pod, and stops unless the answer is `{"success":true}`;
+  3. 13 s later, with no request through the gateway in between, sends the prompt again (request 3), and 3 s after that once more (request 4).
+- With `MODE=control`, one unrelated request goes straight to A's engine 10 s after the reset. By reading vLLM, it makes A run a scheduler step, which publishes `AllBlocksCleared`; the eviction runs (entry below) saw that event arrive in the batch of the step that followed a reset.
+- It prints, for each request, the pod it went to, `cached_tokens`, and the router's raw prefix-cache and load-balance scores per pod. A run whose reset failed, whose request 2 missed, or whose request 3 has no prefix-cache score for A is reported as inconclusive.
+- Setup: AIBrix `1d3b1b00` (gateway image ID `1e0e4450bb2a`), `cluster/aibrix-kvsync-blend` (default auto-blend, `-vmodule=router=4`); the two vLLM 0.34.0 CPU engines of `cluster/vllm` (SmolLM2-135M-Instruct) with `VLLM_SERVER_DEV_MODE=1` added (`kubectl set env`, removed afterwards). kind `v1.32.0`, one node. No GPU.
+- Command: `KCTX=kind-aibrix-rf MODE=<stale|control> repro/reset-idle-engine/repro.sh`, three runs of each mode, alternating. Output in `runs/20261207T2226*` to `T2229*`, `-repro-reset-idle-engine-<mode>.txt` (not committed).
+
+| Mode | Runs | Request 2 | Request 3 | Request 4 |
+|---|---|---|---|---|
+| stale | 3 | routed to A, A scored 100, `cached_tokens` 768 | 3 of 3: routed to A, A scored 100, `cached_tokens` 0 | routed to A, A scored 100, `cached_tokens` 768 |
+| control | 3 | the same | 3 of 3: A scored 0 (both pods 0; routed to A by the tie-break), `cached_tokens` 0 | the same as stale |
+
+- Both pods' raw load-balance score was 0 on every request, so on request 3 of the stale runs the prefix-cache score alone decided the route.
+- So at `1d3b1b00` the reproduction of #2287 still routes the first request after a reset of an awake, idle engine to that engine on its old entries. After that request the view is right again (request 4), and one request to the engine beforehand is enough to clear the entries (control).
+- In these runs the other pod never held the prompt, so the stale route cost no extra miss: request 3 had nothing to reuse on either pod. A case where another pod holds the prefix, a mis-route, was not run.
+- An earlier version of the script ran three times in each mode at 22:14Z to 22:17Z with the same outcome (stale: 3 of 3; control: 3 of 3, request 3 routed to the other pod each time). It did not check that the reset succeeded or that request 2 hit, and its control waited 13 s instead of the stale mode's 10 s. A review found these gaps; the script was fixed and run again.
+
+**Not verified**
+
+- Idle times other than 13 s. By reading, the entries stay until a request reaches the engine, or until the sync index drops them after 20 minutes without use.
+- Other ways vLLM resets an awake engine's cache: a pause that clears the cache, the checkpoint drain path. By reading only (`vllm/v1/engine/core.py`).
+- Concurrent requests after a reset, SGLang engines, GPU engines, vLLM main.
+- A fix. By reading, it needs a signal other than the event, such as a reset count in the engine's metrics; a search of vLLM 0.34.0 for one found none, and it was not exhaustive.
+
+The engines and the gateway were put back as `cluster/vllm/up.sh` leaves them.
+
+**Next**
+
+1. Whether to file this: a new issue that refers to #2287, or a comment on #2287 asking to reopen it. The #3728 thread is the maintainers' recent view of such a window.
+2. Item 3 of section 5.9: the Modal spike.
+
 ## 2026-12-07 — Eviction results: the view stays correct; a reset gives one stale route
 
 The six runs of `docs/design.md`, section 5.10, from 21:49Z to 22:02Z.
