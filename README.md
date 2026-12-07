@@ -24,7 +24,11 @@ No table here yet. The numbers of the #3728 verification are in `WORKLOG.md` (20
 
 ## Reproducing
 
-Prerequisites: Docker Desktop, kind, kubectl, make and [uv](https://docs.astral.sh/uv/), plus an AIBrix checkout in `../aibrix` at the pinned commit `1ec8682d404d`, the base of the #3728 fix (`cluster/up.sh` refuses any other commit):
+Prerequisites:
+
+- An arm64 host (the engine image is `vllm/vllm-openai-cpu:v0.34.0-arm64`), with about 10 GiB of memory for Docker: two engines used about 8.3 of 9.7 GiB (`docs/design.md`, section 5.1).
+- Docker Desktop, kind, kubectl, make and [uv](https://docs.astral.sh/uv/).
+- An AIBrix checkout in `../aibrix` at the pinned commit `1ec8682d404d`, the base of the #3728 fix. `cluster/up.sh` refuses any other commit and a checkout with local changes.
 
 ```bash
 git -C ../aibrix checkout 1ec8682d404d
@@ -36,15 +40,17 @@ The harness's own tests need no cluster:
 uv run pytest
 ```
 
-Local cluster (kind, the AIBrix control plane, and three mocked vLLM engines):
+Local cluster: kind, the AIBrix control plane, and three mocked vLLM engines. `cluster/up.sh` builds the images at the pin, tagged with its full SHA and `nightly`, and `kind` makes `kind-aibrix-rf` the current kubectl context, which the commands below use.
 
 ```bash
-cluster/up.sh      # create the cluster, build images from ../aibrix, install
-cluster/smoke.sh   # send one request through the gateway
-cluster/down.sh    # delete the cluster
+cluster/up.sh
 ```
 
-Two vLLM CPU engines that publish KV events, with KV-event sync turned on in the gateway (`vllm/vllm-openai-cpu:v0.34.0-arm64`; the setup of `docs/design.md`, section 5.1):
+```bash
+cluster/smoke.sh
+```
+
+Two vLLM CPU engines that publish KV events, with KV-event sync turned on in the gateway (the setup of `docs/design.md`, section 5.1):
 
 ```bash
 cluster/vllm/up.sh
@@ -52,9 +58,19 @@ cluster/vllm/up.sh
 
 The #3728 defect:
 
-- `repro/engine-restart-window/reviewer.sh`: one in-place engine restart and the gateway's routing before and after it. It needs auto-blend at its defaults, which `cluster/vllm/up.sh` turns off; switch the gateway first with `kubectl apply -k cluster/aibrix-kvsync-blend --server-side --force-conflicts`. Its header says what to expect on the base and with the fix.
-- `repro/engine-restart-window/run-unit-test.sh ../aibrix`: the reproduction as a Go test, run in Docker because it needs libzmq. It fails at the pin.
-- The verification of the fix (`docs/design.md`, section 5.7): one arm per gateway image, then the table.
+- `repro/engine-restart-window/reviewer.sh`: one in-place engine restart and the gateway's routing before and after it. It needs auto-blend at its defaults, which `cluster/vllm/up.sh` turns off, so switch the gateway first:
+
+  ```bash
+  kubectl apply -k cluster/aibrix-kvsync-blend --server-side --force-conflicts && kubectl -n aibrix-system rollout status deployment/aibrix-gateway-plugins
+  ```
+
+  Its header says what to expect. It was written before the fix was merged, so the behaviour it labels "main" is the base `1ec8682d`'s; AIBrix main includes the fix since 2026-12-07.
+- `repro/engine-restart-window/run-unit-test.sh ../aibrix`: the reproduction as a Go test (`TestReproEngineRestartInPlacePurgesPrefixes`), run in Docker because it needs libzmq. It fails at the pin.
+- The verification of the fix (`docs/design.md`, section 5.7): one arm per gateway image, then the table. The arms ran `aibrix/gateway-plugins:<full SHA>` images of the base `1ec8682d` and of the pull request's head `c0aa8a82`. `cluster/up.sh` builds the first. For the second, fetch the head, build it, and return to the pin:
+
+  ```bash
+  git -C ../aibrix fetch https://github.com/vllm-project/aibrix.git pull/3774/head && git -C ../aibrix checkout c0aa8a82577beba12ca0d7031c883a85d8244ccf && make -C ../aibrix docker-build-gateway-plugins IS_MAIN_BRANCH=false && git -C ../aibrix checkout 1ec8682d404d
+  ```
 
   ```bash
   uv run python -m harness.arm --gateway-image <tag> --out runs/arm-<name>
@@ -68,11 +84,18 @@ The #3728 defect:
 
 Four other leads, reproduced but not filed (`WORKLOG.md`, 2026-12-03): `repro/kv-sync-guide-config/`, `repro/inplace-fallback/`, `repro/vllm-kv-event-flags/` and `repro/mock-tokenize-empty-prompt/`, each run with its `repro.sh`.
 
+Delete the cluster when done:
+
+```bash
+cluster/down.sh
+```
+
 ## Verification
 
 - The harness's comparison and run checks are unit-tested (`uv run pytest`, no cluster needed).
 - Each run file of the #3728 verification records the gateway image and image ID, the pod states around the fault, and a verification row. A run counts only if its checks pass (`docs/design.md`, sections 5.7 and 5.8); `harness.summarize` shows each run's checks next to its counts.
-- The #3728 fix was compared with its base on the same cluster, with only the gateway image different, 3 runs per scenario on each image. The regression test fails at the base for the expected reason (`purges = []`) and passes with the fix.
+- The #3728 fix was compared with its base on the same cluster, with only the gateway image different, 3 runs per scenario on each image.
+- The fix's regression test, `TestManagerPodUpdateContainerRestart` in AIBrix's `pkg/kvevent/manager_update_subscription_test.go`, fails at the base for the expected reason (`purges = []`) in its three restart cases and passes with the fix.
 - Every measurement in `WORKLOG.md` states the AIBrix commit, the cluster setup and the number of runs.
 
 ## License

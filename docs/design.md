@@ -442,8 +442,8 @@ Recommendation: (a).
 
 - D1 (b), only the engine container: rejected because nothing in AIBrix names the engine container, and a wrong match misses the restart that the fix is for.
 - D1 (c), every container except `aibrix-runtime`: rejected because a container of that name runs the engines in AIBrix's ModelClaim sample, so skipping it misses their restarts. The pull request says that not purging on a runtime sidecar's restart needs a marker other than the container name.
-- D2 (b), the pod UID: rejected for this fix because its case has no reproduction and no possible cluster evidence, and it lies outside the accepted direction. It stays a possible follow-up; the posted pull request does not name it (`WORKLOG.md`, 2026-12-07).
-- D3 (b), only an increase: rejected because it misses a count reset to 0 after a node restart. D3 (c), `containerID`: rejected because it is not the accepted direction and, in the reproduced cases, adds nothing to `restartCount`. The one case it would add, the node reboot of D3 (a), is not reproduced; the posted pull request does not mention it, and `containerID` stays a possible follow-up.
+- D2 (b), the pod UID: rejected for this fix because its case has no reproduction and no possible cluster evidence, and it lies outside the accepted direction. It stays a possible follow-up. The posted pull request says the UID is not compared, but neither describes its case nor offers it as a follow-up (`WORKLOG.md`, 2026-12-07).
+- D3 (b), only an increase: rejected because it misses a count reset to 0 after a node restart. D3 (c), `containerID`: rejected because it is not the accepted direction and, in the reproduced cases, adds nothing to `restartCount`. The one case it would add, the node reboot of D3 (a), is not reproduced. The posted pull request says `containerID` is not compared but does not mention that case; `containerID` stays a possible follow-up.
 - D4 (b), the whole list as one key: rejected because a starting pod's first statuses would count as a change. That is harmless, but the rule is harder to state and to test.
 
 ### 5.7 Verifying the fix for #3728 on the cluster
@@ -568,7 +568,7 @@ In both arms the order follows the engine setups: the `cluster/vllm` engines (V1
 
 If time runs short, cut in this order: V6, V7, then V5 to one run per arm. V1 to V4 and V8 stay: V1 to V3 were promised on the issue, V4 is its largest number, and V8 tests the one behaviour the fix adds.
 
-**Not covered.** The posted pull request states only the first item; the others were left out of its text (`WORKLOG.md`, 2026-12-07):
+**Not covered.** The posted pull request states the first item as not tested. It touches the fourth and sixth only where it describes the change (a count reset to 0 counts; the pod UID is not compared). The others were left out of its text (`WORKLOG.md`, 2026-12-07):
 
 - three or more engines, GPU engines, SGLang, more than one node;
 - an OOM kill or a failed liveness probe (V2 stands in for a crash);
