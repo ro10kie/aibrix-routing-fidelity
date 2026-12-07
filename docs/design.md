@@ -858,12 +858,12 @@ Decision: (a), behind a spike of at most half a day. The spike is a check of the
 | Only 5 fails | The validation runs on Modal. Its restart scenario is then a restart inside a container, which the gateway sees only through the sequence reset; it is reported as that, not as an in-place container restart |
 | Any of 1 to 4 fails | The validation on GPU engines is not run in this checkpoint, and is reported as not done with the spike's result. It is taken up with (b) if a GPU machine becomes available |
 
-*P4b. The GPU type.* Modal's prices on 2026-12-07 are per second; per hour they are L4 $0.74, A10 $0.99, L40S $1.99, A100 40 GB $2.19, A100 80 GB $2.69. Larger GPUs are not considered.
+*P4b. The GPU type.* Modal's prices on 2026-12-07 are per second; per hour they are L4 $0.74, A10 $0.99, L40S $1.99, A100 40 GB $2.19, A100 80 GB $2.69, H100 $4.29.
 
 - A faster GPU shortens prefill and decode, so each request finishes sooner.
 - It does not shorten the waits in the scenarios (an engine's start after a restart, readiness, settle and idle periods), which took most of the time of the laptop's runs, nor the setup of P4a.
 - For the cost of a wrong route, the GPU is part of the result: the cached and uncached times of the same request differ by GPU, so the number names its GPU.
-- Rough cost of the validation, assuming about eight hours with both engines up: about $12 on L4, $43 on A100 80 GB. An estimate.
+- Rough cost of the validation, assuming about eight hours with both engines up: about $12 on L4, $43 on A100 80 GB, $69 on H100. An estimate.
 
 | Option | For | Against |
 |---|---|---|
@@ -871,7 +871,7 @@ Decision: (a), behind a spike of at most half a day. The spike is a check of the
 | (b) L4 for the validation; the cost of a wrong route on L4 and on one larger GPU (A100 80 GB) | The cost shown on two GPU classes, for about an hour of the larger GPU | One more setup |
 | (c) A larger GPU for everything | Shorter request times | The waits dominate the validation's time, so little time is saved, at several times the price |
 
-Decision: (b). The run on an A100 80 GB is an addition to the two small GPUs of section 2 and to the measurement of section 5.4. A short timing run on L4 shows whether the GPU is what limits the validation's speed; if it is, the validation moves to an L40S or an A100.
+Decision: (b). The run on an A100 80 GB is an addition to the two small GPUs of section 2 and to the measurement of section 5.4. A short timing run on L4 shows whether the GPU is what limits the validation's speed; if it is, the validation moves to a faster GPU, chosen by that run.
 
 **P5. Optimisations.** Each has a Go benchmark run with `-count=10` and compared with `benchstat`. Each is filed as an issue first and implemented after `triage/accepted`.
 
