@@ -936,7 +936,7 @@ What is confirmed before any number: for P2 to P5, the scenario or benchmark, wh
 
 ### 5.10 Eviction: the protocol
 
-Status: **confirmed on 2026-12-07.** Item 2 of the order in section 5.9.
+Status: **confirmed on 2026-12-07; run the same day** (`WORKLOG.md`, 2026-12-07, "Eviction results"). Item 2 of the order in section 5.9.
 
 **What was read and checked first.** vLLM 0.34.0, from the engine image `vllm/vllm-openai-cpu:v0.34.0-arm64`; AIBrix at the pin `1d3b1b00`.
 
