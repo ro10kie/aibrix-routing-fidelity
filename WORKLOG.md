@@ -2,6 +2,24 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-07 — vllm-project/aibrix#3774 merged
+
+**Done**
+
+- #3774 was squash-merged into AIBrix main at 06:53Z as `4aa5a934b66793b067523d581860201c08f77dd2`, unchanged from head `c0aa8a82`; the commit message says `Fixes #3728`.
+- CI ran after the review and passed: Go Lint and Unit Tests, Go Integration Tests, Installation E2E Tests, Installation Smoke / Helm, envoy-contracts, DCO and the docs build.
+- Review: one maintainer approval with no requested changes. It ran `go test -race -tags=zmq ./pkg/kvevent/` at the head. It agreed with counting every container, sidecars included, and with comparing only containers that both updates report. On the bot's high-priority suggestion (treat a container status that appears or disappears as a restart), it noted that this would purge on a pod's first status update, with no case that needs it.
+- Not resolved by the merge: the reply to the issue's open question on a supervisor restart inside a container, and to the point on a lost first event batch. Both were left out of the posted text.
+
+**Not verified**
+
+- #3728 was still open at 13:53Z, seven hours after the merge, although GitHub lists #3774 as closing it.
+
+**Next**
+
+1. Correct the node-restart wording in `docs/design.md`, section 5.6.
+2. Checkpoint 2 work: event replay and eviction in the harness, routing overhead versus fleet size, real engines on two small GPUs, an optimisation, the blog post draft.
+
 ## 2026-12-07 — Pull request for #3728 opened as vllm-project/aibrix#3774
 
 **Done**
