@@ -28,7 +28,7 @@ Schedule: two checkpoints, 2026-11-28 to 12-04 and 12-05 to 12-13. Until 2026-11
 | 1 | 11-28 to 12-04 | AIBrix runs locally; vLLM CPU spike done; harness replays shared-prefix requests and injects restarts; the two candidate defects (section 7) verified or rejected; issues filed for the confirmed ones |
 | 2 | 12-05 to 12-13 | Harness injects event replay and eviction; fixes for accepted issues submitted; validated against real engines on two small GPUs; one or two measured optimisations; routing overhead versus fleet size using mock instances; draft of the blog post |
 
-The order of the fault work in checkpoint 2, and one measurement added to its GPU run, are in section 5.4.
+The order of the fault work in checkpoint 2, and one measurement added to its GPU run, are in section 5.4. Section 5.9 (decided on 2026-12-07) sets the AIBrix commit checkpoint 2 runs on, how each of its items is done and in what order, and what is left narrower than this table says.
 
 ## 3. How the gateway learns engine state
 
@@ -275,6 +275,7 @@ Status: **decided by the owner on 2026-11-28: follow the recommendation below.**
   - If it works, the checkpoint-1 harness compares the gateway against real CPU engines.
   - If it does not, fall back to option (1) and record why in `WORKLOG.md`. In that case the restart candidate (section 7) may be checked on one rented L4 within checkpoint 1's GPU limit.
 - Checkpoint 2: build option (4) as the injector for event replay, duplicates and gaps, which checkpoint 2 already calls for. Validate its protocol against the real engine from option (2) or from the rented GPUs.
+  - *Changed on 2026-12-07 (section 5.9, P2):* checkpoint 2 loses real batches through connection blackouts instead, and option (4) is not built. If those runs show something the blackouts cannot explain, a relay in front of the real engines is taken up.
 - Do not pursue option (3) unless a later need comes up; if it does, it must replace another item.
 
 **Effect on checkpoint 1.** This analysis was made on 2026-11-28 against the first wording of the checkpoint: AIBrix runs locally; reading notes are done; the harness replays shared-prefix requests; first accepted issue or small PR.
@@ -306,6 +307,8 @@ On 2026-11-30 checkpoint 1 gained restart injection and verifying the two candid
 Status: **decided on 2026-11-30: (a) Python, as recommended below.**
 
 The language covers the harness only: workload replay, fault injection, the fake publisher of checkpoint 2, and the comparison against engine state. Fixes, regression tests and Go benchmarks go into the AIBrix fork and are Go in any case.
+
+*Note of 2026-12-07:* checkpoint 2 builds no fake publisher (section 5.9, P2). The deciding reason below, independence from the gateway's code, does not depend on it.
 
 | Option | For | Against |
 |---|---|---|
@@ -363,10 +366,12 @@ So the window is filed (#3728). One case is left open: a prefix held by two pods
 Status: **decided on 2026-12-03.** The protocol of the cost measurement is not written yet; it is confirmed before it runs.
 
 - **Order.** Checkpoint 2 takes its faults by question 1 of section 5.3: how long a wrong view would last. Engine-side eviction and lost or replayed event batches come first. By reading, a removal the gateway misses has no later event that corrects it: the entry stays until that prefix's next routed request, or until it expires after 20 minutes (the code paths of section 4, "What a lost seq 0 would cost"). Not verified; these paths are read again before the scenarios are designed.
+  - *Read again on 2026-12-07 (section 5.9, finding 3):* a later batch from the same engine does correct it. That batch reveals the gap, and the replay supplies the missed removal. The entry stays wrong only while no later batch arrives. By reading; not run.
 - **The load view.** The question in section 1 includes the gateway's view of load. Section 3 still has a TODO for that path, and no checkpoint lists it. It is not added. If it is taken up, it replaces one of the two optimisations.
 - **The cost of a wrong route.** The GPU run of checkpoint 2 also measures what one wrong route costs: the time to first token of the same request with its prefix cached and with it not cached, on a real model on a rented GPU.
   - This is the number that says how much a divergence matters. The laptop cannot produce it: timings on the CPU engines are not claimed as latency results (`WORKLOG.md`, 2026-12-01).
   - It uses the engines and the budget of the GPU validation. It is one measurement on one engine, not a throughput claim (section 2).
+  - *Changed on 2026-12-07 (section 5.9, P4):* it runs on one engine on Modal, apart from the validation, on an L4 and on an A100 80 GB.
   - If GPU time runs short, it comes before repeating the laptop's scenarios on GPU.
 
 **Rejected alternatives.**
@@ -764,6 +769,170 @@ Both arms were run again on 2026-12-06: all 48 runs valid, and every scenario me
   - What it would have given: every amendment can be recomputed from the run files, and with the current code all 48 rows recompute identically.
   - Why it was rejected: running both arms again exercises the amended checks on the cluster from start to end, and leaves the rows written at run time as the table's only source.
   - What the rerun costs: about three hours of the local cluster and no money.
+
+### 5.9 Checkpoint 2: scope, order, and the AIBrix commit
+
+Status: **decided on 2026-12-07.** P1 (b). P2 (a). P3 (a). P4a (a), behind a spike. P4b (b). P5 (c), as a half-day profile first. P6: the leads stay on hold. What this leaves narrower than sections 2 and 5.1 planned is listed under "Narrower than planned".
+
+**Where checkpoint 2 stands.** Of its items in section 2:
+
+- Fixes for accepted issues submitted: done. The fix for #3728 was merged as #3774 on 2026-12-07.
+- Not started: event replay and eviction in the harness; validation against real engines on GPUs, with the cost of a wrong route (section 5.4); one or two measured optimisations; routing overhead against fleet size; the draft of the blog post.
+
+**Found while planning.** Read on 2026-12-07 at upstream main `1d3b1b00`.
+
+1. **Upstream already measures routing cost against fleet size, in process.**
+   - `pkg/plugins/gateway/algorithms/fleet_routing_benchmark_test.go` measures "how the per-request routing cost grows with the number of ready replicas" for RFC #3188 (open since 2026-10-19). It covers least-request, load-balance and prefix-cache at 50, 500 and 2,000 synthetic pods.
+   - `BenchmarkPrefixCandidateScores` (`algorithms/prefixcache/seeded_match_benchmark_test.go`) covers the prefix-cache scorer with KV-event sync on and off, at the same sizes.
+   - `algorithms/candidatesim/RESULTS.md` tables CPU time and allocations per request at 300 to 2,000 pods.
+   - A candidate stage bounds the work per request: `AIBRIX_ROUTING_CANDIDATE_K`, default 64 (`pkg/plugins/gateway/ENV_VARS.md`).
+   - None of these runs a gateway with real pods. The end-to-end cases of the first file run prefix-cache without KV-event sync; only `BenchmarkPrefixCandidateScores` runs the sync index, at the scorer's level.
+   - How many mock pods the laptop's cluster holds was not measured; it has run three. From the VM's memory the estimate is tens.
+2. **Upstream is optimising the request path.** Since 2026-09 it has merged a series of changes that cut the cost of routing a request, among them #3254, #3343, #3353, #3553 and #3775, and of the ext_proc path around it (#3747, #3748). #3747, #3748 and #3775 came after the pin `1ec8682d`. In the same period, 19 of the 23 commits that touch `pkg/cache/kvcache`, `pkg/kvevent` and `pkg/utils/syncprefixcacheindexer` are correctness fixes, and none changes event decoding or the application of events for speed (#3089 changes `MatchPrefix`, the lookup made when a request is routed). An optimisation from outside needs an accepted issue before its pull request (AIBrix `CONTRIBUTING.md`). #3728 took about 30 hours from filing to `triage/accepted`.
+3. **The fault paths already have recovery mechanisms.** By reading the code and its comments; not run.
+   - `AllBlocksCleared`, sent when an engine wipes its prefix cache, purges the pod's entries (`pkg/kvevent/handler.go:159`, #2287). The handler's comment notes that vLLM flushes queued events only from inside a scheduler step, so an idle or sleeping engine may never emit it, and that ZMQ delivery is lossy. A backstop purges a pod whose sleep-state metric shows that it went to sleep (`CheckSleepStateBackstop`, `pkg/kvevent/manager.go`, #2735). By inference, an engine that is idle but awake emits the event at its next scheduler step, that is, with its next request.
+   - A batch that arrives ahead of the next expected sequence is held, and the missing ones are asked for again from the engine's buffer (`applyEventBatch`, `pkg/cache/kvcache/zmq_client.go`). A gap that cannot be repaired clears the pod's cached view: when the held batches outgrow their buffer (`maxPendingBatches`), the stream continues from the newest batch; when a replay ran and left the gap open, from the oldest held batch (`recoverStalledGap`).
+   - A batch at or below the last applied sequence is skipped as a duplicate. The exception is a live batch with sequence 0 after earlier traffic, which is taken as a publisher restart and clears the view (the reset of section 4).
+   - Upstream's unit tests feed the client duplicated, stale, out-of-order and unrepairable streams (`TestZMQClientDropsDuplicateAndStaleBatches`, `TestZMQClientBuffersOutOfOrderBatches`, `TestZMQClientDropsStaleReplayBatch`, `pkg/cache/kvcache/fault_injection_test.go`).
+   - So the expected outcomes are a window until the engine's next batch, as with #3728, or a cleared view (under-estimates). A lasting over-estimate needs a removal that is lost with no later batch to reveal the loss.
+4. **On 2026-12-07 only Modal could be used for GPUs.**
+   - No GPU machine could be rented. A new Google Cloud project had `GPUs (all regions)` at 0, which caps every region, and a new AWS account had `Running On-Demand G and VT instances` at 0 vCPUs. Requests to raise them were refused the same day; Google's refusal allows a new request after 48 hours. Lambda could not be used either; the reason was not recorded.
+   - Modal needs no quota. Its documentation gives TCP tunnels: `modal.forward(port, unencrypted=True)` returns a host and a random port (tunnels guide, read on 2026-12-07). It does not say whether one container can open several tunnels, and it says nothing about Docker or Kubernetes inside its containers.
+
+**P1. The AIBrix commit.**
+
+| Option | For | Against |
+|---|---|---|
+| (a) `1ec8682d`, the pin until now. Its controller and gateway images are built | No build. The same code as every run since 2026-12-04, so new runs compare directly with the #3728 arms | The gateway still has the #3728 defect. A scenario in which an engine container restarts in place, planned or not (for example an engine killed for memory), shows the known window, which then has to be told apart from a new divergence. A finding must be reproduced again on main before an issue. The routing code has changed since (#3775 in `router.go` and `routeutil/normalize.go`; #3734, canary routing, in `gateway.go`), so fleet-size numbers would describe replaced code |
+| (b) `1d3b1b00`, upstream main on 2026-12-07, which contains the fix `4aa5a934` | What upstream ships now. With the restart defect fixed, a divergence seen is new. A finding is already on the commit an issue would name. Between the two commits the KV-event code changed only by the fix (`pkg/kvevent/manager.go`); `pkg/cache/kvcache` and `pkg/utils/syncprefixcacheindexer` did not change, nor did the format of the routing record the harness reads (`Multi-strategy routing decision`, `router.go`) | The images are built again from scratch; the local build cache was cleared. The first `cluster/up.sh` took about 18 minutes, pulls included. The harness's parsers are checked again on the new gateway in a smoke run. New results no longer share a commit with the #3728 arms; each number states its own. Main keeps moving, so the pin is set once for the checkpoint |
+| (c) The cluster at `1ec8682d`, with the gateway image of `c0aa8a82`, the head of #3774 (`1ec8682d` plus the fix; built; GitHub keeps it as `pull/3774/head`, a fetch that was not run) | No build. The fix is in. The base of every run since 2026-12-04 | Not a commit of main: the merge `4aa5a934` carries the same change on a later base. As in (a), the routing code is the replaced one, and a finding is checked again on main before an issue |
+| (d) The fault work as in (c); the fleet-size benchmarks (P3) at `1d3b1b00`, which need the checkout, not the cluster | No rebuild of the cluster. The benchmarks run on current routing code | Two commits in one checkpoint. A fault finding is still checked again on main before an issue |
+
+Decision: (b). A defect found here has to be shown on main before it is filed, and the known restart window must not mix with new faults.
+
+**P2. The fault work: eviction, and lost events.** Each scenario's protocol, and what counts as a divergence in it, is written in this section and confirmed before any run counts. The three types of section 4 stay. Type 3, a mis-route, needs a record of what every engine holds, which section 4 planned for this checkpoint.
+
+| Option | For | Against |
+|---|---|---|
+| (a) Eviction: engines with a KV cache small enough for a run to fill (`--num-gpu-blocks-override`, if the CPU backend honours it; to check); warm K prefixes, fill the cache with new prompts, send each warmed prefix again. A variant resets the whole cache (`/reset_prefix_cache`; to check that vLLM 0.34.0 serves it). A passive harness subscriber to each engine's PUB socket keeps each engine's block set, for type 3; `E` stays the engine's own count. Lost events: the gateway's connection to an engine's PUB port is reset and refused for a while (iptables in the pod's network namespace on the kind node, as planned for E2 in section 4) while the engine stores or evicts blocks. Variants: the replay port refused too, so the gap cannot be repaired; the loss at the end of activity, so no later batch reveals it. Effort: eviction 1.5 to 2 days, lost events 1 to 1.5 days | Real engine events throughout, and the path from engine to gateway is left as deployed. It constructs the case finding 3 points to: a lost removal that nothing reveals | A loss covers every batch of the blackout; one batch cannot be targeted. Duplicated and reordered batches are not constructed |
+| (b) The same scenarios through a relay in each engine pod: the engine publishes on other ports, and the relay, on 5557 and 5558, forwards batches and replays, and drops, duplicates, reorders or refuses them on command. It also records what the engine published. About 3 to 3.5 days for both | One batch can be targeted. Duplicates and reordering are covered | A hop between engine and gateway that no deployment has. The relay's replay must follow vLLM's protocol (`vllm/distributed/kv_events.py`) and be checked against direct runs first. More code |
+
+Decision: (a), eviction first.
+
+- This replaces the checkpoint 2 part of section 5.1's recommendation, a fake publisher (its option (4)) for replay, duplicates and gaps. The fake publisher is not built: its events are synthetic, and the relay of (b) would give the same control over real ones.
+- A blackout loses real batches and makes the gateway use its gap replay. It does not send a batch twice or out of order. Those streams are handled by sequence number and are covered by upstream's unit tests (finding 3).
+- If a lost-event run shows something the blackouts cannot explain, the relay of (b) is taken up.
+
+**P3. Routing overhead against fleet size.**
+
+| Option | For | Against |
+|---|---|---|
+| (a) Upstream's in-process benchmarks (finding 1) at the pinned commit with `-count=10`, compared with `benchstat`, cost plotted against fleet size by a script here. Run with the cluster stopped, so that the benchmarks have the machine to themselves. About half a day | Sizes up to 2,000 pods, on stated hardware | The benchmark code is upstream's. No running gateway. KV-event sync is on only in the scorer-level benchmark (finding 1) |
+| (b) A running gateway on the kind cluster with N mock pods, N up to what the laptop holds, read from the routing time the gateway logs for each request (`routing_time_taken`, `pkg/plugins/gateway/gateway_req_body.go`). 1 to 1.5 days | What section 2 names, mock instances, behind a running gateway | N is limited by the laptop, by estimate to tens (finding 1). The mocks publish no KV events, so the KV-sync path is not exercised |
+| (c) Both, at the same commit | The running gateway at the sizes the laptop holds, and the in-process curve beyond them | Both efforts |
+
+Decision: (a). The post names the benchmarks as upstream's.
+
+**P4. The GPU work.** Both measurements stay: the validation of the laptop's scenarios against real engines on GPUs (section 2), and the cost of a wrong route (section 5.4). The model, prompt lengths and repetitions are part of each protocol, confirmed before it runs.
+
+The cost of a wrong route is one measurement on one engine (section 5.4). It needs no gateway and no tunnel, so here it runs apart from the validation and does not depend on P4a.
+
+*P4a. How engines on GPUs reach the gateway.* The gateway subscribes to each engine at its pod IP (section 3), so an engine has to appear as a pod of the cluster, with its HTTP port and both ZMQ ports.
+
+| Option | For | Against |
+|---|---|---|
+| (a) Engines on Modal, the cluster on the laptop. Each engine's three ports are exposed through Modal TCP tunnels (finding 4). In the cluster, a stand-in pod per engine carries the engine labels and forwards its ports 8000, 5557 and 5558 to the tunnels. Its container exits when the remote engine stops answering, so that the kubelet restarts it in place and the gateway sees a restart count rise, as for an engine container. Not tried | The only GPUs available (finding 4). The cluster and the harness stay as they are, apart from the engine manifest. Engines no longer use the laptop's memory, so more than two fit | Three tunnels from one container are not documented. The restart is an approximation: the stand-in restarts some time after the engine stops, and the engine is not a container of the pod. Requests and events cross the internet between the laptop and Modal, so timings taken through the gateway are not usable; the comparisons use no timings. An unencrypted tunnel exposes the engine's HTTP and ZMQ ports on a public host and port, so tunnels are open only while a run lasts |
+| (b) Kubernetes on a rented GPU machine: kind or k3s on a VM with two GPUs and NVIDIA's container runtime, set up by the same scripts with a GPU engine image | The laptop's setup on GPUs: every scenario and fault runs unchanged, restarts included. No tunnels | No GPU machine could be rented on 2026-12-07 (finding 4). The images are built again for amd64 (the laptop builds arm64). A second compute provider |
+
+Decision: (a), behind a spike of at most half a day. The spike is a check of the setup, not a result. It uses two engines, because with one candidate pod the gateway routes without scoring and logs no routing record (section 5.8). It passes if:
+
+1. each of two containers on Modal serves vLLM on a GPU with its three ports behind three tunnels;
+2. the gateway subscribes to both engines through their stand-in pods, and each startup replay succeeds;
+3. a new prompt is sent straight to one engine, not through the gateway, and then through the gateway: the routing record scores that engine's pod 100 and the other 0, the request goes to that engine, and its `cached_tokens` show the hit. Sending the prompt twice through the gateway would not do: the gateway records a prefix when it routes a request (section 4), so the second request would match without any event;
+4. the same check with a new prompt every minute for 30 minutes, alternating the engines, passes every time, and the gateway logs no `Missed` events line for either engine. A dropped connection is not visible as such, because libzmq reconnects silently (section 4); it shows as a failed check or a `Missed` line;
+5. when one engine's process on Modal is killed, its stand-in's container restarts in place, and the gateway logs `Unsubscribed` and then `Subscribed` for that pod.
+
+| Spike result | What follows |
+|---|---|
+| 1 to 5 pass | The validation runs on Modal |
+| Only 5 fails | The validation runs on Modal. Its restart scenario is then a restart inside a container, which the gateway sees only through the sequence reset; it is reported as that, not as an in-place container restart |
+| Any of 1 to 4 fails | The validation on GPU engines is not run in this checkpoint, and is reported as not done with the spike's result. It is taken up with (b) if a GPU machine becomes available |
+
+*P4b. The GPU type.* Modal's prices on 2026-12-07 are per second; per hour they are L4 $0.74, A10 $0.99, L40S $1.99, A100 40 GB $2.19, A100 80 GB $2.69. Larger GPUs are not considered.
+
+- A faster GPU shortens prefill and decode, so each request finishes sooner.
+- It does not shorten the waits in the scenarios (an engine's start after a restart, readiness, settle and idle periods), which took most of the time of the laptop's runs, nor the setup of P4a.
+- For the cost of a wrong route, the GPU is part of the result: the cached and uncached times of the same request differ by GPU, so the number names its GPU.
+- Rough cost of the validation, assuming about eight hours with both engines up: about $12 on L4, $43 on A100 80 GB. An estimate.
+
+| Option | For | Against |
+|---|---|---|
+| (a) L4 for everything | The small GPUs of section 2. The cheapest | The cost of a wrong route is shown for a small GPU only |
+| (b) L4 for the validation; the cost of a wrong route on L4 and on one larger GPU (A100 80 GB) | The cost shown on two GPU classes, for about an hour of the larger GPU | One more setup |
+| (c) A larger GPU for everything | Shorter request times | The waits dominate the validation's time, so little time is saved, at several times the price |
+
+Decision: (b). The run on an A100 80 GB is an addition to the two small GPUs of section 2 and to the measurement of section 5.4. A short timing run on L4 shows whether the GPU is what limits the validation's speed; if it is, the validation moves to an L40S or an A100.
+
+**P5. Optimisations.** Each has a Go benchmark run with `-count=10` and compared with `benchstat`. Each is filed as an issue first and implemented after `triage/accepted`.
+
+| Option | For | Against |
+|---|---|---|
+| (a) The routing path: profile the in-process benchmarks of P3, and take a hot spot outside the code changed since the pin | The path the question's second half is about | Upstream is optimising it (finding 2), so a change there is likely to meet upstream's own work |
+| (b) The KV-event ingestion path: event decoding (`pkg/cache/kvcache/msgpack_decoder.go`) and the sync index (`pkg/utils/syncprefixcacheindexer`), profiled with its benchmarks (`sync_hash_bench_test.go`) | Inside this project's subject, and less contested (finding 2) | Whether it has a cost worth removing is unknown until it is profiled |
+| (c) Profile both, and choose by measured cost | The choice rests on a measurement | Two profiles |
+
+Decision: (c), with half a day for the two profiles, preferring (b) when both show something worth fixing. An issue is filed only for a cost the profiles show; the change and its benchmark follow `triage/accepted`, whenever that comes. If the profiles show no such cost, that is the result, reported with the profiles.
+
+**P6. The leads on hold** (`WORKLOG.md`, 2026-12-03 and 2026-12-04). Each was reproduced by a script on 2026-12-03. Resuming one means rerunning its script at the pinned commit, repeating the duplicate search, and writing the issue again.
+
+| Lead | What | Effort |
+|---|---|---|
+| 1 | KV-event sync stays off when the gateway is set up as the guide says. Inside the question; its wrong view does not correct itself | Half a day |
+| 3 | The guide's vLLM arguments are not vLLM's. A documentation correction, which `CONTRIBUTING.md` lets go straight to a pull request; it would refer to #1721 | A quarter of a day |
+| 2 | StormService `InPlaceIfPossible` recreates pods on an image-only change. Concerns the controller | A quarter to half a day |
+| 4 | The mock's `/tokenize` rejects the gateway's health probe. Concerns a development mock | A quarter of a day |
+
+Decision: the four leads stay on hold, and none is part of checkpoint 2. Their triage and reproductions are recorded in `WORKLOG.md` (2026-12-03). Of the files they cite, three changed between `1ec8682d` and `1d3b1b00`: `cmd/plugins/main.go` and `pkg/plugins/gateway/ENV_VARS.md` by #3734 (canary routing), and `pkg/kvevent/manager.go` by the #3728 fix. The passages the leads rely on are still there, at other lines. The scripts were not rerun there.
+
+**P7. The blog post draft**, with a script that writes the results table into the README, whose Results section has none yet.
+
+**Order.** Efforts are estimates.
+
+1. P1: pin `1d3b1b00`, rebuild the cluster, smoke run of the harness on the new gateway. A quarter of a day, mostly unattended.
+2. P2: eviction, with the subscriber. 1.5 to 2 days.
+3. P4a: the Modal spike. Half a day.
+4. P4: the cost of a wrong route, on one engine on Modal. Half a day.
+5. P2: lost events. 1 to 1.5 days.
+6. P3: upstream's benchmarks at the pinned commit, with the cluster stopped. Half a day.
+7. P7: the blog post draft and the README table, from the numbers of items 1 to 6. 1 to 1.5 days.
+8. P4: the validation on GPU engines, if the spike allows it. 1.5 to 2 days.
+9. P5: the two profiles, and an issue if they show a cost. Half a day. The change and its benchmark come after `triage/accepted`: about a day, at a time this plan does not fix.
+
+In all about 7 to 9 days up to item 9's issue. The draft of item 7 is updated with the numbers of items 8 and 9.
+
+What is confirmed before any number: for P2 to P5, the scenario or benchmark, what is compared, and what counts as a divergence or a result, written in this section first.
+
+**Narrower than planned.**
+
+- *Event replay* (sections 2, 5.1, 5.2 and 5.5, which speak of a fake publisher or of replayed events): lost batches and the gateway's gap replay only. No duplicated or reordered batches, and no fake publisher (P2).
+- *Fleet size* (section 2): in-process benchmarks with synthetic pods. No running gateway with mock instances (P3).
+- *GPU engines* (section 2): on Modal the restart is an approximation, and the validation depends on the spike (P4a). The in-place container restart on GPU engines waits for a GPU machine.
+- *Optimisations* (section 2): none, if the profiles show no cost worth an issue. One whose issue is accepted is implemented after that, possibly after the rest of the checkpoint (P5).
+
+**Wider than planned.** The cost of a wrong route is also measured on an A100 80 GB (P4b).
+
+**Rejected alternatives.**
+
+- P1 (a), stay at `1ec8682d`: the known restart window would mix with new faults, and a finding would have to be shown again on main. P1 (c), the image of `c0aa8a82` on the old cluster: not a commit of main, with the replaced routing code. P1 (d), two commits: a fault finding is still checked again on main, and every number would need the reader to track which commit it is on.
+- P2 (b), a relay in each engine pod: a hop no deployment has, and more code, for duplicated and reordered batches. By reading, the client skips or holds those by their sequence number, and upstream's unit tests cover them (finding 3). Kept as the fallback named under P2.
+- The fake publisher of section 5.1, option (4): its events are synthetic and need token IDs that match the gateway's tokenizer, and the relay gives the same control over real events.
+- P3 (b), a running gateway with mock pods, and (c), both. By estimate the laptop holds tens of mock pods (finding 1). Upstream's results (`candidatesim/RESULTS.md`) put the routing time at hundreds of pods in the hundreds of microseconds, so at tens of pods it would be a small part of that, which the routing time a running gateway logs may not resolve. Both steps are inferences; neither was measured.
+- P4a (b), Kubernetes on a GPU machine: none could be rented on 2026-12-07 (finding 4). It stays the way to run the in-place container restart on GPU engines.
+- Timing the cost of a wrong route through the gateway on Modal: the path crosses the internet twice. Section 5.4 already measures it on one engine.
+- P4b (a), L4 only: the cost of a wrong route would be shown for one small GPU. P4b (c), a larger GPU for everything: the scenarios' waits dominate the validation's time.
+- P5 (a) or (b) chosen before any profile: the choice would rest on reading. An optimisation implemented before its issue is accepted: against AIBrix's `CONTRIBUTING.md`.
+- Resuming the four leads in this checkpoint: none is in its list (section 2). Lead 1 is the one inside the question.
+- Adding the gateway's view of load (section 5.4): nothing on that path has been read.
 
 ## 6. Risks
 
