@@ -1,0 +1,22 @@
+# Checks that need no cluster: the harness's unit tests and the syntax of the
+# shell scripts. Cluster runs stay local (README, "Reproducing").
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+      - name: Unit tests
+        run: uv run --locked pytest
+      - name: Shell syntax
+        run: git ls-files -z '*.sh' | xargs -0 -n1 bash -n
