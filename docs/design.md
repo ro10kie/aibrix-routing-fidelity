@@ -1,6 +1,6 @@
 # Design: routing-state fidelity in AIBrix
 
-Status: skeleton, started 2026-11-28. Sections marked TODO are filled in as the work produces them.
+Status: in progress, started 2026-11-28. Sections marked TODO are filled in as the work produces them.
 
 ## 1. Question
 
@@ -392,7 +392,7 @@ Status: **decided on 2026-12-03: (c).**
 
 ### 5.6 The fix for #3728: what `isSamePod` compares
 
-Status: **decided on 2026-12-04: (a) for each of D1 to D4, as recommended.** Read at AIBrix `5eb34877ee63`; `pkg/kvevent` is unchanged on main at `1ec8682d`. On 2026-12-06 D1 gained option (c), rejected, and D3 (c) its one case.
+Status: **decided on 2026-12-04: (a) for each of D1 to D4, as recommended.** Read at AIBrix `5eb34877ee63`; `pkg/kvevent` is unchanged on main at `1ec8682d`. On 2026-12-06 D1 gained option (c), rejected, and D3 (c) its one case. The fix was merged on 2026-12-07 as `4aa5a934` (vllm-project/aibrix#3774), unchanged from the reviewed head `c0aa8a82`.
 
 **Problem.** `isSamePod` (`pkg/kvevent/manager.go:374`) compares only the pod IP, so an engine container that restarts inside its pod is not seen as a new pod. Once `isSamePod` returns false, `OnPodUpdate` already does what the fix needs: it unsubscribes, purges the pod's prefixes, and subscribes again when the pod is Ready (`manager.go:221-265`). The new client starts at sequence -1 and asks for a replay from sequence 0 (`pkg/cache/kvcache/zmq_client.go:196-201`). `isSamePod` has no other caller. The direction accepted on #3728 is to also compare each container's `restartCount`, as `pkg/plugins/gateway/algorithms/pd/engine/trtllm_server_info.go:110-116` does. Four choices are left.
 
@@ -421,7 +421,7 @@ Recommendation: (a), naming (b) in the pull request as a possible follow-up.
 
 | Option | For | Against |
 |---|---|---|
-| (a) `restartCount`, compared for inequality | The accepted direction; an integer. Kubernetes notes that the count "may be reset to 0" after a node restart (`core/v1/types.go`, `ContainerStatus`); inequality also catches that, and the engine's cache is gone then as well. | Misses one rare restart: when a node reboot has cleared the container runtime's state, the kubelet takes the count from the container's log directory and starts at 0 if that directory is missing or empty (`startContainer` and `calcRestartCountByLogDir`, `pkg/kubelet/kuberuntime/kuberuntime_container.go`, Kubernetes v1.31.8). An engine that had never restarted, in a pod that keeps its IP (for example with `hostNetwork`), then goes from 0 to 0 and is not purged; it stays stale until the sequence-0 reset, as before the fix. Read on 2026-12-04; not reproduced. |
+| (a) `restartCount`, compared for inequality | The accepted direction; an integer. Kubernetes notes that the count "may be reset to 0" after a node restart (`core/v1/types.go`, `ContainerStatus`); inequality also catches that, and the engine's cache is gone then as well. | Misses one rare restart: when a node reboot has cleared the container runtime's state, the kubelet takes the count from the container's log directory and starts at 0 if that directory is missing or empty (`startContainer` and `calcRestartCountByLogDir`, `pkg/kubelet/kuberuntime/kuberuntime_container.go`, Kubernetes v1.31.8, and the same in v1.32.0, the cluster's version). An engine that had never restarted, in a pod that keeps its IP (for example with `hostNetwork`), then goes from 0 to 0 and is not purged; it stays stale until the sequence-0 reset, as before the fix. Read on 2026-12-04; not reproduced. |
 | (b) `restartCount`, only when it increases | Reads as "restarted" | Misses the reset to 0. |
 | (c) `containerID` | Changes on every restart. By reading, it would also catch the node reboot that (a) misses, since a new container starts there with count 0; not reproduced. | Not the accepted direction. Its format comes from the container runtime. In the one restart whose pod updates were watched on the cluster (`WORKLOG.md`, 2026-12-02; `repro/engine-restart-window/restart_repro_test.go`), it changed in the same update as `restartCount`, so it adds nothing in the reproduced cases. |
 
@@ -442,8 +442,8 @@ Recommendation: (a).
 
 - D1 (b), only the engine container: rejected because nothing in AIBrix names the engine container, and a wrong match misses the restart that the fix is for.
 - D1 (c), every container except `aibrix-runtime`: rejected because a container of that name runs the engines in AIBrix's ModelClaim sample, so skipping it misses their restarts. The pull request says that not purging on a runtime sidecar's restart needs a marker other than the container name.
-- D2 (b), the pod UID: rejected for this fix because its case has no reproduction and no possible cluster evidence, and it lies outside the accepted direction. The pull request names it as a possible follow-up.
-- D3 (b), only an increase: rejected because it misses a count reset to 0 after a node restart. D3 (c), `containerID`: rejected because it is not the accepted direction and, in the reproduced cases, adds nothing to `restartCount`. The one case it would add, the node reboot of D3 (a), is not reproduced; the pull request lists it under "Not covered" and names `containerID` as a possible follow-up.
+- D2 (b), the pod UID: rejected for this fix because its case has no reproduction and no possible cluster evidence, and it lies outside the accepted direction. It stays a possible follow-up; the posted pull request does not name it (`WORKLOG.md`, 2026-12-07).
+- D3 (b), only an increase: rejected because it misses a count reset to 0 after a node restart. D3 (c), `containerID`: rejected because it is not the accepted direction and, in the reproduced cases, adds nothing to `restartCount`. The one case it would add, the node reboot of D3 (a), is not reproduced; the posted pull request does not mention it, and `containerID` stays a possible follow-up.
 - D4 (b), the whole list as one key: rejected because a starting pod's first statuses would count as a change. That is harmless, but the rule is harder to state and to test.
 
 ### 5.7 Verifying the fix for #3728 on the cluster
@@ -568,7 +568,7 @@ In both arms the order follows the engine setups: the `cluster/vllm` engines (V1
 
 If time runs short, cut in this order: V6, V7, then V5 to one run per arm. V1 to V4 and V8 stay: V1 to V3 were promised on the issue, V4 is its largest number, and V8 tests the one behaviour the fix adds.
 
-**Not covered** (stated in the pull request):
+**Not covered.** The posted pull request states only the first item; the others were left out of its text (`WORKLOG.md`, 2026-12-07):
 
 - three or more engines, GPU engines, SGLang, more than one node;
 - an OOM kill or a failed liveness probe (V2 stands in for a crash);
@@ -773,6 +773,8 @@ Both arms were run again on 2026-12-06: all 48 runs valid, and every scenario me
 ## 7. Open questions
 
 Candidate defects, found by source reading at `5eb34877ee63`. Checkpoint 1 verifies or rejects each one.
+
+- **Status 2026-12-07: engine restart inside the same pod: filed as #3728, accepted on 2026-12-04, fixed by #3774, merged on 2026-12-07** (section 5.6).
 
 - **Status 2026-12-01: engine restart inside the same pod: confirmed, with a narrower scope than first read.** The sequence-0 reset does fire, but only when the restarted engine publishes its first event batch, which happens after it serves a request. Until then the gateway routes on the old entries. Result: 1 over-estimate per restart, in 3 of 3 runs with sequential requests; 0 divergences after a pod deletion (1 run). Details in `WORKLOG.md` (2026-12-01).
 
