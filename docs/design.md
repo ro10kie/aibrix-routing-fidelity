@@ -28,7 +28,7 @@ Schedule: two checkpoints, 2026-11-28 to 12-04 and 12-05 to 12-13. Until 2026-11
 | 1 | 11-28 to 12-04 | AIBrix runs locally; vLLM CPU spike done; harness replays shared-prefix requests and injects restarts; the two candidate defects (section 7) verified or rejected; issues filed for the confirmed ones |
 | 2 | 12-05 to 12-13 | Harness injects event replay and eviction; fixes for accepted issues submitted; validated against real engines on two small GPUs; one or two measured optimisations; routing overhead versus fleet size using mock instances; draft of the blog post |
 
-The order of the fault work in checkpoint 2, and one measurement added to its GPU run, are in section 5.4. Section 5.9 (decided on 2026-12-07) sets the AIBrix commit checkpoint 2 runs on, how each of its items is done and in what order, and what is left narrower than this table says.
+The order of the fault work in checkpoint 2, and one measurement added to its GPU run, are in section 5.4. Section 5.9 (decided on 2026-12-07) sets the AIBrix commit checkpoint 2 runs on, how each of its items is done and in what order, and what is left narrower than this table says. Section 5.10 is the protocol of the eviction scenarios.
 
 ## 3. How the gateway learns engine state
 
@@ -910,7 +910,7 @@ Decision: the four leads stay on hold, and none is part of checkpoint 2. Their t
 
 In all about 7 to 9 days up to item 9's issue. The draft of item 7 is updated with the numbers of items 8 and 9.
 
-What is confirmed before any number: for P2 to P5, the scenario or benchmark, what is compared, and what counts as a divergence or a result, written in this section first.
+What is confirmed before any number: for P2 to P5, the scenario or benchmark, what is compared, and what counts as a divergence or a result, written in this section or a section of its own first (eviction: section 5.10).
 
 **Narrower than planned.**
 
@@ -933,6 +933,129 @@ What is confirmed before any number: for P2 to P5, the scenario or benchmark, wh
 - P5 (a) or (b) chosen before any profile: the choice would rest on reading. An optimisation implemented before its issue is accepted: against AIBrix's `CONTRIBUTING.md`.
 - Resuming the four leads in this checkpoint: none is in its list (section 2). Lead 1 is the one inside the question.
 - Adding the gateway's view of load (section 5.4): nothing on that path has been read.
+
+### 5.10 Eviction: the protocol
+
+Status: **proposed on 2026-12-07; not confirmed.** Item 2 of the order in section 5.9.
+
+**What was read and checked first.** vLLM 0.34.0, from the engine image `vllm/vllm-openai-cpu:v0.34.0-arm64`; AIBrix at the pin `1d3b1b00`.
+
+- *A small KV cache on the CPU backend.* `--num-gpu-blocks-override` is applied in the device-independent planning (`may_override_num_blocks` and `get_kv_cache_configs`, `vllm/v1/core/kv_cache_planning.py`). Checked on the cluster on 2026-12-07: with `--num-gpu-blocks-override=64` an engine logged `Overriding num_gpu_blocks=364 with num_gpu_blocks_override=64` and `CPU KV cache size: 8,192 tokens`. One of the 64 blocks is the null block, which the pool keeps, so 63 hold KV (`BlockPool`, `vllm/v1/core/block_pool.py`). The engines were then put back as they were.
+- *A whole-cache reset.* `POST /reset_prefix_cache` is served only when the engine runs with `VLLM_SERVER_DEV_MODE=1` (`vllm/entrypoints/launchers/api_server/routers.py`). It fails while a request holds blocks (`BlockPool.reset_prefix_cache`). Checked on the cluster the same day: an idle engine answered `{"success":true}`.
+- *When vLLM evicts, and what it sends.*
+  - In this configuration (no KV connector), a cached block is evicted only when the block pool hands it out again (`get_new_blocks`, `_maybe_evict_cached_block`). The free queue hands out first the blocks that hold no cached prefix, then the cached ones in least-recently-freed order. A finished request frees its blocks last block first (`free_blocks(reversed(...))`, `single_type_kv_cache_manager.py`), so a prefix loses its blocks from the end.
+  - Each evicted block gives one `BlockRemoved` with its engine block hash and the medium `GPU`. The CPU backend reports `GPU` as well: the block pool's default medium (`BlockPool`, `kv_cache_coordinator.py`).
+  - vLLM does not de-duplicate cached blocks: a block that fills up with the same content as a cached one becomes a second copy under the same hash, with its own `BlockStored`. Evicting one copy sends `BlockRemoved` for the hash while the other copy stays (`BlockHashToBlockMap`, `block_pool.py`).
+  - A cache hit is capped at the prompt's length minus one token, and rounded down to whole blocks (`get_max_cache_hit_length`, `vllm/v1/request.py`, called in `kv_cache_manager.py`). So when a prompt's length is an exact multiple of 128, vLLM never reuses its last block, although it holds it.
+  - Events are queued during a scheduler step and handed to the publisher after it (`update_from_output`, `vllm/v1/core/sched/scheduler.py`); a background thread sends them (`ZmqEventPublisher`, `vllm/distributed/kv_events.py`). An idle engine runs no step, so the reset's `AllBlocksCleared` waits for the next request.
+  - Events are msgpack maps tagged with their type. `BlockStored` carries the blocks' engine hashes, the parent hash of its first block (each later block chains from the one before), and the token IDs. Blocks reused from the cache are not announced again unless a request asks for it (`kv_cache_report_mode`, `kv_cache_manager.py`).
+- *What the gateway does with them.*
+  - `BlockStored` maps each engine hash to the gateway's own hash of the block's tokens, chained from its parent (`ProcessBlockStored`, `pkg/utils/syncprefixcacheindexer/sync_hash.go`).
+  - `BlockRemoved` clears, on the pod that sent it, the tier bit of the medium it names; the pod leaves the entry when no bit is left (`removeBlocksFromContext`). It finds the entry only through that mapping.
+  - The prefix the gateway adds when it routes a request has an unknown medium, which sets the same `GPU` bit (`AddPrefix`, `tierBit`). So a `BlockRemoved` from these engines also clears what routing added, provided the gateway tokenized the request as the engine did and so hashed the same blocks. When chat-template tokenization fails, the gateway falls back to the plain text (`tokenize`, `pkg/plugins/gateway/algorithms/prefixcache/router.go`); its entries then have hashes that no event maps to.
+  - A pod's score counts its blocks from the start of the prompt and stops at the first one it lacks (`MatchPrefix`).
+  - `AllBlocksCleared` purges every entry of the pod (`handleAllBlocksCleared`, `pkg/kvevent/handler.go`).
+
+**Expected, by inference from the code above.** With sequential requests, the batch that removes a block is handed to the publisher before the reply of the request that evicted it, so it should reach the gateway before the next request is routed. Whether it did is checked for every probe (below). The fill scenario should then show no divergence, also for prefixes that lost only some blocks. After a reset of an idle engine, the first request the gateway routes to it is routed on the old entries; its step publishes `AllBlocksCleared`, and later requests match. That is one over-estimate per reset.
+
+**Engines.** A copy of `cluster/vllm`, `cluster/vllm-evict`, with two changes:
+
+- `--num-gpu-blocks-override=64`;
+- `VLLM_SERVER_DEV_MODE=1`, for the reset.
+
+Both engine pods are recreated at the start of every run, so each run starts with empty caches.
+
+**Gateway.** `cluster/aibrix-kvsync-blend-v5`, as in section 5.7: AIBrix's default routing (auto-blend on), the three KV-sync variables, and `-vmodule=router=4,zmq_client=5`. Its routing record gives every candidate pod's raw prefix-cache score, which the comparison needs for both pods. At these levels it also logs how it tokenized each request (`tokenized using chat template`, with the token count) and each live event batch it processed (`Processed event batch N from <pod>`, with N the publisher's sequence number, as the subscriber sees it). The line is written also for a batch skipped as a duplicate or held for a replay; batches applied from a replay get none, only a summary `Replayed N event batches from seq S`.
+
+**Prompts.** As in `burst` (section 4, D), with one rule: a prompt whose token count is an exact multiple of 128 is not sent. Its question is lengthened by one word until it is not. The token count comes from the engine's `/tokenize` with the same chat messages; that endpoint renders and tokenizes without scheduling anything, so it leaves the cache alone. Requests use `max_tokens` 16 and temperature 0, as now. All prompts of a run, the probes' included, are built and tokenized before its first request.
+
+**The record of what each engine holds.** A new harness component, the subscriber.
+
+- It subscribes to each engine's PUB socket (port 5557) through a `kubectl port-forward` from this machine. At the start it asks the engine's replay socket (5558) for every batch from sequence 0.
+- It keeps, per engine, the blocks the engine holds, as a count of copies per engine hash, with each block's parent hash and token IDs. `BlockStored` adds a copy and `BlockRemoved` takes one away; a hash is held while one copy is. `AllBlocksCleared` empties the record.
+- The engine's cache is empty from the moment a reset succeeds, but its `AllBlocksCleared` comes only with the next request. So the subscriber also empties a pod's record when the harness's own reset of that engine succeeds.
+- It decodes vLLM's messages itself (pyzmq and msgpack, added as harness dependencies). It shares no code with the gateway.
+- For a request `r`, `h_Q` is the number of blocks of `r`'s prompt that pod `Q` held, counted from the start. A block counts when `Q` holds a block with the same token IDs whose parent is the block counted before it (no parent for the first). This is vLLM's own matching, done on tokens instead of hashes; the two agree here because no LoRA adapter, multimodal input or cache salt enters the block hashes.
+- `h_Q` is taken from the record as it stands when the harness sends `r`. Before each request, and before a reset, the harness:
+  1. waits until 0.5 s have passed since the previous reply and no batch has arrived from either engine for 0.5 s;
+  2. asks each engine's replay socket for the batches after the last one it received, and requires that only the end marker comes back. A batch enters the publisher's replay buffer when it is sent, so this shows that the record has every batch the engine had sent.
+- By reading, vLLM sends nothing for a request after its reply: on the CPU backend a step's batch is handed to the publisher before the step's outputs (async scheduling is off, `vllm/platforms/cpu.py`), and freeing a finished request sends no event. So the record includes every batch of the earlier requests. No clocks are compared.
+- At the end of the run, the subscriber asks each engine's replay socket for the batches after the last one it received. Only the end marker may come back; otherwise a batch was lost at the end.
+
+**What is compared, for each request `r` routed to pod `P`.** `S` = 128, `B` = `floor(prompt_tokens / S)`, and `G` and `E` as in section 4.
+
+- `G_Q`: pod `Q`'s raw prefix-cache score in `r`'s routing record, for both candidate pods.
+- `H_Q = floor(100 × h_Q / B)`: what `Q` held, on the gateway's scale.
+
+Divergences:
+
+1. Types 1 and 2 of section 4, unchanged: `G_P` against `E_P`.
+2. **View errors.** For both candidate pods, the routed one and the other: `G_Q > H_Q` is a view over-estimate on `Q`, `G_Q < H_Q` a view under-estimate. Reported per pod, with the routed and the other pod apart.
+3. **Type 3, a mis-route:** another pod `Q` held more of the prefix than `P` (`H_Q > H_P`).
+   - With two pods, min-max normalisation turns each scorer into a vote of 0 or 1, and prefix-cache weighs 5 against load-balance's 4 (`NormalizeScores`, `pkg/plugins/gateway/algorithms/routeutil/normalize.go`; the auto-blend weights, `AIBRIX_ROUTING_AUTO_BLEND_PREFIX_CACHE_WEIGHT` and `..._PREFIX_CACHE_LOAD_BALANCE_WEIGHT`, `pkg/plugins/gateway/algorithms/router.go`). So any difference in `G` decides the route; when `G` ties, load or the random tie-break does.
+   - So with exact views, a pod that held more would score more and win. A mis-route therefore comes with a view error on one of the two pods.
+
+`H_P` and `E_P` count the same thing from two sources, and must agree (below).
+
+**Gateway lag.** For each probe, the gateway's `Processed event batch` lines before its routing record show the last live batch it had processed from each engine. If that is earlier than the last batch the subscriber had when the probe was sent, the probe is reported as lag, apart from the divergences. Under the validity conditions below (no reconnect, no replay after the start), a processed batch is an applied one. The log's order places a batch before or after the routing record only to within the routing's own time; with the wait above, nothing arrives in that time.
+
+**Scenario `evict`, sequential.** Seeds 0, 1 and 2.
+
+1. *Warm.* K = 8 salted prefixes. Each is sent twice through the gateway, in a seed-shuffled order. The holder of a prefix is the pod that served its second request. Which pod a new prefix lands on is decided by the gateway's tie-break, not by the seed.
+2. *Fill.* The victim is the pod that holds the most prefixes.
+   - Fill prompts are short: a new salted system prompt of about 256 tokens and a question, so that each takes only a few blocks.
+   - They are sent one at a time straight to the victim's engine, not through the gateway. The gateway learns of them only through the engine's events, as it would for a request routed by another gateway replica.
+   - A prefix's shared blocks are the leading blocks its warm prompt and its probe prompt have in common, from their token IDs. After each fill prompt, the harness computes `h` on the victim for each of its warmed prefixes' probe prompts. The fill stops when `h` is 0 for at least one of them and between 0 and the shared blocks for another. It also stops after 40 prompts; a run stopped that way is reported as such. By an estimate from the cache size and earlier prompt lengths, the stop comes after about 11 to 22 fill prompts.
+3. *Probe.* Each of the K prefixes is sent once through the gateway, as turn 0 of a new session (same system prompt, new question), sequentially, in a seed-shuffled order.
+   - A prefix is probed only once: a probe stores its prefix again.
+   - A probe can evict blocks of a prefix probed later, so each probe is grouped by `h` on the victim just before it: all, some or none of its shared blocks.
+   - The other pod's prefixes are the control. If the victim holds all eight, the run has none, and says so.
+   - A run in which a group is empty is valid. The counts per group are reported, and the three runs together are expected to fill each group.
+
+**Scenario `evict-reset`.** Seeds 0, 1 and 2.
+
+1. *Warm*, as above.
+2. *Reset.* `POST /reset_prefix_cache` to the victim's engine, which must answer `{"success":true}`. Then 10 s with no request.
+3. *Probe*, as above.
+4. Also reported: when the reset was sent, which probe was the first one routed to the victim, and the sequence number of the batch that carried `AllBlocksCleared`.
+
+**A valid run.** A run that fails any of these is reported as failed, kept, and repeated with the next seed (3, then 4), at most twice per scenario.
+
+- Both engine pods were created for this run (their UIDs differ from those before it), and their logs show `num_gpu_blocks_override=64`. No engine container restarted during the run.
+- No prompt sent had a token count that is an exact multiple of 128.
+- Warm: the first request of each prefix reused nothing (`cached_tokens` 0); each second request went to the same pod, matched, and scored 100. `cached_tokens` equal the counter deltas (as in section 4).
+- The subscriber received every batch of both engines from sequence 0, with no gap, and every replay it asked for after the start, before a request, a reset or the end of the run, returned only the end marker.
+- `H_P = E_P` on every successful request of the run, the fill's included (for a fill, `P` is the victim). A run in which they differ has a record that disagrees with the engine, and is investigated before anything is classified.
+- The gateway:
+  - logged `Subscribed` and `Replayed 0 event batches from seq 0` for both new engine pods before the warm phase;
+  - logged no `Missed`, `Sequence gap`, `restarted; resetting` or reconnect line during the run, and no other `Replayed` line;
+  - logged `tokenized using chat template` for every request it routed, with a token count equal to the request's `prompt_tokens`;
+  - is the same pod from start to end, runs the pinned build (image ID `1e0e4450bb2a`), with the configuration above (section 5.8, R7).
+- `evict-reset`: the reset answered `{"success":true}`.
+
+A probe is unclassified, and the run stays valid, if it failed (section 5.8, R2), if it has no routing record, if the record lacks either pod, or if its prefix-cache score is N/A (section 5.8, R1).
+
+**Reported per run.** One row per run, from a script: the victim and its warmed prefixes; the number of fill prompts and whether the stopping rule was met; per probe, its group, the routed pod, `G` and `H` of both pods, `E`, and lag; the counts of types 1 to 3 and of view errors per pod; for `evict-reset`, the three items above. Failed runs and why.
+
+**Order.** The subscriber and its tests; the engine copy; the scenarios, with what the validity checks need that the harness does not record yet (the engine pods' UIDs before a run, the engines' start-up log line); smoke runs that check the subscriber against `E` (not results); the six runs; then the engines and the gateway put back as `cluster/vllm/up.sh` leaves them. The runs should take under an hour, an estimate; no GPU.
+
+**Not covered.**
+
+- A request routed while an eviction's batch is not yet published: the window of one engine step, which needs concurrent requests.
+- Lost events: item 5 of section 5.9.
+- Duplicate copies of a block. By reading, the gateway drops a prefix entry at the first copy's `BlockRemoved`, and a later block whose parent is the surviving copy is then skipped as an unknown parent (`removeBlocksFromContext`, `ProcessBlockStored`). That would be a view under-estimate. In this workload duplicates can arise only in a warm prompt's last block, filled by its question and output, which no probe shares. Not measured.
+- GPU engines (P4), three or more pods, CPU offloading (other tiers).
+
+**Rejected alternatives.**
+
+- Sending the fill through the gateway: the gateway would place the prompts by its own choice, so the victim could not be filled on purpose, and the route would add entries that do not come from events.
+- A small cache through `VLLM_CPU_KVCACHE_SPACE`: it takes whole GiB, and 1 GiB is 364 blocks. `--kv-cache-memory-bytes` would also work; the block override states the block count directly, and the engine logs it.
+- A fixed number of fill prompts, chosen in smoke runs: the gateway's tie-break places the prefixes differently in every run, so a fixed count can stop on a prefix's boundary and leave no prefix partly evicted. The stopping rule reaches the intended state in every run.
+- Classifying `evict-reset` by `G` against `E` alone: it would need a second definition for one scenario. Emptying the record at the harness's own reset keeps one definition.
+- `h_Q` from engine block hashes computed by the harness. With vLLM's default `sha256` the hashes are the same in every process (`resolve_none_hash_seed`, `vllm/v1/core/kv_cache_utils.py`), but computing them means copying vLLM's serialisation of a block, which can change between versions. Matching on the token IDs and parents that the events carry needs no hash.
+- Taking "just before routing" from times: the engine's batch times and the gateway's log are on one node's clock, but a fill has no routing record and this machine's clock is up to 0.16 s off (section 5.8). Waiting for a quiet event stream before each request needs no clock.
+- The subscriber as a pod in the cluster: it would ship harness code into the cluster. Through `port-forward` it stays in the package, with its tests, and a lost batch shows as a gap or in the final replay, either of which makes the run invalid.
+- Probing each prefix before and after the fill: a probe stores its prefix again, so a prefix can be probed only once after the fill.
 
 ## 6. Risks
 
