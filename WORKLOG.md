@@ -2,6 +2,24 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-07 — Pull request for #3728 opened as vllm-project/aibrix#3774
+
+**Done**
+
+- Opened https://github.com/vllm-project/aibrix/pull/3774 from `ro10kie/bug_fix-kv-sync-in-place-restart` (head `c0aa8a82`, one commit, `pkg/kvevent/manager.go` +21/-2 and `pkg/kvevent/manager_update_subscription_test.go` +104). GitHub links it to #3728 as the issue it closes.
+- The posted text is a short version of the checked text. Visible without opening folded blocks: about 4.4k characters, against 11.9k for the full version. Recent AIBrix pull requests that use the Verification template have bodies of 1.5k to 5.6k characters, and 36 of 40 drop the template's guidelines block, so it was dropped here too.
+  - Kept: problem, change, the sidecar trade-off, the six-scenario table, the two controls, other checks, the untested environments, the unit-test command, the cluster setup (with the full engine manifest and kustomization), the reviewer script and both of its outputs, verbatim.
+  - Left out, and ready as answers if asked: the conditions for a valid run, the 83 of 83 zero-score readings behind the 0/0 cells, the supervisor restart inside a container, a lost first event batch, the node restart that leaves the count at 0, and the pod recreated under the same name and IP.
+- The node-restart case was narrowed while condensing: by the kubelet source (`calcRestartCountByLogDir`, the same in Kubernetes v1.31.8 and v1.32.0), the count stays 0 only if the container's log directory is also missing or empty; with `0.log` present it goes from 0 to 1 and the pod is purged. `docs/design.md`, section 5.6, still states the case without that condition.
+- Before opening: upstream main at `265afa64` had not changed `pkg/kvevent` or `pkg/cache/kvcache` since `1ec8682d`, and the branch merged without conflicts. No other pull request referenced #3728.
+- Checks right after opening: DCO passed; the docs build was pending; no Go CI run had started.
+- Searched AIBrix pull requests for reviewers who could not reproduce a result: #3094 and #3382 were reviewed in a sandbox without real engines or a Docker daemon and merged on the author's measurements; in #3466 a claimed test failure did not reproduce and the text was corrected before merging.
+
+**Next**
+
+1. Answer review comments on #3774; each round in one push.
+2. Correct the node-restart wording in `docs/design.md`, section 5.6.
+
 ## 2026-12-06 — The #3728 pull-request text checked against its evidence
 
 **Done**
