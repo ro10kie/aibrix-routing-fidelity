@@ -2,6 +2,61 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-07 — Plan for checkpoint 2
+
+The decisions, with their options and the rejected alternatives, are in `docs/design.md`, section 5.9. No code was written and no experiment was run.
+
+**Read**
+
+- Upstream main is at `1d3b1b00`, 13 commits after the pin `1ec8682d`.
+  - In the KV-event code only the #3728 fix changed (`pkg/kvevent/manager.go`). `pkg/cache/kvcache` and `pkg/utils/syncprefixcacheindexer` did not change, nor did the format of the routing record the harness parses (`Multi-strategy routing decision`, `router.go`).
+  - Also since the pin: #3775 (allocations in `NormalizeScores` and the multi-strategy ranking), #3747 and #3748 (the ext_proc path), #3734 (canary routing), #3771 (a batching mock engine in `development/app`; `app.py` and its Dockerfile are unchanged).
+- Upstream already benchmarks routing cost against fleet size, in process:
+  - `pkg/plugins/gateway/algorithms/fleet_routing_benchmark_test.go`, for RFC #3188: least-request, load-balance and prefix-cache at 50, 500 and 2,000 synthetic pods;
+  - `BenchmarkPrefixCandidateScores` (`algorithms/prefixcache/seeded_match_benchmark_test.go`), with KV-event sync on and off;
+  - the tables in `algorithms/candidatesim/RESULTS.md`;
+  - a candidate stage bounds the work per request (`AIBRIX_ROUTING_CANDIDATE_K`, default 64).
+- The fault paths, by reading only:
+  - `AllBlocksCleared` purges the pod's entries (`pkg/kvevent/handler.go`, #2287). Its comment says that an idle or sleeping engine may never emit the event, because vLLM flushes queued events only inside a scheduler step, and that a backstop on the engine's sleep-state metric covers the sleeping case (`CheckSleepStateBackstop`, #2735).
+  - A sequence gap is repaired by replay, and a gap that cannot be repaired clears the pod's cached view. A duplicate is skipped by its sequence number, and a batch that arrives early is held until the gap before it is filled (`pkg/cache/kvcache/zmq_client.go`). Upstream's unit tests cover these streams (`zmq_client_test.go`, `fault_injection_test.go`).
+- The four leads on hold: of the files they cite, three changed between `1ec8682d` and `1d3b1b00`: `cmd/plugins/main.go` and `pkg/plugins/gateway/ENV_VARS.md` by #3734 (canary routing), and `pkg/kvevent/manager.go` by the #3728 fix. The passages the leads rely on are still there, at other lines. Their scripts were not rerun.
+- Modal's documentation (tunnels guide, `modal.forward` reference, GPU guide, pricing page):
+  - TCP tunnels exist: `modal.forward(port, unencrypted=True)` gives a host and a random port. Whether one container can open several is not stated.
+  - Nothing is said about Docker or Kubernetes inside its containers.
+  - An L4 costs $0.000206 per second ($0.74 per hour), an A100 80 GB $0.000747 ($2.69).
+
+**GPU machines: none could be rented**
+
+A machine with two GPUs, or two machines with one each, would let the laptop's scenarios and faults run against GPU engines as they are, given images rebuilt for amd64, a GPU engine image and NVIDIA's container runtime.
+
+- Google Cloud: a new project had `GPUs (all regions)` at 0, which caps every region, and `NVIDIA L4 GPUs` in us-central1 at 1. Requests to raise both to 2 were refused within minutes; the refusal allows a new request after 48 hours.
+- AWS: a new account had `Running On-Demand G and VT instances` at 0 vCPUs in us-east-2. A request for 16, for two machines with one L4 each, was refused.
+- Lambda could not be used either; the reason was not recorded.
+- Machine sizes read on the way: Google Cloud's `g2-standard-24` has two L4 GPUs; AWS's G6 family has no size with two, and its smallest with more than one is `g6.12xlarge`, with four; RunPod's pods are containers that cannot run their own Docker.
+
+**Decided** (`docs/design.md`, section 5.9)
+
+- The harness pins `1d3b1b00`, which contains the #3728 fix.
+- Faults: eviction first, with a passive subscriber to each engine's events for mis-routes; then lost events through connection blackouts. No fake publisher. A relay in front of the engines is the fallback, if a blackout run shows something the blackouts cannot explain.
+- Fleet size: upstream's in-process benchmarks at the pinned commit, not a running gateway with mock pods.
+- GPUs: engines on Modal behind TCP tunnels and stand-in pods, after a spike on two engines with five pass criteria. The cost of a wrong route is measured on one engine, on L4 and on A100 80 GB.
+- Optimisations: two profiles first, and an issue only for a cost they show.
+- The four leads stay on hold.
+
+**Not verified**
+
+- Whether the CPU backend honours `--num-gpu-blocks-override`, and whether vLLM 0.34.0 serves `/reset_prefix_cache`.
+- `iptables` and `nsenter` on the kind node.
+- Three Modal tunnels from one container, and ZMQ through them.
+- How many mock pods the laptop's cluster holds; three have run.
+- That the routing time at tens of pods is too small for a running gateway's timing to resolve: inferred from upstream's table, not measured.
+- Instance sizes and prices on AWS and Lambda beyond the pages read.
+
+**Next**
+
+1. Pin `1d3b1b00`, rebuild the cluster, and run the harness's smoke replay on the new gateway.
+2. The eviction protocol, written into `docs/design.md`, section 5.9, before any run.
+
 ## 2026-12-07 — Repository brought up to date after the merge
 
 **Done**
