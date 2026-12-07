@@ -2,6 +2,34 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-07 — Cluster rebuilt at upstream main `1d3b1b00`
+
+Item 1 of the order in `docs/design.md`, section 5.9. Checks of the setup, not results.
+
+**Done**
+
+- `cluster/up.sh` pins `1d3b1b005a06`, upstream main on 2026-12-07, which contains the #3728 fix. `AIBRIX_COMMIT=1ec8682d404d` selects the previous pin, the cluster of the #3728 verification arms. The README says both.
+- The kind cluster was deleted and created again (`cluster/down.sh`, `cluster/up.sh`, `cluster/vllm/up.sh`; `kindest/node:v1.32.0`). From 20:12:50Z to 20:21:21Z: `up.sh` took about 6 minutes, builds included; `vllm/up.sh` 2.5 minutes, the model download included. Log in `runs/setup/` (not committed).
+- Images built from `1d3b1b005a06`, tagged with the full SHA and `nightly`: `aibrix/gateway-plugins` image ID `1e0e4450bb2a`, `aibrix/controller-manager` `018fd8d41d45`. The running gateway and controller pods have these image IDs.
+- The gateway (`cluster/aibrix-kvsync`) logged `enableKVSync=true` and `kv_sync_enabled=true`, subscribed to both vLLM engines, and replayed 0 event batches from sequence 0 for each.
+- `cluster/smoke.sh`: HTTP 200 from a mocked engine through the gateway.
+- The gateway lines in this entry and the smoke response were read from the pods' logs and the terminal at the time; they are not kept in `runs/`. The run files record `harness.changed: true`, because `cluster/up.sh` was not yet committed.
+
+**Smoke replays** (`harness.replay`, 12 requests each, then `harness.compare`)
+
+| Gateway configuration | Seed | Routing record parsed | Classification |
+|---|---|---|---|
+| `cluster/aibrix-kvsync` (auto-blend off, `-vmodule=router=4`) | 0 | the prefix-cache router's, 12 of 12 | 12 match |
+| `cluster/aibrix-kvsync-blend-v5` (default blend, `-vmodule=router=4,zmq_client=5`) | 1 | `Multi-strategy routing decision`, 12 of 12 | 12 match |
+
+- Both log formats the harness reads parse at `1d3b1b00`.
+- In the second replay, requests 0 and 1 scored 100 with 768 cached tokens (`G` = `E` = 100). Their system prompts were the first replay's (prefix text depends only on its ID, `docs/design.md`, section 4), and the engines still held them. The gateway had been restarted by the overlay change; its new pod replayed 3 event batches from sequence 0 from each engine and so knew the prefixes. One observation, not a measurement of the startup replay. The gateway pod started afterwards replayed 5 batches per engine, which fits: 3 from the first replay, and 2 for the second replay's new turn-1 blocks.
+- The gateway was set back to `cluster/aibrix-kvsync` afterwards, the state `cluster/vllm/up.sh` leaves.
+
+**Next**
+
+1. The eviction protocol, written into `docs/design.md`, section 5.9, before any run: first check `--num-gpu-blocks-override` on the CPU backend and `/reset_prefix_cache` in vLLM 0.34.0.
+
 ## 2026-12-07 — Plan for checkpoint 2
 
 The decisions, with their options and the rejected alternatives, are in `docs/design.md`, section 5.9. No code was written and no experiment was run.
