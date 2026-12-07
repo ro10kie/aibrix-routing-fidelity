@@ -11,9 +11,8 @@ Dated entries, newest first. Failed attempts stay in the log.
 - Review: one maintainer approval with no requested changes. It ran `go test -race -tags=zmq ./pkg/kvevent/` at the head. It agreed with counting every container, sidecars included, and with comparing only containers that both updates report. On the bot's high-priority suggestion (treat a container status that appears or disappears as a restart), it noted that this would purge on a pod's first status update, with no case that needs it.
 - Not resolved by the merge: the reply to the issue's open question on a supervisor restart inside a container, and to the point on a lost first event batch. Both were left out of the posted text.
 
-**Not verified**
-
-- #3728 was still open at 13:53Z, seven hours after the merge, although GitHub lists #3774 as closing it.
+- #3728 did not close on the merge, although GitHub listed #3774 as closing it; it was still open at 13:53Z and was closed as completed at 15:23Z.
+- Fork cleanup: the fork's `main` fast-forwarded to upstream `1d3b1b00`, which contains `4aa5a934`; the fix branch deleted locally and on the fork.
 
 **Next**
 
