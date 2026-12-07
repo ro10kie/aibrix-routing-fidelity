@@ -2,6 +2,47 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-07 — The eviction scenarios in the harness
+
+The code of `docs/design.md`, section 5.10. No result yet: the runs below are smoke runs, checks of the code and the setup.
+
+**Built**
+
+- `harness/kvevents.py`: decodes vLLM's event batches and keeps, per engine, the blocks it holds from its events alone. Copies are counted per engine hash; a prompt's held blocks are found by token IDs and parent, from the start.
+- `harness/subscriber.py`: per engine, a SUB socket and a replay (DEALER) socket through `kubectl port-forward`. It replays from sequence 0 at the start, applies live batches in order in a thread, and holds a batch that arrives early until the gap is filled. Before each request it waits for a quiet event stream and asks the replay socket for anything after its last batch. Every batch such a check returns is recorded.
+- `harness/evictcheck.py`: the comparison (types 1 and 2, view errors per pod, mis-routes, gateway lag), the fill's stopping rule, the probe groups, and the validity checks.
+- `harness/evict.py`: the scenarios `evict` and `evict-reset`, and a `table` command. A run that raises is still written, as an invalid run with what it gathered. The gateway's log since the run's start is saved next to the run file (`.gateway.log`).
+- `cluster/vllm-evict`: the engines of `cluster/vllm` with `--num-gpu-blocks-override=64` and `VLLM_SERVER_DEV_MODE=1`.
+- New harness dependencies: `pyzmq` and `msgpack`. 156 tests pass (39 new).
+
+**Found while building**
+
+- vLLM 0.34.0 sends block hashes as integers: the low 64 bits of its `sha256` hash, unless `VLLM_KV_EVENTS_USE_INT_BLOCK_HASHES=0` (`maybe_convert_block_hash`, `vllm/v1/core/kv_cache_utils.py`). Section 5.10 now says so.
+- A review of the code against section 5.10 found twelve problems, all fixed before the smoke runs below:
+  - The gateway's log was not kept, so no run could be checked again.
+  - An exception lost the whole run.
+  - The gateway image was checked against the checkout's HEAD instead of the pin.
+  - The record's own errors were not checked: malformed stores, removals of blocks not held, block size, medium.
+  - `/tokenize` counts were not compared with `prompt_tokens`.
+  - Fill prompts were tokenized during the fill.
+  - A quiet period that was never reached went unrecorded.
+  - A check recorded only batches new to the record, not every batch the engine returned.
+  - Port-forwards leaked when the subscriber failed to start.
+  - The table lacked the victim, the stop, the reset items and the failure reasons.
+  - Some checks were missing or too strict.
+  - The configuration check and the start snapshot could read different gateway pods.
+
+**Smoke runs** (`runs/evict-smoke/`, not committed; seeds 90 to 93, outside those of the protocol)
+
+- All four valid. The subscriber's `h` on the serving pod equalled the engine's `cached_tokens` on every request, the fills' included.
+- `evict` (seeds 90 and 92): the stopping rule was met after 13 and 20 fill prompts of about 310 tokens. The probes fell into all three groups.
+- `evict-reset` (seeds 91 and 93): the reset answered success; `AllBlocksCleared` arrived in the victim's batch 5, published with the first probe routed to it.
+- Seeds 92 and 93 ran with the code as committed; 90 and 91 before the review's fixes.
+
+**Next**
+
+1. The six runs of section 5.10 (seeds 0, 1 and 2 of each scenario), then the engines and the gateway put back.
+
 ## 2026-12-07 — Eviction: what vLLM and the gateway do, and a proposed protocol
 
 The protocol proposed for the eviction scenarios is `docs/design.md`, section 5.10. Read in vLLM 0.34.0, from the engine image, and in AIBrix at `1d3b1b00`.
