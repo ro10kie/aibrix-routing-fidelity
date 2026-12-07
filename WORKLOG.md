@@ -2,6 +2,30 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-07 — Eviction: what vLLM and the gateway do, and a proposed protocol
+
+The protocol proposed for the eviction scenarios is `docs/design.md`, section 5.10. Read in vLLM 0.34.0, from the engine image, and in AIBrix at `1d3b1b00`.
+
+**Checked on the cluster** (checks of the setup, not results)
+
+- `--num-gpu-blocks-override=64` on the CPU backend: the engine logged `Overriding num_gpu_blocks=364 with num_gpu_blocks_override=64` and `CPU KV cache size: 8,192 tokens`. So the engines' `VLLM_CPU_KVCACHE_SPACE=1` (1 GiB, set in `cluster/vllm/vllm.yaml`) is 364 blocks of 128 tokens. One block of a pool is the null block, which holds no KV.
+- With `VLLM_SERVER_DEV_MODE=1` the engine logs a security warning for its development endpoints, and `POST /reset_prefix_cache` on the idle engine answered `{"success":true}`; its log has `Successfully reset prefix cache`.
+- The engines were then deleted and applied again from `cluster/vllm/vllm.yaml`, as they were before.
+
+**Read**
+
+- vLLM evicts a cached block only when it hands the block out again. Blocks without a cached prefix go first, then cached ones in least-recently-freed order, and a finished request frees its blocks last block first. Each evicted block gives one `BlockRemoved`, with medium `GPU` on the CPU backend too.
+- Events are queued during a scheduler step, handed to the publisher after it, and sent by a background thread. The reset's `AllBlocksCleared` waits for the next step, that is, for the next request.
+- A cache hit is capped at the prompt's length minus one token, in whole blocks. A prompt whose length is an exact multiple of 128 never reuses its last block, which the definition of section 4 would count as an over-estimate. No earlier run is known to have had such a prompt; it was not checked.
+- vLLM keeps duplicate copies of a block with the same content, and sends `BlockRemoved` when one copy is evicted while another stays. By reading, the gateway then drops the prefix entry: a view under-estimate, and a later block chained to the surviving copy is skipped as having an unknown parent. A lead, not measured.
+- `BlockStored` carries token IDs and the parent's hash, so a subscriber can rebuild what an engine holds without computing vLLM's hashes. With the default `sha256`, vLLM's block hashes are the same in every process.
+- In the gateway, a prefix added when a request is routed sets the same `GPU` tier bit that the engines' `BlockRemoved` clears, as long as the gateway tokenized the request as the engine did. When chat-template tokenization fails, it falls back to the plain text, whose entries no event can clear.
+- By reading, sequential requests should show no divergence after an eviction, and an idle engine's reset should give one over-estimate: the first request routed to it.
+
+**Next**
+
+1. The subscriber and its tests, the engine copy `cluster/vllm-evict`, the two scenarios, and smoke runs.
+
 ## 2026-12-07 — Cluster rebuilt at upstream main `1d3b1b00`
 
 Item 1 of the order in `docs/design.md`, section 5.9. Checks of the setup, not results.
