@@ -2,6 +2,36 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-07 — Repository brought up to date after the merge
+
+**Done**
+
+- `docs/design.md`:
+  - Sections 5.6 and 7 record the merge.
+  - Corrected the places that described the pull request's text as it was before it was shortened. The posted text says that `containerID` and the pod UID are not compared, and that a count reset to 0 counts. It states only the untested environments as not covered, and offers neither the UID nor `containerID` as a follow-up.
+- The node-restart wording of section 5.6, listed as next in the two entries below, needed no change. The condition on the log directory ("missing or empty") has been in D3 (a) since 2026-12-04. The statement in the entry "Pull request for #3728 opened" that section 5.6 lacked it was wrong. D3 (a) now also says that `calcRestartCountByLogDir` is the same in Kubernetes v1.32.0, the cluster's version.
+- README:
+  - The pin is now `1ec8682d`.
+  - Added the upstream issue and pull request, and the prerequisites: an arm64 host and about 10 GiB of memory for Docker.
+  - Added the commands for the engines, the #3728 reproduction, and the verification arms, including how to build the head image from `pull/3774/head`.
+  - Added how runs are checked.
+  - The Results section still has no table: no script writes one into the README yet.
+- `.github/workflows/ci.yml`: on push to main and on pull requests, `uv run --locked pytest` and `bash -n` on every tracked shell script. Both steps pass locally (117 tests).
+- No new Docker setup. The cluster runs in Docker through kind, and the Go reproduction runs in Docker (`repro/engine-restart-window/go-test.Dockerfile`).
+
+**Failed attempts**
+
+- The first workflow used `astral-sh/setup-uv@v10`. setup-uv publishes no major-version tags since v8, so the reference cannot resolve. It is pinned to `v10.4.2` now. This was found by review before anything was pushed.
+
+**Not verified**
+
+- The workflow has not run on GitHub.
+- The README's command that builds the head image from `pull/3774/head` was not run as written. The arms used an image built from the fork branch, which has since been deleted.
+
+**Next**
+
+1. Checkpoint 2 work: event replay and eviction in the harness, routing overhead versus fleet size, the blog post draft.
+
 ## 2026-12-07 — vllm-project/aibrix#3774 merged
 
 **Done**
