@@ -3,7 +3,10 @@ name = "aibrix-routing-fidelity"
 version = "0.1.0"
 description = "Differential testing of the AIBrix gateway's cache and load view"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "msgpack>=1.2.4",
+    "pyzmq>=27.3.0",
+]
 
 [dependency-groups]
 dev = ["pytest>=8"]

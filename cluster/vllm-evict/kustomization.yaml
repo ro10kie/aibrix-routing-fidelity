@@ -1,0 +1,32 @@
+# The engines of cluster/vllm for the eviction scenarios of docs/design.md,
+# section 5.10 (harness/evict.py):
+# - --num-gpu-blocks-override=64: 64 KV blocks of 128 tokens per engine, so
+#   that a few prompts fill the cache (the default here, VLLM_CPU_KVCACHE_SPACE=1,
+#   is 364 blocks);
+# - VLLM_SERVER_DEV_MODE=1: serves POST /reset_prefix_cache, for evict-reset.
+#   It also serves vLLM's other development endpoints; local cluster only.
+#
+# The Deployment keeps its name and its Recreate strategy, so applying this
+# replaces both engine pods (empty caches). Apply and go back with:
+#   kubectl apply -k cluster/vllm-evict
+#   kubectl apply -f cluster/vllm/vllm.yaml
+# Both are client-side applies, so the second removes the two changes again.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../vllm
+
+patches:
+  - target:
+      kind: Deployment
+      name: vllm-smollm2
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/args/-
+        value: --num-gpu-blocks-override=64
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value:
+          name: VLLM_SERVER_DEV_MODE
+          value: "1"
