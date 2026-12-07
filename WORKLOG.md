@@ -2,6 +2,54 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-07 — Modal spike: GPU engines reach the laptop's gateway through tunnels
+
+Item 3 of `docs/design.md`, section 5.9 (P4a). A check of the setup, not a result.
+
+**Setup**
+
+- Two vLLM 0.34.0 engines (`vllm/vllm-openai:v0.34.0`, SmolLM2-135M-Instruct, max model length 2048), each on one NVIDIA L4 in its own Modal container. `nvidia-smi` in both: `NVIDIA L4, 620.70.06, 23034 MiB`. Modal's CUDA guide gave driver 610.57.04 when read earlier the same day; the hosts ran a later one.
+- Each container exposes HTTP (8000), the KV-event PUB socket (5557) and its replay socket (5558) through three Modal TCP tunnels (`harness/modal_engines.py`).
+- In the kind cluster, a stand-in pod per engine (`alpine/socat:1.8.0.3`) carries the engine labels and forwards its three ports to the tunnels; its container exits after four failed health probes in a row (`harness/modal_spike.py`).
+- Gateway: AIBrix `1d3b1b00`, `cluster/aibrix-kvsync-blend-v5`. The local CPU engines, which serve the same model name, were scaled to 0 during the spike and back to 2 after it.
+- Command: `uv run python -m harness.modal_spike --minutes 30 --out runs/modal-spike`, 22:49Z to 23:31Z. Output in `runs/modal-spike/` (not committed).
+
+**Criteria** (all five passed)
+
+1. Both containers served vLLM on an L4 with three tunnels each.
+2. The gateway subscribed to both stand-in pods and replayed from sequence 0 for each.
+3. A new prompt sent straight to `e0`, then through the gateway: `e0` scored 100 and `e1` 0, the request went to `e0`, and its `cached_tokens` were 1344, every full block of the prompt.
+4. 30 such checks, one a minute, alternating the engines: 30 passed. No `Missed` line for either pod; neither stand-in restarted. The engine's `BlockStored` batch reached the gateway 0.05 to 0.07 s after the direct request in 29 checks, 0.63 s in one (the time until the gateway logged `Processed event batch`, polled every 0.5 s).
+5. vLLM's process group on `e0` killed: the stand-in's container restarted in place (restart count 0 to 1) and was Ready again; the gateway logged `Unsubscribed from KV events for pod default/modal-e0`, then `Subscribed` for it.
+
+**Found**
+
+- vLLM 0.34.0 on the L4 used KV blocks of 64 tokens (`vllm:cache_config_info`), not 16. The gateway learns the size from the events.
+- The restart of criterion 5 is the approximation of section 5.9: the stand-in restarts once the engine stops answering, and the engine is not a container of the pod.
+
+**Cost**
+
+- $0.97 on Modal's billing report for the app (L4 $0.87, network egress $0.07, memory $0.02, CPU $0.01). No other GPU use in this project so far.
+
+**Failed attempts**
+
+- A review before the first run found twelve problems in the spike's code, all fixed before it ran. Among them:
+  - a kill that reached only vLLM's parent process, which could have left a crash loop on both GPUs;
+  - Modal's need for `python` on PATH in a registry image;
+  - a stand-in that restarted on one failed probe;
+  - a transient error that would have ended the spike;
+  - Modal's timeout error, which is not Python's `TimeoutError`.
+
+**After the run**
+
+- The stand-in pods are deleted, the gateway is back on `cluster/aibrix-kvsync`, and the local engines are back at two replicas.
+- Modal lists the app as stopped, with no running task.
+
+**Next**
+
+1. Item 4 of section 5.9: the cost of a wrong route, on one engine on Modal (L4 and A100 80 GB). Its protocol is written into `docs/design.md` first.
+2. The validation on GPU engines (item 8): the spike allows it on Modal.
+
 ## 2026-12-07 — The reset gap: duplicate search and a minimal reproduction
 
 The reset's stale route of the eviction results (entry below), taken through section 5.3's step for a divergence that corrects itself: a minimal reproduction with one control, and a duplicate search.
