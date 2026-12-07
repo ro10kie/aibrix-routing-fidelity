@@ -1066,6 +1066,8 @@ A probe is unclassified, and the run stays valid, if it failed (section 5.8, R2)
 
 Candidate defects, found by source reading at `5eb34877ee63`. Checkpoint 1 verifies or rejects each one.
 
+- **Status 2026-12-07: a reset of an awake, idle engine's prefix cache leaves its old entries in the KV-sync index until a request reaches the engine.** Found in the eviction results (section 5.10) and reproduced by `repro/reset-idle-engine/repro.sh`: 3 of 3 runs stale, 3 of 3 controls not (`WORKLOG.md`, 2026-12-07). It is the reproduction of the closed #2287, whose fixes cover the event and sleep but not a reset of an awake engine that then stays idle. No duplicate found. Not filed yet; to be filed later, as a new issue that refers to #2287 or as a request to reopen it.
+
 - **Status 2026-12-07: engine restart inside the same pod: filed as #3728, accepted on 2026-12-04, fixed by #3774, merged on 2026-12-07** (section 5.6).
 
 - **Status 2026-12-01: engine restart inside the same pod: confirmed, with a narrower scope than first read.** The sequence-0 reset does fire, but only when the restarted engine publishes its first event batch, which happens after it serves a request. Until then the gateway routes on the old entries. Result: 1 over-estimate per restart, in 3 of 3 runs with sequential requests; 0 divergences after a pod deletion (1 run). Details in `WORKLOG.md` (2026-12-01).
