@@ -28,10 +28,10 @@ Prerequisites:
 
 - An arm64 host (the engine image is `vllm/vllm-openai-cpu:v0.34.0-arm64`), with about 10 GiB of memory for Docker: two engines used about 8.3 of 9.7 GiB (`docs/design.md`, section 5.1).
 - Docker Desktop, kind, kubectl, make and [uv](https://docs.astral.sh/uv/).
-- An AIBrix checkout in `../aibrix` at the pinned commit `1ec8682d404d`, the base of the #3728 fix. `cluster/up.sh` refuses any other commit and a checkout with local changes.
+- An AIBrix checkout in `../aibrix` at the pinned commit `1d3b1b005a06`, upstream main on 2026-12-07, which contains the #3728 fix. `cluster/up.sh` refuses any other commit and a checkout with local changes. Results before 2026-12-07 ran at `1ec8682d404d`, the base of the fix; `AIBRIX_COMMIT=1ec8682d404d cluster/up.sh` builds that cluster again.
 
 ```bash
-git -C ../aibrix checkout 1ec8682d404d
+git -C ../aibrix checkout 1d3b1b005a06
 ```
 
 The harness's own tests need no cluster:
@@ -65,8 +65,14 @@ The #3728 defect:
   ```
 
   Its header says what to expect. It was written before the fix was merged, so the behaviour it labels "main" is the base `1ec8682d`'s; AIBrix main includes the fix since 2026-12-07.
-- `repro/engine-restart-window/run-unit-test.sh ../aibrix`: the reproduction as a Go test (`TestReproEngineRestartInPlacePurgesPrefixes`), run in Docker because it needs libzmq. It fails at the pin.
-- The verification of the fix (`docs/design.md`, section 5.7): one arm per gateway image, then the table. The arms ran `aibrix/gateway-plugins:<full SHA>` images of the base `1ec8682d` and of the pull request's head `c0aa8a82`. `cluster/up.sh` builds the first. For the second, fetch the head, build it, and return to the pin:
+- `repro/engine-restart-window/run-unit-test.sh ../aibrix`: the reproduction as a Go test (`TestReproEngineRestartInPlacePurgesPrefixes`), run in Docker because it needs libzmq. It fails at `1ec8682d`, without the fix. At the pin, which contains the fix, it is expected to pass (by reading; not run there).
+- The verification of the fix (`docs/design.md`, section 5.7): one arm per gateway image, then the table. The arms ran `aibrix/gateway-plugins:<full SHA>` images of the base `1ec8682d` and of the pull request's head `c0aa8a82`, on a cluster installed at the base. `up.sh` reuses an existing cluster without rolling its Deployments out again, so delete the current one first; then build the first image and that cluster, and add the engines:
+
+  ```bash
+  cluster/down.sh && git -C ../aibrix checkout 1ec8682d404d && AIBRIX_COMMIT=1ec8682d404d cluster/up.sh && cluster/vllm/up.sh
+  ```
+
+  For the second, fetch the head, build it, and return to the base:
 
   ```bash
   git -C ../aibrix fetch https://github.com/vllm-project/aibrix.git pull/3774/head && git -C ../aibrix checkout c0aa8a82577beba12ca0d7031c883a85d8244ccf && make -C ../aibrix docker-build-gateway-plugins IS_MAIN_BRANCH=false && git -C ../aibrix checkout 1ec8682d404d

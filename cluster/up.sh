@@ -9,14 +9,18 @@
 #                         since 2026-11-30; upstream's installation tests now
 #                         use v1.34.11)
 #        SKIP_BUILD=1     reuse images already built locally
+#        AIBRIX_COMMIT    the commit the checkout must be at (default: the pin
+#                         below); 1ec8682d404d builds the cluster of the
+#                         #3728 verification arms, after cluster/down.sh
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
 AIBRIX_DIR="${AIBRIX_DIR:-$REPO/../aibrix}"
-# The base of the #3728 pull request (docs/design.md, section 5.7). Until
-# 2026-12-04 the pin was 5eb34877ee63.
-AIBRIX_COMMIT="1ec8682d404d"
+# Upstream main on 2026-12-07, which contains the #3728 fix (docs/design.md,
+# section 5.9, P1). Earlier pins: 5eb34877ee63 until 2026-12-04, then
+# 1ec8682d404d, the base of the #3728 pull request (section 5.7).
+AIBRIX_COMMIT="${AIBRIX_COMMIT:-1d3b1b005a06}"
 CLUSTER_NAME="${CLUSTER_NAME:-aibrix-rf}"
 KIND_NODE_IMAGE="${KIND_NODE_IMAGE:-kindest/node:v1.32.0}"
 KCTX="kind-${CLUSTER_NAME}"
@@ -51,6 +55,15 @@ if [ "${SKIP_BUILD:-}" != "1" ]; then
   # The AIBrix Makefile tags each image with the commit and with :nightly.
   make -C "$AIBRIX_DIR" docker-build-controller-manager docker-build-gateway-plugins
   docker build -t aibrix/vllm-mock:nightly -f "$AIBRIX_DIR/development/app/Dockerfile" "$AIBRIX_DIR/development/app"
+else
+  # :nightly must be the images of the commit checked above, not of another pin.
+  full="$(git -C "$AIBRIX_DIR" rev-parse HEAD)"
+  for repo in aibrix/controller-manager aibrix/gateway-plugins; do
+    want="$(docker image inspect --format '{{.Id}}' "$repo:$full" 2>/dev/null)" \
+      || die "SKIP_BUILD=1 but $repo:$full is not built"
+    [ "$want" = "$(docker image inspect --format '{{.Id}}' "$repo:nightly" 2>/dev/null)" ] \
+      || die "SKIP_BUILD=1 but $repo:nightly is not $repo:$full"
+  done
 fi
 
 log "Loading images into the cluster"
