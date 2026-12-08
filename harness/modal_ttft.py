@@ -136,7 +136,9 @@ def run_on(gpu: str, out: Path, seed: int) -> Path:
     started = datetime.now(timezone.utc)
     out.mkdir(parents=True, exist_ok=True)
     path = out / f"{started.strftime('%Y%m%dT%H%M%SZ')}-ttft-{gpu}.json"
-    result: dict = {"gpu_label": gpu, "started_utc": started.isoformat(timespec="seconds")}
+    from harness.replay import harness_commit  # local only: the container does not need it
+    result: dict = {"gpu_label": gpu, "started_utc": started.isoformat(timespec="seconds"),
+                    "harness": harness_commit()}
     try:
         with modal.enable_output(), APP.run():
             print(f"Modal app {APP.app_id}; if this script dies: uv run modal app stop {APP.app_id}", flush=True)

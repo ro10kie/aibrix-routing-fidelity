@@ -108,3 +108,12 @@ def test_validity_requires_usage_and_engine_metrics():
     c["usage"] = None
     problems = " | ".join(ttft.validity(run_with([c, w]), "L4"))
     assert "no usage in the reply" in problems and "no per-request metrics" in problems
+
+
+def test_missing_metrics_names_only_those_without_a_sample():
+    text = ("# HELP vllm:num_requests_running x\n# TYPE vllm:num_requests_running gauge\n"
+            'vllm:num_requests_running{model_name="m"} 0.0\n'
+            "vllm:request_success_total 3.0\n"
+            'vllm:num_requests_waiting_by_reason{reason="x"} 0.0\n')
+    names = ("vllm:num_requests_running", "vllm:request_success_total", "vllm:num_requests_waiting")
+    assert ttft.missing_metrics(text, names) == ["vllm:num_requests_waiting"]

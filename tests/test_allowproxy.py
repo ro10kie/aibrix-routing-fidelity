@@ -107,3 +107,41 @@ def test_proxy_answers_502_when_the_engine_is_down():
         assert r.status == 502 and proxy.stats()["errors"]
     finally:
         proxy.stop()
+
+
+def test_read_body_refuses_a_body_over_the_limit_before_reading_it():
+    import pytest
+    from harness.allowproxy import BodyTooLarge
+    with pytest.raises(BodyTooLarge):
+        read_body(io.BytesIO(b""), headers(Content_Length=str(10 ** 12)), limit=100)
+    with pytest.raises(BodyTooLarge):
+        read_body(io.BytesIO(b"80\r\n" + b"x" * 128 + b"\r\n0\r\n\r\n"), headers(Transfer_Encoding="chunked"), limit=100)
+    with pytest.raises(ValueError):
+        read_body(io.BytesIO(b"abc"), headers(Content_Length="-1"))
+
+
+def test_proxy_refuses_other_methods_and_large_bodies_without_reading_them():
+    up = ThreadingHTTPServer(("127.0.0.1", 0), Upstream)
+    threading.Thread(target=up.serve_forever, daemon=True).start()
+    proxy = AllowProxy(0, up.server_address[1], host="127.0.0.1").start()
+    Upstream.seen.clear()
+    try:
+        c = http.client.HTTPConnection("127.0.0.1", proxy.port, timeout=10)
+        c.request("PUT", "/v1/chat/completions", body=b"{}")
+        r = c.getresponse()
+        r.read()
+        assert r.status == 403 and r.getheader("Connection") == "close"
+        # A declared length far above the limit, with no body sent: answered at once.
+        c = http.client.HTTPConnection("127.0.0.1", proxy.port, timeout=10)
+        c.putrequest("POST", "/v1/chat/completions")
+        c.putheader("Content-Length", str(10 ** 12))
+        c.endheaders()
+        r = c.getresponse()
+        r.read()
+        assert r.status == 413
+        assert Upstream.seen == []
+        assert proxy.stats()["refused"] == {"PUT /v1/chat/completions": 1,
+                                            "POST /v1/chat/completions (body too large or malformed)": 1}
+    finally:
+        proxy.stop()
+        up.shutdown()

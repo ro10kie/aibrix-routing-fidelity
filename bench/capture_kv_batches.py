@@ -172,6 +172,7 @@ def main() -> None:
     # Appended, not with_suffix: a name such as vllm-0.34-cpu has a dot of its own.
     bin_path, json_path = Path(f"{out}.bin"), Path(f"{out}.json")
     salt = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    harness = git_head()  # before the capture writes its own files into bench/
 
     received: list[tuple[int, float, bytes]] = []
     errors: list[str] = []
@@ -255,7 +256,7 @@ def main() -> None:
         "events": dict(sorted(types.items())), "block_stored_orphans": bad,
         "seq_first": seqs[0], "seq_last": seqs[-1],
         "sha256": hashlib.sha256(bin_path.read_bytes()).hexdigest(),
-        "harness": git_head(),
+        "harness": harness,
     }
     json_path.write_text(json.dumps(meta, indent=2) + "\n")
     print(json.dumps(meta, indent=2))

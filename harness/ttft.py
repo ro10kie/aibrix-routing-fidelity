@@ -12,6 +12,7 @@ from __future__ import annotations
 import http.client
 import json
 import random
+import re
 import time
 from dataclasses import dataclass
 
@@ -45,6 +46,13 @@ def get_text(port: int, path: str, timeout: float = 60) -> str:
 
 def counters(port: int) -> dict[str, float]:
     return parse_prometheus(get_text(port, "/metrics"), COUNTERS)
+
+
+def missing_metrics(text: str, names=COUNTERS) -> list[str]:
+    """The names with no sample in a /metrics text. parse_prometheus counts a
+    missing metric as 0, which would let the idle and preemption checks pass
+    without data, so the preflight requires every one."""
+    return [n for n in names if not re.search(rf"^{re.escape(n)}[{{ ]", text, re.M)]
 
 
 @dataclass
@@ -211,7 +219,7 @@ def preflight(port: int, model: str, run: dict, gpu_label: str) -> list[str]:
     if not run.get("block_size"):
         problems.append("no block size in vllm:cache_config_info")
     if run.get("max_num_batched_tokens") is None:
-        problems.append("max_num_batched_tokens not found in the engine log")
+        problems.append("max_num_batched_tokens not found in the engine's /server_info")
     if not run.get("attention_backend") and gpu_label != "none":
         problems.append("attention backend not found in the engine log")
     t = chat(port, model, messages("Preflight.", "Say hello."), "preflight")
@@ -222,6 +230,9 @@ def preflight(port: int, model: str, run: dict, gpu_label: str) -> list[str]:
         problems.append("the reply carries no cached_tokens")
     elif (r["engine_metrics"] or {}).get("time_to_first_token_ms") is None:
         problems.append("the reply carries no per-request metrics")
+    missing = missing_metrics(get_text(port, "/metrics"))  # after a request, which some series need
+    if missing:
+        problems.append(f"metrics missing from /metrics: {missing}")
     return problems
 
 

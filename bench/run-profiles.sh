@@ -161,7 +161,9 @@ for c in "${CASES[@]}"; do
   secs="$(sed -n 's/.*Total samples = \([0-9.]*\)\(m\{0,1\}s\).*/\1 \2/p' "$OUT/$name.cpu.txt" | head -1)"
   awk -v v="${secs% *}" -v u="${secs#* }" 'BEGIN { exit !((u == "ms" ? v / 1000 : v) >= 10) }' \
     || { echo "$name: only $secs of CPU samples; raise BENCHTIME" | tee -a "$OUT/meta.txt" >&2; exit 1; }
-  [ -s "$OUT/$name.cpu.focus.txt" ] && grep -q "Showing nodes" "$OUT/$name.cpu.focus.txt" \
+  # pprof prints "Showing nodes" even when the focus matches nothing; its
+  # total is then 0 ("Total samples = 0 ").
+  [ -s "$OUT/$name.cpu.focus.txt" ] && ! grep -Eq 'Total samples = 0( |$)' "$OUT/$name.cpu.focus.txt" \
     || { echo "$name: FOCUS $focus matched nothing" >&2; exit 1; }
 done
 echo "done: $(date -u +%H:%M:%SZ)" >> "$OUT/meta.txt"
