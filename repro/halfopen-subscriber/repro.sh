@@ -29,8 +29,9 @@
 # A's net.ipv4.tcp_retries2, which is per network namespace (Linux,
 # net/ipv4/sysctl_net_ipv4.c):
 #   MODE=partition          RETRIES2 (5) in A's namespace. The engine's TCP gives
-#                           up during the partition (13 to 26 s in, by
-#                           tcp_model_timeout in net/ipv4/tcp_timer.c) and closes
+#                           up during the partition (no earlier than 12.6 s after
+#                           the first unacknowledged send, by tcp_model_timeout in
+#                           net/ipv4/tcp_timer.c) and closes
 #                           its end without a packet to the gateway.
 #   MODE=partition-control  tcp_retries2 left as it is (15). The engine's TCP keeps
 #                           retransmitting and delivers after the lift.
