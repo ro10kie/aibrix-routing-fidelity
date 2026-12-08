@@ -1518,9 +1518,10 @@ Status: **confirmed on 2026-12-08: F-A (a), F-B (b), F-C (a).** Item 6 of sectio
 
 1. A script here exports the pin with `git -C ../aibrix archive 1d3b1b00` into a temporary directory. The fork's checkout is not touched.
 2. Under F-B (b) below, it applies a patch, kept here, that changes only the size lists.
-3. It runs `go test -run='^$' -bench=<the benchmarks of F-A> -benchmem` in 10 rounds of `-count=1`, so that every case is spread over the whole run and drift from heat or background load is shared out. Under (a) of both F-A and F-B, the selection is `^BenchmarkFleetRouting_Full$`, `^BenchmarkCandidateSelection_ByK$/e2e/K=64/`, and `^BenchmarkPrefixCandidateScores$`.
+3. It runs `go test -run='^$' -bench=<the benchmarks of F-A> -benchmem` in 10 rounds of `-count=1`, so that every case is spread over the whole run and drift from heat or background load is shared out. Under (a) of F-A, the selection is `^BenchmarkFleetRouting_Full$`, `^BenchmarkCandidateSelection_ByK$/^e2e$/^K=64$`, and `^BenchmarkPrefixCandidateScores$`.
 4. Default `-benchtime` (1 s) and default `GOMAXPROCS` (10 on this machine). The benchmarks route on one goroutine.
-5. The raw output of every round, with a header, goes into one file. The header holds the commit, the Go version, `go env GOOS GOARCH`, the machine (`sysctl machdep.cpu.brand_string hw.ncpu hw.memsize`), the power source (`pmset -g batt`) and the load average before each round.
+5. The raw output of every round goes into one file, `raw.txt`. A second file, `meta.txt`, holds the commit, the Go version, the machine (`sysctl machdep.cpu.brand_string hw.ncpu hw.memsize`), the OS, the environment, and before each round the time, the power source (`pmset -g batt`), the thermal state and the load average. They are kept apart because `benchstat` reads `key: value` lines as configuration, and per-round lines would split its results by round.
+   - `AIBRIX_*` variables are unset, so that upstream's defaults are measured; their names are recorded. The settings the test binaries log at start-up in round 1 are kept in `startup-log.txt`.
 6. `benchstat` reads that file and writes the medians with 95 % confidence intervals, n = 10.
 7. A script here makes the table and the figure from `benchstat`'s CSV:
    - time per routing decision against N, log-log;
@@ -1534,8 +1535,10 @@ Status: **confirmed on 2026-12-08: F-A (a), F-B (b), F-C (a).** Item 6 of sectio
 
 **What is reported.**
 
-- For each benchmark case: time, bytes and allocations per operation, as `benchstat`'s median ± its interval, n = 10.
-- The figure, and the ratio of time per decision between sizes.
+- For each benchmark case: time, bytes and allocations per operation, as `benchstat`'s median ± its interval, n = 10, all in `benchstat.txt`.
+- `table.md`: for the routing step, time, KiB and allocations per decision and the ratio of time to the smallest N of each series; for the prefix-cache scorer, time per call.
+- The figure.
+- The ± is `benchstat`'s: the larger one-sided width of the 95 % confidence interval of the median, in % of the median, rounded to a whole percent.
 - No end-to-end latency: these are in-process costs of the routing step only.
 - Nothing is called a defect or an optimisation here; item 9's profiles are the place for that.
 
@@ -1568,6 +1571,12 @@ Recommendation: (a).
 
 `benchstat` comes from `golang.org/x/perf`, run as `go run golang.org/x/perf/cmd/benchstat@<a pinned version>`. That is a second download, of a few MB.
 
+*Amendment B1, confirmed on 2026-12-08.* Test binaries built by `go1.22.6` do not start on this laptop.
+- dyld stops them with `missing LC_UUID load command`. That was observed on macOS 27.2.1 with a compile-only check; no benchmark ran.
+- Built with `-ldflags=-linkmode=external`, so that Apple's linker links them, they carry `LC_UUID` (`otool -l`) and start.
+- The compiler, the runtime and the standard library stay `go1.22.6`'s; only the linker changes. Linking can move code layout, which can move timings a little. That is not measured here.
+- The alternative is F-C (b), the laptop's `go1.27.4`, whose own linker works.
+
 **Which side of section 4's rule the code is on.** The scripts that run and plot the benchmarks, and the size patch, measure upstream's code. They are taken as scaffolding, not as "the optimisations and their Go benchmarks", so their commits carry the trailer. Any benchmark this project writes for an optimisation of its own stays a core module.
 
 **Not covered.**
@@ -1575,6 +1584,7 @@ Recommendation: (a).
 - A running gateway: ext_proc, the HTTP and gRPC hops, Redis, the tokenizer service.
 - The cost of applying KV events. Item 9's profiles cover it.
 - Other machines. Every number is for one Apple M4 laptop.
+- A caveat from upstream's benchmark, not checked: in `FleetRouting_Full` each case builds a new prefix-cache router, whose table grows as `Route` runs. At large N a case runs fewer iterations, so prefix-cache at 2,048 and 4,096 pods may be timed before its table reaches a steady size.
 
 ## 6. Risks
 
