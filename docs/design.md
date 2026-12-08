@@ -1059,7 +1059,7 @@ A probe is unclassified, and the run stays valid, if it failed (section 5.8, R2)
 
 ### 5.11 The cost of a wrong route: the protocol
 
-Status: **proposed on 2026-12-07; not confirmed.** Item 4 of the order in section 5.9; the measurement of section 5.4.
+Status: **confirmed on 2026-12-07:** P1 (a), P2 (a) with the per-request metrics of (c). Item 4 of the order in section 5.9; the measurement of section 5.4.
 
 **What is measured.** On one vLLM engine, the time to first token (TTFT) of a request whose shared prefix the engine holds, against the same request when the engine holds none of it. That is what a request pays when the gateway sends it to a pod without its prefix instead of the pod with it: the prefix's prefill, on an otherwise idle engine. One engine at a time, no gateway, no tunnel.
 
