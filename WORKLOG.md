@@ -2,6 +2,54 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-08 — The half-open subscription: evidence re-checked, impact and a fix direction by reading
+
+Before an issue is drafted: the runs checked again, the mechanism read in AIBrix, vLLM and libzmq, and the duplicate search repeated.
+
+**Runs** (files in `runs/`, not committed)
+
+- The counted runs of the final scripts all give the same result: the `halfopen` mode of `repro/halfopen-subscriber/repro.sh`, 3 of 3 with no event received (05:18Z to 05:31Z), its control 3 of 3 recovered; `partition`, 3 of 3; `partition-default`, 1 of 1; `partition-control`, 3 of 3 recovered.
+- The inconclusive runs of the morning were earlier versions of the script, which compared the score as the string `100` (entry "The half-open subscription: minimal reproduction and duplicate search").
+- In each counted `halfopen` run the gateway's side kept its connection on the same local port while the engine's side had none, the gateway logged no line about A's stream, and processed no batch from A after the rule.
+
+**Why the gateway cannot notice** (AIBrix `1d3b1b00`)
+
+- The SUB socket gets two options only, IPv6 and the subscription (`Connect`, `pkg/cache/kvcache/zmq_client.go`). No ZMTP heartbeat, no TCP keepalive; nothing else in `pkg/` sets either.
+- `consumeEvents` treats a poll timeout as "no data available" and polls again. The client reconnects only on a poll or processing error. An idle engine and a dead connection look the same.
+- A SUB socket sends nothing after its subscription, so no packet goes to the engine that would draw its reset.
+- vLLM 0.34.0's publisher sets no heartbeat or keepalive on its PUB socket either (`ZmqEventPublisher`, `vllm/distributed/kv_events.py`, read in the package of the CPU image).
+
+**What would let it notice** (by reading; nothing was changed or run)
+
+- libzmq 4.3.5 (`zmq_setsockopt(3)`; `src/zmtp_engine.cpp`, `src/stream_engine_base.cpp` at tag `v4.3.5`): with `ZMQ_HEARTBEAT_IVL` set, a socket sends a PING every interval; with `ZMQ_HEARTBEAT_TIMEOUT`, it closes the connection when no traffic follows a PING in time. The peer answers a PING with a PONG by itself, with no option set (`process_heartbeat_message`). A connecting socket then reconnects.
+- The Go binding AIBrix uses, `github.com/pebbe/zmq4` v1.4.0 (`go.mod`), has `SetHeartbeatIvl`, `SetHeartbeatTimeout` and `SetHeartbeatTtl`, and the TCP keepalive setters.
+- After such a reconnect, the next live batch shows the gap, and the client's replay or its clear of the view follows: the path the blackout runs exercised (entry "Lost events").
+- The fix belongs on the gateway's side: the engine's end of the connection is already gone, so nothing the engine sends on it can reach the gateway. A TTL advertised by the engine's own PINGs would also end it, but needs a vLLM change and covers vLLM only.
+
+**How long it lasts, and what it costs** (by reading, unless stated)
+
+- It ends only when the gateway subscribes again: when the pod is deleted, changes IP, model or LoRA, stops being subscribable, or restarts a container (`OnPodUpdate`, `isSamePod`, `pkg/kvevent/manager.go`), or when the gateway restarts. A NotReady flap keeps the old subscription.
+- The 20-minute expiry of the sync index does not end it for entries still in use: a match refreshes the matched pod's access time (`MatchPrefix`, `sync_hash.go`).
+- The gateway still adds the prefix of each request it routes to the target pod (`kvSyncPrefixCacheRouter.PostRouteUpdate`). So what it loses is the engine's removals and clears, and the stores of requests that did not pass through this gateway replica. The minimal reproduction sends its prompts straight to the engine to show the second; the lost-event runs show the first: 12 of 24 probes over-estimated, in a cascade.
+- Measured on idle engines (entry "The cost of a wrong route"), a request routed to a pod without its prefix pays 104 ms (512 tokens) to 2.44 s (8,192 tokens) more TTFT on an L4.
+- Observed duration: at least about 3.5 minutes after the partition in the default run; longer was not measured.
+
+**Upstream**
+
+- Main was at `bcc744ec` (2026-12-08 15:29Z), 10 commits after the pin, none in `pkg/cache/kvcache`, `pkg/kvevent` or `pkg/utils/syncprefixcacheindexer`.
+- Duplicate search, issues and pull requests, open and closed: AIBrix for `heartbeat`, `keepalive`, `half-open`, `half open`, `ZMQ reconnect`, `zmq subscription`, `kv event stale`, `no kv events`, `SUB socket`; vLLM for `kv events heartbeat`, `ZmqEventPublisher heartbeat`, `kv events keepalive`, `kv_events zmq heartbeat`. Nothing on this. The nearest, #3140 (merged), handles duplicate batches and publisher restarts.
+- AIBrix's CI runs the ZMQ-tagged Go tests against `libzmq3-dev` (`make test-zmq`, `.github/workflows/lint-and-tests.yml`), and the client's tests use real sockets on `127.0.0.1` (`zmq_client_test.go`).
+
+**Not verified**
+
+- How often such a partition, or another loss of the engine's end without a packet to the gateway, happens in real clusters.
+- The libzmq version in vLLM's and SGLang's Python packages, and so whether they answer PINGs (by libzmq's version history, any 4.2 or later does).
+- That heartbeats end the half-open state with AIBrix's client: no fix was written or run.
+
+**Next**
+
+- The issue draft, after the decision to file.
+
 ## 2026-12-08 — Corrections to the checkpoint 2 entries, and fixes to the checks
 
 The checkpoint 2 entries below and `docs/design.md` were checked against the run files, the result files and AIBrix at the pin. Every reported number was recomputed from them and holds: the tables, the figures, the profile shares, the benchstat medians. What was wrong or missing is corrected in place; a changed statement is marked "Corrected".
