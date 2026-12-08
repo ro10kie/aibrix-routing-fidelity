@@ -2,6 +2,110 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-08 — Validation on GPU engines: the laptop's results hold on two L4s
+
+The validation of `docs/design.md`, section 5.12 (item 8 of section 5.9, taken before item 5).
+
+**Setup**
+
+- Two vLLM 0.34.0 engines (`vllm/vllm-openai:v0.34.0`, pinned by digest `sha256:20fdb089…`), each on one NVIDIA L4 (driver 620.70.06, 23,034 MiB) in its own Modal container.
+- Model `HuggingFaceTB/SmolLM2-135M-Instruct` at revision `12fd25f7…`, maximum model length 2048. Arguments as in the spike (`--kv-events-config`, `--enable-prompt-tokens-details`), plus `--num-gpu-blocks-override=128` and `--enable-per-request-metrics`; nothing else was set, so block size and scheduling are vLLM's GPU defaults. `vllm:cache_config_info` gave 128 blocks of 64 tokens (8,192 tokens) on both engines.
+- vLLM listened on 127.0.0.1:8001 in development mode. An allow-list proxy (`harness/allowproxy.py`) served port 8000 behind the public tunnel.
+  - It refused no request in any run.
+  - It could not reach vLLM 153 times on `e0` and 162 times on `e1` in the runs session, and 52 and 67 times in the smoke session (`ConnectionRefusedError`, one `ConnectionResetError`; the session files). By their number, these are probably the health polls while vLLM restarted after each `kill`. Not checked against times.
+- Cluster: stand-in pods (`alpine/socat:1.8.0.3`) as in the spike, with a new pod name for every run. Gateway at the pin `1d3b1b00` (local `:nightly`, the pinned build), `cluster/aibrix-kvsync-blend-v5`. The local CPU engines were scaled to 0 during the session.
+- Harness commit `ed13139`, unchanged during the runs (`harness.changed` false in every run file).
+- Commands:
+  - `uv run python -m harness.modal_validate smoke --out runs/gpu-smoke`, 01:59Z to 02:11Z;
+  - `uv run python -m harness.modal_validate runs --out runs/gpu-validate`, 02:17Z to 02:49Z.
+- Output in `runs/gpu-smoke/` and `runs/gpu-validate/`, not committed.
+
+**Results**
+
+All nine runs were valid, so no spare seed was used. The table compares them with the laptop's runs:
+
+- `restart`: arm `H` of section 5.7, V1, at `c0aa8a82`.
+- `evict` and `evict-reset`: the runs of 2026-12-07 at the pin.
+
+It was produced by `uv run python -m harness.modal_validate table --laptop <those files> --gpu runs/gpu-validate/*.jsonl`. A GPU run is valid only if both its verification row and its `modal_check` row pass.
+
+| setup | scenario | seed | valid | outcome | file | problems |
+|---|---|---|---|---|---|---|
+| laptop CPU | evict | 0 | True | {"lag": 0, "misroute": 0, "types": {"match": 8}, "unclassified": {}, "view_control": {"match": 8}, "view_victim": {"match": 8}} | 20261207T214922Z-evict.jsonl | - |
+| laptop CPU | evict | 1 | True | {"lag": 0, "misroute": 0, "types": {"match": 8}, "unclassified": {}, "view_control": {"match": 8}, "view_victim": {"match": 8}} | 20261207T215131Z-evict.jsonl | - |
+| laptop CPU | evict | 2 | True | {"lag": 0, "misroute": 0, "types": {"match": 8}, "unclassified": {}, "view_control": {"match": 8}, "view_victim": {"match": 8}} | 20261207T215347Z-evict.jsonl | - |
+| laptop CPU | evict-reset | 0 | True | {"all_blocks_cleared_seqs": [5], "first_probe_kind": "over", "first_probe_to_victim": 17, "lag": 0, "misroute": 0, "types": {"match": 7, "over": 1}, "unclassified": {}, "view_control": {"match": 8}, "view_victim": {"match": 7, "over": 1}} | 20261207T215616Z-evict-reset.jsonl | - |
+| laptop CPU | evict-reset | 1 | True | {"all_blocks_cleared_seqs": [4], "first_probe_kind": "over", "first_probe_to_victim": 16, "lag": 0, "misroute": 0, "types": {"match": 7, "over": 1}, "unclassified": {}, "view_control": {"match": 8}, "view_victim": {"match": 7, "over": 1}} | 20261207T215817Z-evict-reset.jsonl | - |
+| laptop CPU | evict-reset | 2 | True | {"all_blocks_cleared_seqs": [5], "first_probe_kind": "over", "first_probe_to_victim": 16, "lag": 0, "misroute": 0, "types": {"match": 7, "over": 1}, "unclassified": {}, "view_control": {"match": 8}, "view_victim": {"match": 7, "over": 1}} | 20261207T220004Z-evict-reset.jsonl | - |
+| laptop CPU | restart | 0 | True | {"pattern": ["H"], "routed_after": 0, "stale": 0, "stale_scores": [0.0]} | 20261206T065054Z-scenario-restart_container.jsonl | - |
+| laptop CPU | restart | 1 | True | {"pattern": ["H"], "routed_after": 4, "stale": 0, "stale_scores": [0.0, 0.0]} | 20261206T065159Z-scenario-restart_container.jsonl | - |
+| laptop CPU | restart | 2 | True | {"pattern": ["H"], "routed_after": 0, "stale": 0, "stale_scores": [0.0]} | 20261206T065304Z-scenario-restart_container.jsonl | - |
+| Modal L4 | evict | 0 | True | {"lag": 0, "misroute": 0, "types": {"match": 8}, "unclassified": {}, "view_control": {"match": 8}, "view_victim": {"match": 8}} | 20261208T022957Z-evict.jsonl | - |
+| Modal L4 | evict | 1 | True | {"lag": 0, "misroute": 0, "types": {"match": 8}, "unclassified": {}, "view_control": {"match": 8}, "view_victim": {"match": 8}} | 20261208T023329Z-evict.jsonl | - |
+| Modal L4 | evict | 2 | True | {"lag": 0, "misroute": 0, "types": {"match": 8}, "unclassified": {}, "view_control": {"match": 8}, "view_victim": {"match": 8}} | 20261208T023653Z-evict.jsonl | - |
+| Modal L4 | evict-reset | 0 | True | {"all_blocks_cleared_seqs": [7], "first_probe_kind": "over", "first_probe_to_victim": 16, "lag": 0, "misroute": 0, "types": {"match": 7, "over": 1}, "unclassified": {}, "view_control": {"match": 8}, "view_victim": {"match": 7, "over": 1}} | 20261208T024027Z-evict-reset.jsonl | - |
+| Modal L4 | evict-reset | 1 | True | {"all_blocks_cleared_seqs": [5], "first_probe_kind": "over", "first_probe_to_victim": 16, "lag": 0, "misroute": 0, "types": {"match": 7, "over": 1}, "unclassified": {}, "view_control": {"match": 8}, "view_victim": {"match": 7, "over": 1}} | 20261208T024320Z-evict-reset.jsonl | - |
+| Modal L4 | evict-reset | 2 | True | {"all_blocks_cleared_seqs": [4], "first_probe_kind": "over", "first_probe_to_victim": 16, "lag": 0, "misroute": 0, "types": {"match": 7, "over": 1}, "unclassified": {}, "view_control": {"match": 8}, "view_victim": {"match": 7, "over": 1}} | 20261208T024608Z-evict-reset.jsonl | - |
+| Modal L4 | restart | 0 | True | {"pattern": ["H"], "routed_after": 4, "stale": 0, "stale_scores": [0.0, 0.0]} | 20261208T022121Z-scenario-modal_kill.jsonl | - |
+| Modal L4 | restart | 1 | True | {"pattern": ["H"], "routed_after": 4, "stale": 0, "stale_scores": [0.0]} | 20261208T022443Z-scenario-modal_kill.jsonl | - |
+| Modal L4 | restart | 2 | True | {"pattern": ["H"], "routed_after": 0, "stale": 0, "stale_scores": [0.0, 0.0]} | 20261208T022800Z-scenario-modal_kill.jsonl | - |
+
+- *Restart.*
+  - No stale request in 3 of 3 runs. The gateway logged the `H` pattern for the restarted stand-in each time: `Unsubscribed` 1.0, 1.4 and 1.8 s after the stand-in's container restarted (its start time has whole seconds), then `Subscribed` and `Replayed … from seq 0` once it was Ready, 51 to 61 s later.
+  - In seeds 0 and 1 the gateway routed 4 requests to the restarted pod after its restart; all 4 matched. In seed 2 it routed none there, so the evidence for that run is the log pattern and the stale scores, which were 0. On the laptop the gateway routed 0, 4 and 0 requests to the restarted pod.
+  - The restarted engine's own count rose by one each time, and no engine exited unasked.
+- *Eviction.*
+  - In 24 of 24 probes, the gateway's score equalled the engine's hit on the routed pod, and both pods' scores equalled what the subscriber's record says they held. No mis-route, no lag.
+  - The victim's probes fell into all three groups: 8 whose shared blocks it held in full, 7 in part, 5 not at all. The fill reached the stopping rule after 10, 10 and 13 prompts.
+- *Reset.*
+  - In each run exactly one probe diverged: the first one routed to the reset pod (index 16), an over-estimate. The batch with `AllBlocksCleared` (sequence 7, 5 and 4) came with that probe's step. The other 21 probes matched.
+  - Each reset, a command the container sent to vLLM on localhost, answered `{"success":true}`.
+- *Async scheduling.* By reading, it is on by default on the GPU and off on the CPU (section 5.12). The runs do not show its setting: the engine's `/server_info` was not read, and its log lines in the session log do not name it.
+  - In the six eviction runs, the subscriber's check before each request fetched no missed batch and never waited past its quiet period.
+  - No probe found the gateway lagging. Gateway lag is checked at probes only, not at warm or fill requests.
+  - The restart runs have no subscriber, so they check neither.
+- *Does the GPU limit the runs (P4b).* `uv run python -m harness.modal_validate timing <files>` gives the engine's own time (queue, first token, generation) as a share of the request's time at the harness.
+  - The smoke run, which section 5.12 names for this check: over 79 requests, a median of 11%, at most 33%.
+  - The nine runs: over 225 requests, a median of 8%, at most 30%.
+  - Never over half, so the runs stayed on L4.
+
+**Found**
+
+- The laptop's classifications hold on GPU engines with the GPU's default block size (64 tokens) and, by reading, its default async scheduling. That covers the restart fix, eviction under a full cache, and one stale route per reset of an idle engine. The reset gap (2026-12-07, "The reset gap") therefore also shows on GPU engines.
+
+**Cost** (Modal's billing report for the two apps)
+
+- Smoke: $0.30 (L4 $0.28).
+- Runs: $0.83 (L4 $0.77, CPU $0.02, memory $0.02, network $0.02). A first reading of the report shortly after the run gave $0.75 for the L4. The report filled in later.
+- Total $1.13.
+
+**After the run**
+
+- The stand-ins are deleted, the gateway is back on `cluster/aibrix-kvsync` and the local engines are at two replicas. Modal lists both apps as stopped.
+- When the session stopped the engines (02:49Z), vLLM logged an `EngineDeadError` traceback. It came after the last run, from the shutdown.
+
+**Failed attempts**
+
+- Four defects in the session code were fixed before any GPU use; all are in commits `55f8e94` and `ed13139`.
+  - Each failed seed had its own spare seeds, so a scenario could have been repeated six times instead of twice.
+  - The session did not notice an engine container that had ended.
+  - The containers' limit of 100 minutes could have ended a long session. It is now 180 minutes, and no run starts with less than 25 minutes of it left.
+  - Reads through the API server's pod proxy had no time limit.
+- The smoke run found nothing to fix.
+
+**Not covered** (section 5.12)
+
+- Lost events: on GPU engines after item 5 is built (V-A (a)).
+- An engine container restarting in its pod.
+- The concurrent scenarios.
+- Three or more engines.
+- One seed set per scenario.
+- Async scheduling's setting, as the engine reports it.
+
+**Next**
+
+- Item 5 of section 5.9: lost events. Its protocol is written into `docs/design.md` first.
+
 ## 2026-12-08 — The cost of a wrong route: time to first token, cached and not cached
 
 The measurement of `docs/design.md`, section 5.11 (item 4 of section 5.9).
