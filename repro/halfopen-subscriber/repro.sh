@@ -149,7 +149,11 @@ del_rules() {  # $1 = strict: stop at the first failure
   done
   RULES=()
 }
-listed_rules() { on_node "nsenter -n -t $A_PID iptables -S" | grep -- '-A ' || echo none; }
+listed_rules() {  # A's -A rules, or "none"; fails, printing "unknown", if iptables cannot list them
+  local out
+  out="$(on_node "nsenter -n -t $A_PID iptables -S")" || { echo "unknown (iptables -S failed)"; return 1; }
+  grep -- '-A ' <<< "$out" || echo none
+}
 r2_of() { on_node "nsenter -n -t $1 cat /proc/sys/net/ipv4/tcp_retries2"; }  # $1: a sandbox PID
 restore_r2() {
   [ -n "$ORIG_R2" ] || return 0
@@ -245,7 +249,7 @@ a_restarts() { "${K[@]}" -n "$NS" get pod "$A" -o jsonpath="{.status.containerSt
 GW_RESTARTS="$(gw_restarts)"
 A_RESTARTS="$(a_restarts)"
 echo "0. Gateway $GW ($GW_IP): $("${K[@]}" -n aibrix-system get pod "$GW" -o jsonpath='{.status.containerStatuses[0].image} {.status.containerStatuses[0].imageID}'), restarts $GW_RESTARTS; engine A $A ($A_IP), restarts $A_RESTARTS; mode $MODE"
-rules0="$(listed_rules)"
+rules0="$(listed_rules)" || { echo "RESULT: inconclusive. Could not list the rules in A's namespace."; exit 1; }
 [ "$rules0" = none ] || { echo "RESULT: inconclusive. A's namespace has rules left from an earlier run: $rules0"; exit 1; }
 c0="$(conns)"
 echo "   connections to A:5557: $c0"

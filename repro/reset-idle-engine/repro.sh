@@ -10,9 +10,11 @@
 # the gateway routes that request on the old entries.
 #
 # One new prompt is sent twice through the gateway. The prefix cache of the pod
-# that served it (A) is reset with POST /reset_prefix_cache. 13 s later, with no
-# request through the gateway in between, the same prompt is sent once more
-# (request 3), and 3 s after that once again (request 4).
+# that served it (A) is reset with POST /reset_prefix_cache. About 13 s later
+# (14 s with MODE=control, whose request takes a moment), with no request
+# through the gateway in between, the same prompt is sent once more (request 3),
+# and about 6 s after that once again (request 4: request 3's scores are read
+# first, after a 2 s wait, then 3 s pass).
 #   MODE=stale    nothing else happens in between.
 #   MODE=control  10 s after the reset, one unrelated request is sent straight
 #                 to A's engine, not through the gateway. By reading vLLM, it
