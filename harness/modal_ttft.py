@@ -65,7 +65,10 @@ def measure_in_container(gpu_label: str, lengths=LENGTHS, pairs=PAIRS, seed: int
            "lengths": list(lengths), "pairs": pairs, "seed": seed, "gap_s": gap_s, "requests": [],
            "metrics_per_length": {}, "smi_per_length": {}}
     log = open("/tmp/vllm.log", "w")
-    proc = subprocess.Popen(engine_args(), stdout=log, stderr=subprocess.STDOUT)
+    # Development mode serves /server_info, the engine's effective settings. No
+    # tunnel is opened, so it is reachable only inside the container.
+    env = {**os.environ, "VLLM_SERVER_DEV_MODE": "1"}
+    proc = subprocess.Popen(engine_args(), stdout=log, stderr=subprocess.STDOUT, env=env)
     port = 8000
     try:
         t0 = time.monotonic()
@@ -89,9 +92,10 @@ def measure_in_container(gpu_label: str, lengths=LENGTHS, pairs=PAIRS, seed: int
         info = dict(re.findall(r'(\w+)="([^"]*)"', next(
             (l for l in text.splitlines() if l.startswith("vllm:cache_config_info{")), "")))
         logtext = open("/tmp/vllm.log").read()
-        batched = re.search(r"max_num_batched_tokens=(\d+)", logtext)
+        settings = ttft.engine_settings(port)
         run.update(block_size=int(info.get("block_size", 0) or 0), num_gpu_blocks=info.get("num_gpu_blocks"),
-                   cache_config_info=info, max_num_batched_tokens=int(batched.group(1)) if batched else None,
+                   cache_config_info=info, engine_settings=settings,
+                   max_num_batched_tokens=settings.get("max_num_batched_tokens"),
                    attention_backend=sorted(set(re.findall(r"Using ([\w.]+) (?:attention )?backend", logtext))),
                    cpu_count=os.cpu_count())
         run["preflight_problems"] = ttft.preflight(port, SERVED, run, gpu_label)

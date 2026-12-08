@@ -180,6 +180,24 @@ def gpu_ok(gpu: str, label: str) -> bool:
     return label == "none"
 
 
+def engine_settings(port: int) -> dict:
+    """The engine's effective scheduler and cache settings, from its own
+    /server_info (served with VLLM_SERVER_DEV_MODE=1; only on localhost here)."""
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=60)
+    conn.request("GET", "/server_info?config_format=json")
+    resp = conn.getresponse()
+    data = resp.read()
+    conn.close()
+    if resp.status != 200:
+        return {"error": f"/server_info: HTTP {resp.status}"}
+    cfg = json.loads(data).get("vllm_config") or {}
+    sched, cache = cfg.get("scheduler_config") or {}, cfg.get("cache_config") or {}
+    return {"max_num_batched_tokens": sched.get("max_num_batched_tokens"),
+            "enable_chunked_prefill": sched.get("enable_chunked_prefill"),
+            "max_num_seqs": sched.get("max_num_seqs"), "block_size": cache.get("block_size"),
+            "num_gpu_blocks": cache.get("num_gpu_blocks"), "gpu_memory_utilization": cache.get("gpu_memory_utilization")}
+
+
 def idle(port: int) -> bool:
     c = counters(port)
     return c["vllm:num_requests_running"] == 0 and c["vllm:num_requests_waiting"] == 0
@@ -264,8 +282,10 @@ def smoke_main(argv: list[str] | None = None) -> int:
     text = get_text(a.port, "/metrics")
     info = dict(re.findall(r'(\w+)="([^"]*)"', next(
         (l for l in text.splitlines() if l.startswith("vllm:cache_config_info{")), "")))
+    settings = engine_settings(a.port)
     run = {"gpu": smi(), "gpu_label": "none", "block_size": int(info.get("block_size", 0) or 0),
-           "max_num_batched_tokens": -1, "attention_backend": [], "lengths": [int(x) for x in a.lengths.split(",")],
+           "engine_settings": settings, "max_num_batched_tokens": settings.get("max_num_batched_tokens"),
+           "attention_backend": [], "lengths": [int(x) for x in a.lengths.split(",")],
            "pairs": a.pairs, "requests": [], "metrics_per_length": {}, "smi_per_length": {}}
     run["preflight_problems"] = preflight(a.port, a.model, run, "none")
     if not run["preflight_problems"]:
