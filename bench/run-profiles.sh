@@ -121,7 +121,7 @@ build kvevent.test "$KVE" -tags zmq
   echo "aibrix: $PIN, with bench/fleet-sizes.patch and bench/ingest/ingest_bench_test.go in $KVE"
   echo "harness: $(git rev-parse --short HEAD)$([ -z "$(git status --porcelain -- bench harness)" ] || echo ' (with uncommitted or untracked changes in bench/ or harness/)')"
   echo "go: $(cd "$TMP/src" && GOTOOLCHAIN=$TOOLCHAIN go version), -ldflags=$LDFLAGS; libzmq $(pkg-config --modversion libzmq)"
-  echo "batches: $BATCHES (sha256 $(shasum -a 256 "$BATCHES" | cut -d' ' -f1))"
+  echo "batches: ${BATCHES#"$ROOT"/} (sha256 $(shasum -a 256 "$BATCHES" | cut -d' ' -f1))"
   echo "machine: $(sysctl -n machdep.cpu.brand_string), $(sysctl -n hw.ncpu) CPUs, $(( $(sysctl -n hw.memsize) / 1073741824 )) GiB"
   echo "os: $(sw_vers -productName) $(sw_vers -productVersion) ($(sw_vers -buildVersion))"
   echo "benchtime: $BENCHTIME"
@@ -165,9 +165,16 @@ for c in "${CASES[@]}"; do
     || { echo "$name: FOCUS $focus matched nothing" >&2; exit 1; }
 done
 echo "done: $(date -u +%H:%M:%SZ)" >> "$OUT/meta.txt"
-# The profiles go into the repository: they must name no local path.
+# The profiles go into the repository: they must name no local path. Their
+# mappings name the profiled binary under TMP, a per-user directory (macOS
+# reports it under /private).
+uv run python -m harness.pprofscrub "/private$TMP" "<tmp>" "$OUT"/*.pprof > /dev/null
+uv run python -m harness.pprofscrub "$TMP" "<tmp>" "$OUT"/*.pprof > /dev/null
 for f in "$OUT"/*.pprof; do
-  if gzip -dc "$f" | LC_ALL=C grep -a -q -e "/Users/" -e "$TMP"; then
+  if gzip -dc "$f" | LC_ALL=C grep -a -q -e "/Users/" -e "/var/folders/"; then
     echo "$f names a local path; do not commit it" >&2; exit 1
   fi
 done
+if grep -l -e "/Users/" -e "/var/folders/" "$OUT"/*.txt; then
+  echo "a report names a local path; do not commit it" >&2; exit 1
+fi
