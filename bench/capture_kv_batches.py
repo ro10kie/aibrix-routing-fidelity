@@ -169,6 +169,8 @@ def main() -> None:
     block_size = kube.engine_block_size(pod)
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
+    # Appended, not with_suffix: a name such as vllm-0.34-cpu has a dot of its own.
+    bin_path, json_path = Path(f"{out}.bin"), Path(f"{out}.json")
     salt = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
 
     received: list[tuple[int, float, bytes]] = []
@@ -240,7 +242,7 @@ def main() -> None:
     if bad:
         raise SystemExit(f"{bad} of {stored} BlockStored events have a parent the capture never stored")
     types = Counter(t for p in payloads for t in event_types(p))
-    write_records(out.with_suffix(".bin"), payloads)
+    write_records(bin_path, payloads)
     meta = {
         "pod": f"{args.namespace}/{pod}", "selector": args.selector, "model": args.model,
         "image": status.get("image"), "image_id": status.get("imageID"),
@@ -252,10 +254,10 @@ def main() -> None:
         "batches": len(payloads), "bytes": sum(len(p) for p in payloads),
         "events": dict(sorted(types.items())), "block_stored_orphans": bad,
         "seq_first": seqs[0], "seq_last": seqs[-1],
-        "sha256": hashlib.sha256(out.with_suffix(".bin").read_bytes()).hexdigest(),
+        "sha256": hashlib.sha256(bin_path.read_bytes()).hexdigest(),
         "harness": git_head(),
     }
-    out.with_suffix(".json").write_text(json.dumps(meta, indent=2) + "\n")
+    json_path.write_text(json.dumps(meta, indent=2) + "\n")
     print(json.dumps(meta, indent=2))
 
 
