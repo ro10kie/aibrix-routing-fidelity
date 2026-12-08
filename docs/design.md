@@ -1586,6 +1586,75 @@ Recommendation: (a).
 - Other machines. Every number is for one Apple M4 laptop.
 - A caveat from upstream's benchmark, not checked: in `FleetRouting_Full` each case builds a new prefix-cache router, whose table grows as `Route` runs. At large N a case runs fewer iterations, so prefix-cache at 2,048 and 4,096 pods may be timed before its table reaches a steady size.
 
+### 5.16 The two profiles: the protocol
+
+Status: **confirmed on 2026-12-08: Q-A (a), Q-B (a).** Item 9 of section 5.9, P5 (c): profile the routing path and the KV-event ingestion path, and file an issue only for a cost the profiles show. P5 prefers the ingestion path when both show one.
+
+**What was read first.** AIBrix at the pin `1d3b1b00`.
+
+- *Ingestion.* After `zmq_client.go` receives a batch, the path is:
+  1. `DecodeEventBatch` (`pkg/cache/kvcache/msgpack_decoder.go`). It unmarshals the whole batch into `interface{}` with `msgpack.Unmarshal`, then walks maps and arrays to build typed events. vLLM 0.34 sends map-encoded events (`{"type": "BlockStored", ...}`).
+  2. `eventHandler.HandleEvent` (`pkg/kvevent/handler.go`), which converts each event and calls the sync index: `ProcessBlockStored`, `ProcessBlockRemoved`.
+  3. The sync index (`pkg/utils/syncprefixcacheindexer/sync_hash.go`).
+- *Upstream's ingestion benchmarks.*
+  - `DecodeEventBatch` and the handler have none.
+  - `sync_hash_bench_test.go` has `BenchmarkProcessBlockStored`, `BenchmarkAddPrefix`, `BenchmarkMatchPrefix` and others for the sync index alone. `BenchmarkProcessBlockStored` fills each block's tokens with `crypto/rand` inside the timed loop, so `crypto/rand` shows in its profile as benchmark work, not index work.
+  - `BenchmarkZMQClientEventProcessing` (`zmq_client_test.go`) needs the `zmq` build tag and libzmq, sends one-block events in the old array form, and times the round trip through a socket.
+- *Upstream's encoder* (`msgpack_encoder.go`) writes the old array form only, so it cannot make vLLM 0.34 batches.
+- *Routing.* The benchmarks of section 5.15. In those results, prefix-cache costs about 190 µs at 16 pods where least-request costs 14 µs. The scorer alone costs about 194 µs with KV-event sync off and 48 µs with it on, with tokens cached (`PrefixCandidateScores`). Where that fixed cost goes is not known.
+- *The gateway serves pprof* on `localhost:6060` in its pod (`--pprof-bind-address`, `cmd/plugins/main.go`).
+
+**Method.**
+
+- Profiles are taken from benchmarks, with `-cpuprofile` and `-memprofile`, one benchmark case per profile. Each case runs long enough for at least 1,000 CPU samples (`-benchtime`, about 10 s at pprof's 100 Hz).
+- The toolchain and the export are those of section 5.15: go1.22.6 with external linking, the pin exported with `git archive`, the kind node stopped, on AC power.
+- The profiles are read with `go tool pprof -top -cum` and `-list`. The profile files and the text reports are committed under `results/profiles/`.
+- *Routing cases* (with the size patch of section 5.15):
+  - `FleetRouting_Full`, least-request and prefix-cache, at 64 pods (the largest fleet the default path scores in full) and at 4,096;
+  - `CandidateSelection_ByK` `e2e` K=64, both strategies, at 4,096;
+  - `PrefixCandidateScores`, KV-event sync off and on, `full-score`, at 32, for the fixed cost above.
+- *Ingestion cases*: under Q-B below.
+
+**What counts as a cost worth an issue.** A hot spot qualifies only if all four hold:
+
+1. It is in AIBrix's code, or a library call that AIBrix's code makes. It takes at least 10 % of the case's CPU samples, counted cumulatively, or at least 10 % of its allocated bytes.
+2. It is not benchmark scaffolding, such as `crypto/rand` in `BenchmarkProcessBlockStored`'s loop or the building of fixtures.
+3. Reading the code shows that the work can be avoided or reduced without changing any result. Examples: work repeated where once would do, work done per pod that does not depend on the pod, or a generic decode where the shape is known.
+4. No commit on upstream main after the pin, and no open issue or pull request, already deals with it. Searched before anything is drafted.
+
+For a hot spot that qualifies:
+- an issue is drafted with the profile as evidence;
+- the saving is stated only as bounded by the hot spot's share;
+- no change is written before `triage/accepted` (`CONTRIBUTING.md`).
+
+If none qualifies, that is the result, reported with the profiles.
+
+**Q-A. The threshold of rule 1.**
+
+| Option | For | Against |
+|---|---|---|
+| (a) 10 % of CPU or of allocated bytes | A share a maintainer would take seriously; one benchmark's 10 % is visible in its time per operation | Smaller but real costs are passed over |
+| (b) 5 % | More candidates | Weaker issues; nearer to the profiles' own noise |
+| (c) 20 % | Only large costs | Likely to leave nothing |
+
+Recommendation: (a).
+
+**Q-B. What feeds the ingestion profile.**
+
+| Option | For | Against |
+|---|---|---|
+| (a) A benchmark written here: real batches through `DecodeEventBatch` and the handler into the sync index, as after `zmq_client.go` receives them; plus upstream's `BenchmarkProcessBlockStored` and `BenchmarkAddPrefix` for the index alone. The batches are captured once from the kind cluster's vLLM 0.34 engines by the harness subscriber, during a short replay, and committed as test data. The benchmark is copied into the exported tree at its package, as the size patch is. How the handler is built follows upstream's own tests (`pkg/kvevent/test_helpers.go`), checked when it is written | Covers decoding, the one step with no benchmark upstream, with the shape vLLM 0.34 really sends. The benchmark would also be the one an optimisation is measured with | About half a day more than P5 planned: the capture, the benchmark, and its tests. The capture needs the cluster and a short run, with its own go-ahead. The benchmark is a core module |
+| (b) Upstream's sync-index benchmarks only | No new code | Decoding is not profiled; the index benchmark profiles are partly `crypto/rand` |
+| (c) A live CPU profile of the gateway on the kind cluster, through pprof, during a harness replay | The whole real process, routing and ingestion together | Two CPU engines give about one request a second, so the gateway is mostly idle; a 60 s profile would hold few samples of either path |
+
+Recommendation: (a).
+
+**Not covered.**
+
+- Lock contention and concurrency: the profiles are single-goroutine benchmarks, apart from upstream's `ProcessBlockStored` cases with several goroutines.
+- The ZMQ receive itself.
+- The gateway's ext_proc and HTTP path.
+
 ## 6. Risks
 
 - The KV-event area is crowded and was recently hardened. Merged fixes include duplicate batches and publisher restarts (#3140), sequence-gap replay (#3203, #3385), late events for evicted indexes (#3114), and stale prefix matches (#3125). Fault-only defects may be rarer than the plan assumed. The decision point at the end of checkpoint 1 (fallback to llm-d-router) covers this.
