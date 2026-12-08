@@ -19,11 +19,33 @@
 #                  The gateway's acknowledgement of the engine's next send is
 #                  answered with a reset, so the gateway's connection is closed
 #                  and libzmq connects again once the rule is gone.
+#
+# Or, as a real cluster can, with a network partition between the gateway pod
+# and the engine pod that outlasts the engine's TCP retransmission timeout
+# (docs/design.md, section 5.14). In A's namespace, both ways:
+#   INPUT -s <gateway IP> -j DROP   and   OUTPUT -d <gateway IP> -j DROP
+# While the partition holds, A's engine publishes prompt 2's events; they are
+# not acknowledged, and its TCP retransmits them. The two modes differ only in
+# A's net.ipv4.tcp_retries2, which is per network namespace (Linux,
+# net/ipv4/sysctl_net_ipv4.c):
+#   MODE=partition          RETRIES2 (5) in A's namespace. The engine's TCP gives
+#                           up during the partition (13 to 26 s in, by
+#                           tcp_model_timeout in net/ipv4/tcp_timer.c) and closes
+#                           its end without a packet to the gateway.
+#   MODE=partition-control  tcp_retries2 left as it is (15). The engine's TCP keeps
+#                           retransmitting and delivers after the lift.
+# The partition holds for HOLD_S (60) seconds; HOLD_S=until-closed holds it until
+# A's end of the connection closes, at most MAX_HOLD_S (1200), for a run at the
+# default tcp_retries2 (MODE=partition RETRIES2=15 HOLD_S=until-closed). A's
+# tcp_retries2 is set back after the lift, and on any exit.
+#
 # Steps, with engine pod A (the first of the selector) and a new prompt each time:
 #   1. prompt 1 straight to A's engine, then through the gateway: A should score
 #      100 (KV-event sync works);
 #   2. the rule goes in; prompt 2 straight to A (its KV events are sent while
-#      the rule holds); the rule comes out;
+#      the rule holds); the rule comes out. In the partition modes: the
+#      partition, prompt 2, the hold, the lift, then a wait of up to 90 s for the
+#      gateway to process a batch from A;
 #   3. prompt 3 straight to A, then through the gateway;
 #   4. WAIT_S later, prompt 4 straight to A, then through the gateway.
 # Each direct request is sent twice; the second one's cached_tokens show that
@@ -43,6 +65,13 @@
 #             gateway read prompt 2's events before the reset reached it, no
 #             batch is missing and no `Missed` line follows (so in the runs of
 #             2026-12-08); otherwise `Missed` and then `Replayed`.
+#   partition          As halfopen. A's end has no connection at the lift (else
+#                      inconclusive: its TCP had not given up), and the gateway's
+#                      end stays as it was in step 0.
+#   partition-control  As control, with the gateway's end unchanged: A's end
+#                      still has the connection at the lift, and the gateway
+#                      processes prompt 2's batch within 90 s of it (else
+#                      inconclusive).
 #
 # Needs:
 #   - KV-event sync on, the remote tokenizer, auto-blend at its defaults, and the
@@ -53,17 +82,28 @@
 #     each run: kubectl -n aibrix-system rollout restart deployment/aibrix-gateway-plugins;
 #   - two vLLM pods of one model, labelled model.aibrix.ai/kv-events-enabled=true,
 #     run with --enable-prompt-tokens-details, with python3 in the engine container;
-#   - a kind cluster: the node is a Docker container with nsenter, iptables, ss
-#     and crictl (kindest/node has them).
+#   - a kind cluster: the node is a Docker container with nsenter, iptables, ss,
+#     sysctl and crictl (kindest/node has them).
 #
-# Usage: MODE=halfopen|control repro.sh
+# Usage: MODE=halfopen|control|partition|partition-control repro.sh
 # Env:   KCTX (kubectl context, default: current), NODE (kind node container,
 #        aibrix-rf-control-plane), NS (default), SELECTOR (app=vllm-smollm2),
-#        CONTAINER (vllm), MODEL (smollm2-135m), ENGINE_PORT (8000), WAIT_S (120)
+#        CONTAINER (vllm), MODEL (smollm2-135m), ENGINE_PORT (8000), WAIT_S (120);
+#        for the partition modes HOLD_S (60, or until-closed), MAX_HOLD_S (1200),
+#        and for MODE=partition RETRIES2 (5)
 set -euo pipefail
 
 MODE="${MODE:-halfopen}"
-case "$MODE" in halfopen|control) ;; *) echo "MODE must be halfopen or control" >&2; exit 2 ;; esac
+case "$MODE" in halfopen|control|partition|partition-control) ;;
+  *) echo "MODE must be halfopen, control, partition or partition-control" >&2; exit 2 ;; esac
+HOLD_S="${HOLD_S:-60}"
+MAX_HOLD_S="${MAX_HOLD_S:-1200}"
+RETRIES2="${RETRIES2:-5}"
+LIFT_WAIT_S=90
+case "$HOLD_S" in
+  until-closed) [ "$MODE" = partition ] || { echo "HOLD_S=until-closed is for MODE=partition only" >&2; exit 2; } ;;
+  *[!0-9]*|"") echo "HOLD_S must be a number of seconds or until-closed" >&2; exit 2 ;;
+esac
 NODE="${NODE:-aibrix-rf-control-plane}"
 NS="${NS:-default}"
 SELECTOR="${SELECTOR:-app=vllm-smollm2}"
@@ -75,7 +115,10 @@ K=(kubectl ${KCTX:+--context "$KCTX"})
 PORT=18891
 START="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 TMP="$(mktemp -d)"
-RULE=()
+RULES=()    # the iptables rules in A's namespace, each as one string
+ORIG_R2=""  # A's tcp_retries2 before the run, once it has been changed
+AT_LIFT=""  # partition modes: A's end of the connection when the partition is lifted
+LIFT_N=0    # partition modes: batches from A processed in the wait after the lift
 
 on_node() { docker exec "$NODE" sh -c "$1"; }
 netns_pid() {  # the sandbox PID of a pod, to enter its network namespace
@@ -94,8 +137,26 @@ GW_PID="$(netns_pid "$GW" aibrix-system)"
 svc="$("${K[@]}" -n envoy-gateway-system get svc -l gateway.envoyproxy.io/owning-gateway-name=aibrix-eg -o jsonpath='{.items[0].metadata.name}')"
 "${K[@]}" -n envoy-gateway-system port-forward "svc/$svc" "$PORT:80" >/dev/null 2>&1 &
 pf=$!
+add_rule() { RULES+=("$1"); on_node "nsenter -n -t $A_PID iptables -I $1"; }  # recorded first, so cleanup deletes it whatever happens
+del_rules() {  # $1 = strict: stop at the first failure
+  [ ${#RULES[@]} -gt 0 ] || return 0
+  local r
+  for r in "${RULES[@]}"; do
+    if ! on_node "nsenter -n -t $A_PID iptables -D $r"; then
+      if [ "${1:-}" = strict ]; then return 1; fi
+    fi
+  done
+  RULES=()
+}
+listed_rules() { on_node "nsenter -n -t $A_PID iptables -S" | grep -- '-A ' || echo none; }
+r2_of() { on_node "nsenter -n -t $1 cat /proc/sys/net/ipv4/tcp_retries2"; }  # $1: a sandbox PID
+restore_r2() {
+  [ -n "$ORIG_R2" ] || return 0
+  on_node "nsenter -n -t $A_PID sysctl -qw net.ipv4.tcp_retries2=$ORIG_R2" && ORIG_R2=""
+}
 cleanup() {
-  if [ ${#RULE[@]} -gt 0 ]; then on_node "nsenter -n -t $A_PID iptables -D ${RULE[*]}" || true; fi
+  del_rules || true
+  restore_r2 || echo "WARNING: could not set A's tcp_retries2 back to $ORIG_R2. Run: docker exec $NODE nsenter -n -t $A_PID sysctl -w net.ipv4.tcp_retries2=$ORIG_R2" >&2
   kill $pf 2>/dev/null || true; wait $pf 2>/dev/null || true; rm -rf "$TMP"
 }
 trap cleanup EXIT
@@ -149,11 +210,19 @@ usage = once().get("usage") or {}
 print("ok", (usage.get("prompt_tokens_details") or {}).get("cached_tokens"))' "$ENGINE_PORT" "$1"
 }
 
+gw_end() {  # the gateway's end of its connections to A:5557: "<state> <local address> ..."
+  on_node "nsenter -n -t $GW_PID ss -tan" | awk -v ip="$A_IP" '$5 ~ ("(^|:)" ip "\\]?:5557$") {printf "%s %s ", $1, $4}'
+}
+a_end() {  # A's end of the gateway's connections to its port 5557: "<state> <peer address> ..."
+  on_node "nsenter -n -t $A_PID ss -tan" | awk -v ip="$GW_IP" '$4 ~ /:5557$/ && $5 ~ ("^" ip ":") {printf "%s %s ", $1, $5}'
+}
 conns() {  # the gateway's connections to A:5557, from each end: "gateway: <state local> ... | engine: ..."
   local g e
-  g="$(on_node "nsenter -n -t $GW_PID ss -tan" | awk -v ip="$A_IP" '$5 ~ ("(^|:)" ip "\\]?:5557$") {printf "%s %s ", $1, $4}')"
-  e="$(on_node "nsenter -n -t $A_PID ss -tan" | awk -v ip="$GW_IP" '$4 ~ /:5557$/ && $5 ~ ("^" ip ":") {printf "%s %s ", $1, $5}')"
+  g="$(gw_end)"; e="$(a_end)"
   echo "gateway: ${g:-none} | engine: ${e:-none}"
+}
+processed_since() {  # event batches from A the gateway logged as processed after line $1 of its log
+  gateway_log | tail -n +"$(($1 + 1))" | grep -c "Processed event batch [0-9]* from $NS/$A " || true
 }
 
 step() {  # $1: step number; a new prompt straight to A, then through the gateway
@@ -171,8 +240,12 @@ step() {  # $1: step number; a new prompt straight to A, then through the gatewa
 }
 
 gw_restarts() { "${K[@]}" -n aibrix-system get pod "$GW" -o jsonpath='{.status.containerStatuses[0].restartCount}'; }
+a_restarts() { "${K[@]}" -n "$NS" get pod "$A" -o jsonpath="{.status.containerStatuses[?(@.name==\"$CONTAINER\")].restartCount}"; }
 GW_RESTARTS="$(gw_restarts)"
-echo "0. Gateway $GW ($GW_IP): $("${K[@]}" -n aibrix-system get pod "$GW" -o jsonpath='{.status.containerStatuses[0].image} {.status.containerStatuses[0].imageID}'), restarts $GW_RESTARTS; engine A $A ($A_IP); mode $MODE"
+A_RESTARTS="$(a_restarts)"
+echo "0. Gateway $GW ($GW_IP): $("${K[@]}" -n aibrix-system get pod "$GW" -o jsonpath='{.status.containerStatuses[0].image} {.status.containerStatuses[0].imageID}'), restarts $GW_RESTARTS; engine A $A ($A_IP), restarts $A_RESTARTS; mode $MODE"
+rules0="$(listed_rules)"
+[ "$rules0" = none ] || { echo "RESULT: inconclusive. A's namespace has rules left from an earlier run: $rules0"; exit 1; }
 c0="$(conns)"
 echo "   connections to A:5557: $c0"
 case "$c0" in
@@ -180,30 +253,91 @@ case "$c0" in
   "gateway: ESTAB"*) echo "RESULT: inconclusive. The gateway's end is open and A's is not: a half-open subscription from an earlier run. Restart the gateway first."; exit 1 ;;
   *) echo "RESULT: inconclusive. The gateway has no connection to A:5557."; exit 1 ;;
 esac
+GW_END0="$(gw_end)"
 
 echo "1. KV-event sync works ($(date -u +%T)Z)"
 step 1
 is_num() { awk -v x="$1" -v want="$2" 'BEGIN { exit !(x ~ /^[0-9.]+$/ && x + 0 == want) }'; }
 is_num "$(cat "$TMP/score1")" 100 || { echo "RESULT: inconclusive. A did not score 100 before the rule; KV-event sync is not working."; exit 1; }
+# The counts below rest on the gateway's per-batch lines: step 1's batch must be among them.
+[ "$(processed_since 0)" -gt 0 ] || { echo "RESULT: inconclusive. The gateway logged no processed batch from A in step 1 (is it at -vmodule=zmq_client=5?)"; exit 1; }
 
-if [ "$MODE" = halfopen ]; then
-  RULE=(OUTPUT -p tcp -d "$GW_IP" --sport 5557 -j REJECT --reject-with tcp-reset)
-else
-  RULE=(INPUT -p tcp -s "$GW_IP" --dport 5557 -j REJECT --reject-with tcp-reset)
-fi
-on_node "nsenter -n -t $A_PID iptables -I ${RULE[*]}"
-echo "2. Rule in A's namespace ($(date -u +%T)Z): $(on_node "nsenter -n -t $A_PID iptables -S" | grep -- '-A ' || echo none)"
-RULE_LINES="$(gateway_log | wc -l)"
-b2="$(body 2)"
-d2="$(direct "$b2")"
-[ "${d2%% *}" = ok ] || { echo "RESULT: inconclusive. The direct request to $A failed."; exit 1; }
-sleep 3
-echo "   prompt 2 straight to $A; connections to A:5557: $(conns)"
-on_node "nsenter -n -t $A_PID iptables -D ${RULE[*]}"
-RULE=()
-echo "   rule removed ($(date -u +%T)Z); rules left: $(on_node "nsenter -n -t $A_PID iptables -S" | grep -c -- '-A ' || true)"
-sleep 5
-echo "   connections to A:5557: $(conns)"
+case "$MODE" in
+  halfopen|control)
+    if [ "$MODE" = halfopen ]; then
+      add_rule "OUTPUT -p tcp -d $GW_IP --sport 5557 -j REJECT --reject-with tcp-reset"
+    else
+      add_rule "INPUT -p tcp -s $GW_IP --dport 5557 -j REJECT --reject-with tcp-reset"
+    fi
+    echo "2. Rule in A's namespace ($(date -u +%T)Z): $(listed_rules)"
+    RULE_LINES="$(gateway_log | wc -l)"
+    b2="$(body 2)"
+    d2="$(direct "$b2")"
+    [ "${d2%% *}" = ok ] || { echo "RESULT: inconclusive. The direct request to $A failed."; exit 1; }
+    sleep 3
+    echo "   prompt 2 straight to $A; connections to A:5557: $(conns)"
+    del_rules strict
+    echo "   rule removed ($(date -u +%T)Z); rules left: $(listed_rules)"
+    sleep 5
+    echo "   connections to A:5557: $(conns)"
+    ;;
+  partition|partition-control)
+    node_r2="$(on_node 'cat /proc/sys/net/ipv4/tcp_retries2')"
+    a_r2="$(r2_of "$A_PID")"
+    if [ "$a_r2" != "$node_r2" ]; then
+      echo "RESULT: inconclusive. A's tcp_retries2 is $a_r2, not the node's $node_r2: left over from an earlier run?"; exit 1
+    fi
+    if [ "$MODE" = partition ]; then
+      ORIG_R2="$a_r2"
+      on_node "nsenter -n -t $A_PID sysctl -qw net.ipv4.tcp_retries2=$RETRIES2"
+    fi
+    echo "2. tcp_retries2: A $(r2_of "$A_PID") (was $a_r2), node $(on_node 'cat /proc/sys/net/ipv4/tcp_retries2') (was $node_r2)"
+    if [ "$(on_node 'cat /proc/sys/net/ipv4/tcp_retries2')" != "$node_r2" ]; then
+      echo "RESULT: inconclusive. Setting A's tcp_retries2 changed the node's."; exit 1
+    fi
+    if [ "$MODE" = partition ] && [ "$(r2_of "$A_PID")" != "$RETRIES2" ]; then
+      echo "RESULT: inconclusive. A's tcp_retries2 is not $RETRIES2."; exit 1
+    fi
+    RULE_LINES="$(gateway_log | wc -l)"
+    p0="$(date +%s)"
+    add_rule "INPUT -s $GW_IP -j DROP"
+    add_rule "OUTPUT -d $GW_IP -j DROP"
+    echo "   partition in A's namespace ($(date -u +%T)Z): $(listed_rules)"
+    b2="$(body 2)"
+    d2="$(direct "$b2")"
+    [ "${d2%% *}" = ok ] || { echo "RESULT: inconclusive. The direct request to $A failed."; exit 1; }
+    echo "   prompt 2 straight to $A (second: cached_tokens ${d2#ok }), $(( $(date +%s) - p0 )) s in; connections to A:5557: $(conns)"
+    if [ "$HOLD_S" = until-closed ]; then
+      while :; do
+        e="$(a_end)"  # outside the loop's condition, so a failure of ss stops the script
+        if [ -z "$e" ] || [ $(( $(date +%s) - p0 )) -ge "$MAX_HOLD_S" ]; then break; fi
+        sleep 5
+      done
+    else
+      left=$(( p0 + HOLD_S - $(date +%s) ))
+      if [ "$left" -gt 0 ]; then sleep "$left"; fi
+    fi
+    AT_LIFT="$(a_end)"
+    echo "   at the lift, $(( $(date +%s) - p0 )) s in: connections to A:5557: $(conns)"
+    del_rules strict
+    echo "   partition removed ($(date -u +%T)Z); rules left: $(listed_rules)"
+    restore_r2
+    echo "   A's tcp_retries2 now $(r2_of "$A_PID")"
+    l0="$(date +%s)"; LIFT_N=0
+    while [ $(( $(date +%s) - l0 )) -lt "$LIFT_WAIT_S" ]; do
+      LIFT_N="$(processed_since "$RULE_LINES")"
+      [ "$LIFT_N" -gt 0 ] && break
+      sleep 5
+    done
+    [ "$LIFT_N" -gt 0 ] || LIFT_N="$(processed_since "$RULE_LINES")"  # a batch in the last poll's interval
+    if [ "$LIFT_N" -gt 0 ]; then
+      echo "   the gateway processed a batch from A $(( $(date +%s) - l0 )) s or less after the lift"
+    else
+      echo "   the gateway processed no batch from A in the $LIFT_WAIT_S s after the lift"
+    fi
+    echo "   connections to A:5557: $(conns)"
+    ;;
+esac
 
 echo "3. After the rule ($(date -u +%T)Z)"
 step 3
@@ -220,8 +354,22 @@ echo "5. Gateway lines about A's event stream since the start:"
 echo "${lines:-   none}" | sed 's/^/   /'
 processed="$(printf '%s\n' "$log_now" | tail -n +"$((RULE_LINES + 1))" | grep -c "Processed event batch [0-9]* from $NS/$A " || true)"
 echo "   event batches from A that the gateway processed after the rule went in: $processed"
+GW_END_LAST="$(gw_end)"
+echo "   the gateway's end in step 0: ${GW_END0:-none}; now: ${GW_END_LAST:-none}"
 if [ "$(gw_restarts)" != "$GW_RESTARTS" ]; then
   echo "RESULT: inconclusive. The gateway's container restarted during the run."; exit 1
+fi
+if [ "$(a_restarts)" != "$A_RESTARTS" ]; then
+  echo "RESULT: inconclusive. A's engine container restarted during the run."; exit 1
+fi
+if [ "$MODE" = partition ] && [ -n "$AT_LIFT" ]; then
+  echo "RESULT: inconclusive. A's end still had the connection at the lift: its TCP had not given up."; exit 1
+fi
+if [ "$MODE" = partition-control ] && [ -z "$AT_LIFT" ]; then
+  echo "RESULT: inconclusive. A's end had lost the connection at the lift."; exit 1
+fi
+if [ "$MODE" = partition-control ] && [ "$LIFT_N" = 0 ]; then
+  echo "RESULT: inconclusive. The gateway processed no batch from A in the $LIFT_WAIT_S s after the lift."; exit 1
 fi
 
 s3="$(cat "$TMP/score3")"; s4="$(cat "$TMP/score4")"
@@ -232,6 +380,9 @@ elif is_num "$s3" 100 && is_num "$s4" 100; then
   echo "RESULT: events received. A scored 100 after the rule, in steps 3 and 4."
 elif ! { awk -v x="$h3" 'BEGIN { exit !(x + 0 > 0) }' && awk -v x="$h4" 'BEGIN { exit !(x + 0 > 0) }'; }; then
   echo "RESULT: inconclusive. A's engine did not reuse prompt 3 or 4 on its second direct request (cached_tokens $h3, $h4)."
+elif is_num "$s3" 0 && is_num "$s4" 0 && [ "$processed" = 0 ] && [ "$MODE" = partition ] \
+    && { [ -n "$lines" ] || [ "$GW_END_LAST" != "$GW_END0" ]; }; then
+  echo "RESULT: mixed. A scored 0 in steps 3 and 4 and the gateway processed no batch from A, but the gateway's end changed or it logged lines about A's event stream."
 elif is_num "$s3" 0 && is_num "$s4" 0 && [ "$processed" = 0 ]; then
   echo "RESULT: no events received. A scored 0 in steps 3 and 4, $WAIT_S s apart, for prompts its engine holds, and the gateway processed no batch from A after the rule."
 else
