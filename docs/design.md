@@ -1655,6 +1655,32 @@ Recommendation: (a).
 - The ZMQ receive itself.
 - The gateway's ext_proc and HTTP path.
 
+**Amendments C1 to C5, confirmed on 2026-12-08.** They came out of the review of the code, which built the binaries and took short profiles on synthetic batches.
+
+- *C1. Rule 1's denominator.*
+  - A profile covers the whole process: the benchmark's set-up, timer stops, the runtime's threads and GC. The benchmark's own subtree was 38 to 82 % of the samples.
+  - So each case names the function its timed operation calls, for example `routeFleetOnce`, `ScoreAll`, `DecodeEventBatch`, the ingestion pass or `ProcessBlockStored`. Rule 1's 10 % is a share of the CPU samples, or of the allocated bytes, under that function (`go tool pprof -focus <function> -relative_percentages`).
+  - The reports over all samples are kept beside these.
+  - Background GC is then outside the denominator. Its cause, allocation, is counted by the bytes half of rule 1.
+- *C2. The capture.*
+  - Prompts that the engine already holds produce `BlockStored` events whose parent a fresh index never saw. `ProcessBlockStored` skips those with a warning, and the warning's logging would then look like a hot spot.
+  - So the replay's prompts are salted with the capture's start time.
+  - A start sentinel and an end sentinel, unique prompts of several blocks, bound the capture. The wait for quiet counts from the later of the last batch and the end sentinel's reply.
+  - The capture stops without writing on a sequence gap, a failed receive thread, or a `BlockStored` whose parent was not stored earlier in the capture.
+  - Before profiling, a test checks that every event is taken and that the index then matches a stored chain (`MatchPrefix` above 0).
+  - The metadata adds the engine's image and block size, its restart count, the salt and the data's sha256.
+- *C3. The ingestion benchmark.*
+  - Rebuilding the store, the manager and the handler for every pass, and stopping the timer twice per pass, made most of the first version's profile set-up and stop-the-world pauses.
+  - Now the store, the manager and the handler are built once. Each pass gets a new index, built and closed in chunks of 256 passes with the timer stopped, and klog is silenced.
+  - The client's two per-event metric calls (`handleEventBatch`) are included.
+- *C4. Upstream's index benchmarks.*
+  - `AddPrefix/1Writer` is dropped. After about 157 operations it reaches the per-context prefix limit and returns at once; its profile was 83 % `crypto/rand`.
+  - `ProcessBlockStored/1Proc_10Blocks` stays, read under C1 relative to `ProcessBlockStored`. Its loop also spends time in `crypto/rand`, and its index grows without bound.
+- *C5. Run settings.*
+  - `-benchtime 20s`, and the script stops if a CPU profile holds less than 10 s of samples (1,000).
+  - Binaries are built with `-trimpath`, and the script checks that no profile names a local path before they are committed.
+  - Line-level reports (`-list`) are made against a fresh export of the pin with `-source_path`.
+
 ## 6. Risks
 
 - The KV-event area is crowded and was recently hardened. Merged fixes include duplicate batches and publisher restarts (#3140), sequence-gap replay (#3203, #3385), late events for evicted indexes (#3114), and stale prefix matches (#3125). Fault-only defects may be rarer than the plan assumed. The decision point at the end of checkpoint 1 (fallback to llm-d-router) covers this.
