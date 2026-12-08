@@ -1436,6 +1436,16 @@ Recommendation: (a).
 
 Candidate defects, found by source reading at `5eb34877ee63`. Checkpoint 1 verifies or rejects each one.
 
+- **Status 2026-12-08: a half-open KV-event subscription is never noticed.** Found by runs at `1d3b1b00`, not by the source reading above.
+  - What happens: when the TCP connection behind the gateway's subscription to an engine ends at the engine's side, without a packet reaching the gateway, the gateway keeps the dead connection. It then processes no more KV events from that engine.
+  - By reading, neither the gateway's ZMQ client nor vLLM's publisher sets ZMQ heartbeats or TCP keepalive. By reading too, it would last until the pod is unsubscribed.
+  - How long it lasted:
+    - observed: at least 2 min 43 s;
+    - in the lost-event runs (section 5.13): 12 over-estimates in 24 probes of `halfopen`.
+  - Reproduced by `repro/halfopen-subscriber/repro.sh`: in 3 of 3 runs the gateway processed no batch from the engine after the rule, and 3 of 3 controls recovered (`WORKLOG.md`, 2026-12-08).
+  - The half-open state was made by an `iptables` rule. How it arises in real clusters is open.
+  - No duplicate found in AIBrix or vLLM. Not filed yet.
+
 - **Status 2026-12-07: a reset of an awake, idle engine's prefix cache leaves its old entries in the KV-sync index until a request reaches the engine.** Found in the eviction results (section 5.10) and reproduced by `repro/reset-idle-engine/repro.sh`: 3 of 3 runs stale, 3 of 3 controls not (`WORKLOG.md`, 2026-12-07). It is the reproduction of the closed #2287, whose fixes cover the event and sleep but not a reset of an awake engine that then stays idle. No duplicate found. Not filed yet; to be filed later, as a new issue that refers to #2287 or as a request to reopen it.
 
 - **Status 2026-12-07: engine restart inside the same pod: filed as #3728, accepted on 2026-12-04, fixed by #3774, merged on 2026-12-07** (section 5.6).

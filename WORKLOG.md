@@ -2,6 +2,106 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-08 — The half-open subscription: minimal reproduction and duplicate search
+
+The `halfopen` finding of the lost-event runs (entry below), taken through section 5.3's step: a minimal reproduction with one control, and a duplicate search.
+
+**Reproduction**
+
+- Script: `repro/halfopen-subscriber/repro.sh`, with `MODE=halfopen` or `MODE=control`. One iptables rule goes into engine pod A's network namespace, entered with `nsenter` from the kind node, and matches only the gateway pod's IP:
+  - `halfopen`: `OUTPUT -p tcp -d <gateway> --sport 5557 -j REJECT --reject-with tcp-reset`;
+  - `control`: `INPUT -p tcp -s <gateway> --dport 5557 -j REJECT --reject-with tcp-reset`.
+- Steps, each with a new prompt:
+  1. Straight to A's engine twice, then through the gateway: A must score 100.
+  2. The rule goes in. The prompt goes straight to A, and the rule comes out.
+  3. Straight to A twice, then through the gateway.
+  4. 120 s later, the same as step 3.
+- What the script prints:
+  - the second direct request's `cached_tokens`, which shows that A's engine holds the prompt;
+  - A's prefix-cache raw score in the router's record, the route, and `cached_tokens`;
+  - the gateway's TCP connections to A's 5557 as each end sees them (`ss` in each pod's namespace);
+  - the gateway's lines about A's stream;
+  - the number of batches from A that the gateway logged as processed after the rule went in.
+- It stops as inconclusive if:
+  - A does not score 100 in step 1;
+  - a half-open subscription is already there at the start;
+  - the gateway's container restarts during the run;
+  - A's engine does not hold prompts 3 and 4.
+- Setup:
+  - kind, one node running Kubernetes `v1.32.0` in Docker Desktop's VM. No GPU.
+  - The engines of `cluster/vllm/vllm.yaml`: vLLM 0.34.0 CPU, SmolLM2-135M-Instruct, two replicas.
+  - The gateway at AIBrix `1d3b1b00` (image ID `1e0e4450bb2a`), one replica, with `cluster/aibrix-kvsync-blend-v5` (`-vmodule=router=4,zmq_client=5`).
+  - Before every run the gateway was restarted (`kubectl -n aibrix-system rollout restart deployment/aibrix-gateway-plugins`, then its rollout, then 20 s), so that each run starts with new subscriptions. The script's header says this is needed.
+  - After the runs the gateway was put back on `cluster/aibrix-kvsync`.
+- Command: `KCTX=kind-aibrix-rf MODE=<halfopen|control> repro/halfopen-subscriber/repro.sh`, three runs of each mode, alternating, 05:18Z to 05:37Z. Output in `runs/20261208T0518*` to `T0534*`, `-repro-halfopen-subscriber-<mode>.txt` (not committed). The gateway container restarted 0 times in every run.
+
+| Mode | Runs | Step 1: A's score | Steps 3 and 4: A's score | A's engine on the second direct request | Batches from A processed after the rule | The gateway's end of the connection after the rule | A's end |
+|---|---|---|---|---|---|---|---|
+| halfopen | 3 | 100 | 0 and 0 in 3 of 3 | 896 cached tokens for prompts 3 and 4 in every run | 0 in 3 of 3 | the connection from before the rule, same local port, at every later reading | none |
+| control | 3 | 100 | 100 and 100 in 3 of 3 | 896 in every run | 3 in 3 of 3 (prompts 2, 3 and 4) | none while the rule held; a new connection on a new port after it | the new connection |
+
+- *halfopen.* The gateway scored A 0 for prompts its engine held.
+  - 3 of the 6 requests went to the other pod and reused nothing (`cached_tokens` 0).
+  - The gateway logged no `Missed`, replay or reconnect line for A.
+- *control.*
+  - The gateway processed prompt 2's batch, the only one sent while the rule held, before the reset closed its connection. So no batch was missing and no `Missed` line followed. The same race went the same way in the lost-event runs.
+  - While the rule held, A's end kept its old connection, retransmitting, so A's end was itself half-open then. The rule's removal ends that.
+- *Persistence.* In an earlier set of runs, before the gateway was restarted between runs, one half-open subscription stayed dead across the following runs:
+  - the rule went in at 04:44:19Z;
+  - A scored 0 in the first step of the runs at 04:46:45Z, 04:46:54Z and 04:47:02Z, on the same gateway pod and the same local port (58896);
+  - so it lasted at least 2 min 43 s, until the gateway pod was replaced.
+
+**Earlier runs** (an earlier version of the script, without the second direct request, the processed count, or the start and restart checks)
+
+- 04:48Z to 05:07Z, the same alternation with a gateway restart before each run.
+- 3 of 3 `halfopen` runs: A scored 0 in steps 3 and 4. 3 of 3 controls: 100.
+- Output in `runs/20261208T0448*` to `T0504*`.
+
+**Why, by reading**
+
+- *AIBrix `1d3b1b00`* (`pkg/cache/kvcache/zmq_client.go`, `types.go`):
+  - The SUB socket sets IPv6 and its subscription only. It sets no `ZMQ_HEARTBEAT_*`, no `ZMQ_TCP_KEEPALIVE` and no reconnect options.
+  - The client recreates its sockets only when polling or receiving fails.
+  - Upstream main, read through the GitHub API on 2026-12-08, has no heartbeat or keepalive in either file. The last change to `zmq_client.go` is #3385 (2026-11-16), which reopens a lost replay socket; nothing does the same for the SUB socket.
+- *vLLM 0.34.0* (`vllm/distributed/kv_events.py`): the publisher sets the high-water marks, and IPv6 for an IPv6 endpoint.
+- *libzmq* (`zmq_setsockopt`, libzmq.readthedocs.io, the "latest" manual, read on 2026-12-08):
+  - `ZMQ_HEARTBEAT_IVL` defaults to 0: no heartbeats are sent.
+  - With it set, `ZMQ_HEARTBEAT_TIMEOUT` times the connection out when no traffic follows a PING. The options `ZMQ_DISCONNECT_MSG` and `ZMQ_HICCUP_MSG` describe a heartbeat-detected drop as a disconnect.
+  - `ZMQ_TCP_KEEPALIVE` defaults to -1, which leaves the OS default. By general knowledge, not checked here, that is off on Linux unless a program turns it on.
+- So nothing on either side sends on the subscription when no events flow towards the gateway, and the gateway has no way to learn that its peer's end is gone.
+
+**Duplicate search** (2026-12-08, `gh search` on open and closed issues and pull requests)
+
+- *`vllm-project/aibrix`.* Terms: `heartbeat`, `keepalive`, `half-open`, `ZMQ_HEARTBEAT`, `zmq reconnect`, `KV event subscriber`, `kv event connection`, `stale subscription`, `dead connection`, `SetTcpKeepalive`, `kv events lost`, `zmq subscriber`, `zmq`, `kv event`, `KV-event sync`, `kvevent`, `subscriber`, `reconnect`.
+  - No issue or pull request about a dead or half-open subscription, or about heartbeats or keepalive on the KV-event sockets.
+  - Closest:
+    - #3363 (closed): blocking on the replay, and a lost replay socket;
+    - #3385 (merged): reopening a lost replay socket;
+    - #3140, #3203, #2906 (closed): replay and gaps;
+    - #3728 (closed): this project's restart issue;
+    - #3772 (open): data-parallel ranks.
+  - None covers a subscription that stops receiving without an error.
+- *`vllm-project/vllm`.* Terms: `kv events heartbeat`, `ZmqEventPublisher heartbeat`, `kv_events keepalive`, `kv events zmq reconnect`, `KVEventsConfig heartbeat`, `kv event publisher subscriber dead`, `heartbeat zmq`, and, as a check that the search returns results, `kv events zmq` and `ZmqEventPublisher`.
+  - No item about heartbeats or keepalive on the KV-event publisher.
+  - Related, not duplicates: #63570 (snapshot handshake for cold-start recovery), #59797 (delivery counters), #62391 and #52857 (socket shutdown).
+
+**Failed attempts**
+
+- The first runs compared A's score as the string `100`. The gateway logs `100.00`, so two runs stopped at step 1 as inconclusive and a third was stopped during it. The script now compares numbers.
+- The second runs reused the gateway's subscriptions across runs. The first half-open run's dead subscription made the following runs fail step 1 (the persistence above). The gateway is now restarted before each run, and the script stops if it finds a half-open subscription at the start.
+- The script's comment first expected `Missed` and `Replayed` in the control. The runs showed why there are none (above), and the comment now says so.
+- The gateway pod that `cluster/aibrix-kvsync` brought back at 05:07Z restarted 4 times at its start (`failed to listen: listen tcp :50052: bind: address already in use`), then ran. That was outside the counted runs, which check the gateway's restart count. Its cause was not looked into.
+
+**Not covered**
+
+- How a half-open subscription arises in a real cluster. Candidates are a network partition that outlasts the engine's TCP retransmissions while it publishes, or a reset lost on the way. Neither was tried.
+- How long it lasts beyond 2 min 43 s with one gateway pod.
+- Whether ZMQ heartbeats on the gateway's SUB socket would detect it. That is the direction a fix would take, by reading. Not tried.
+
+**Next**
+
+- Decide whether to file, and in what form. The issue would state that the half-open state was constructed, and say what is known about how it arises.
+
 ## 2026-12-08 — Lost events: blackouts are repaired once noticed; a half-open subscription is never noticed
 
 The runs of `docs/design.md`, section 5.13 (item 5 of section 5.9), with amendments A1 to A4.
