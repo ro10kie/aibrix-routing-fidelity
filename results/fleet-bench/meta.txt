@@ -1,0 +1,22 @@
+date: 2026-12-08T15:18:04Z
+aibrix: 1d3b1b005a06f3c548f672aee8a400a1054dbc0d, with bench/fleet-sizes.patch (sha256 5bb9f276b2b32afb2274043d336a68393db4d91245b20a4ad15bb62d7a1576dd)
+harness: fa18471
+go: go version go1.22.6 darwin/arm64, -ldflags=-linkmode=external
+benchstat: golang.org/x/perf/cmd/benchstat@v0.0.0-20261117185222-4febdb082b2c
+machine: Apple M4, 10 CPUs, 16 GiB
+os: macOS 27.2.1 (26B131)
+rounds: 10
+unset AIBRIX_* variables (upstream defaults are measured): 
+GO* variables: 
+cluster: aibrix-rf-control-plane stopped at 15:18:08Z
+round 1: 15:18:18Z, load { 3.58 3.36 3.55 }, power 'AC Power', thermal Note: No thermal warning level has been recorded Note: No performance warning level has been recorded Note: No CPU power status has been recorded 
+round 2: 15:20:21Z, load { 2.55 3.05 3.40 }, power 'AC Power', thermal Note: No thermal warning level has been recorded Note: No performance warning level has been recorded Note: No CPU power status has been recorded 
+round 3: 15:22:25Z, load { 2.73 3.03 3.34 }, power 'AC Power', thermal Note: No thermal warning level has been recorded Note: No performance warning level has been recorded Note: No CPU power status has been recorded 
+round 4: 15:24:30Z, load { 4.10 3.74 3.60 }, power 'AC Power', thermal Note: No thermal warning level has been recorded Note: No performance warning level has been recorded Note: No CPU power status has been recorded 
+round 5: 15:26:32Z, load { 3.05 3.45 3.50 }, power 'AC Power', thermal Note: No thermal warning level has been recorded Note: No performance warning level has been recorded Note: No CPU power status has been recorded 
+round 6: 15:28:38Z, load { 3.05 3.49 3.52 }, power 'AC Power', thermal Note: No thermal warning level has been recorded Note: No performance warning level has been recorded Note: No CPU power status has been recorded 
+round 7: 15:30:44Z, load { 3.03 3.31 3.44 }, power 'AC Power', thermal Note: No thermal warning level has been recorded Note: No performance warning level has been recorded Note: No CPU power status has been recorded 
+round 8: 15:32:49Z, load { 3.23 3.28 3.41 }, power 'AC Power', thermal Note: No thermal warning level has been recorded Note: No performance warning level has been recorded Note: No CPU power status has been recorded 
+round 9: 15:34:54Z, load { 2.94 3.15 3.33 }, power 'AC Power', thermal Note: No thermal warning level has been recorded Note: No performance warning level has been recorded Note: No CPU power status has been recorded 
+round 10: 15:36:57Z, load { 2.68 2.94 3.22 }, power 'AC Power', thermal Note: No thermal warning level has been recorded Note: No performance warning level has been recorded Note: No CPU power status has been recorded 
+done: 15:39:01Z

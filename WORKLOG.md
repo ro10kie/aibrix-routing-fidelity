@@ -2,6 +2,76 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-08 — Routing cost against fleet size: upstream's in-process benchmarks at the pin
+
+Item 6 of `docs/design.md` section 5.9, by the protocol of section 5.15 (F-A (a), F-B (b), F-C (a), amendment B1).
+
+**Method**
+
+- Command: `bench/run-fleet-bench.sh` at `fa18471`, 15:18Z to 15:39Z.
+- What it ran:
+  - AIBrix `1d3b1b00`, exported with `git archive`, with `bench/fleet-sizes.patch`. The patch changes only the size lists, to powers of two.
+  - Three benchmarks:
+    - `BenchmarkFleetRouting_Full`: 16 to 4,096 pods, least-request, load-balance and prefix-cache;
+    - `BenchmarkCandidateSelection_ByK`, `e2e` at K=64 only: 128 to 4,096 pods, least-request and prefix-cache;
+    - `BenchmarkPrefixCandidateScores`: 32 to 4,096 pods.
+  - 10 rounds, each running all 87 cases once. 870 results, no failure.
+- Toolchain: go1.22.6, linked by Apple's linker (`-ldflags=-linkmode=external`). `go1.22.6`'s own linker writes no `LC_UUID`, and dyld on macOS 27.2.1 refused those binaries (seen in a compile-only check before the run).
+- `benchstat` at `golang.org/x/perf` `v0.0.0-20261117185222-4febdb082b2c`. It gives medians and 95 % confidence intervals, n = 10.
+- Machine: Apple M4, 10 CPUs, 16 GiB, macOS 27.2.1, on AC power in every round.
+  - The kind node container was stopped during the run and started again afterwards.
+  - A web browser stayed open, against the protocol's "other applications closed". The load average before the rounds was 2.55 to 4.10 (1 minute).
+  - `pmset` reported no thermal or performance warning in any round.
+- No `AIBRIX_*` variable was set. The binaries logged `AIBRIX_ROUTING_CANDIDATE_K: 64, using default value` (`startup-log.txt`).
+- Output, committed: `results/fleet-bench/`.
+  - Inputs: `raw.txt`, `meta.txt`, `startup-log.txt`.
+  - Statistics: `benchstat.txt`, `benchstat.csv`.
+  - `table.md` and `fleet-routing.png`, made by `uv run python -m harness.fleetbench results/fleet-bench`.
+
+**Results** (medians, µs per routing decision; the intervals are in `table.md`, all within ± 6 %)
+
+| Ready pods | full, least-request | full, load-balance | full, prefix-cache | default (K=64), least-request | default (K=64), prefix-cache |
+|---:|---:|---:|---:|---:|---:|
+| 16 | 14.1 | 8.3 | 192.1 | 14.1 | 192.1 |
+| 64 | 55.5 | 32.8 | 221.4 | 55.5 | 221.4 |
+| 512 | 470.3 | 286.4 | 526.2 | 386.9 | 403.6 |
+| 1,024 | 968.4 | 598.0 | 889.5 | 233.3 | 324.3 |
+| 4,096 | 4,251.9 | 2,585.2 | 3,308.5 | 253.7 | 358.9 |
+
+- *Scoring every pod.*
+  - Least-request and load-balance grow in proportion to the pods: each doubling multiplies the time by 1.91 to 2.12. Allocations grow the same way, to 36,934 and 26,079 per decision at 4,096 pods.
+  - Prefix-cache starts at about 190 µs and is nearly flat up to 64 pods (1.15× at 64). Above that it grows with the pods: 17.2× at 4,096 against 16.
+- *The default path.* The gateway scores every pod up to 64 and runs the candidate stage at K=64 above (`candidates.go:204`).
+  - The cost rises up to 512 pods: 386.9 µs for least-request, 0.82× of scoring every pod.
+  - It falls at 1,024 pods and is nearly flat after: 233 to 254 µs for least-request, 324 to 359 µs for prefix-cache, and about 2,200 or 2,000 allocations. At 4,096 pods that is 16.8× (least-request) and 9.2× (prefix-cache) below scoring every pod.
+  - By reading `candidates.go` at the pin: up to 512 pods the stage estimates the whole fleet, because `candidateScout` returns it when `2 * 4K >= N` (`candidateScoutFactor = 4`). Above that it estimates a sample of 4K pods plus the prefix holders. That matches the step between 512 and 1,024. It was not traced further.
+- *The prefix-cache scorer alone.*
+  - With KV-event sync on, 47.9 to 151.9 µs per call, from 32 to 4,096 pods. With it off, 193.8 to 300.9 µs.
+  - `estimate` and `full-score` cost the same within 1 % at each size and sync setting. `estimate-and-score` adds about 3 µs.
+  - Why the sync index is about 150 µs cheaper at small N was not looked into.
+- *Against upstream's own numbers.* These were taken as a sanity check, not a result (`candidatesim/RESULTS.md`: `darwin/arm64`, median of 3, `-benchtime=500ms`, toolchain not stated).
+  - Upstream: full least-request 231.7 µs at 300 pods and 1,704.9 µs at 2,000. Here: 227.8 µs at 256 and 2,009.0 µs at 2,048.
+  - Upstream: `e2e` K=64 179.0 µs at 2,000. Here: 239.6 µs at 2,048.
+  - The shape agrees, the full path's growth with N and the stage's flat cost above 512. The absolute values differ by up to about 1.35×, with different sizes, toolchain and settings.
+
+**Not covered**
+
+- A running gateway: ext_proc, the HTTP and gRPC hops, Redis and the tokenizer service are not in these numbers.
+- Load-balance's default path above 64 pods: `ByK` has no load-balance case.
+- Whether prefix-cache at 2,048 and 4,096 pods in `FleetRouting_Full` was timed before its table reached a steady size (section 5.15, not checked).
+- The effect of external linking on the timings, and of the open browser. The intervals are within ± 6 %.
+- Other machines.
+
+**Failed attempts**
+
+- The first compile check with `go1.22.6`'s own linker produced binaries that dyld refused (`missing LC_UUID load command`). Fixed by external linking (amendment B1).
+- The first patch was made with `diff -ru` and a `sed` that broke its file names on macOS. It was made again with `git diff --no-index` and checked with `patch --dry-run`.
+- The first run script carried a wrong full hash of the pin. Its own check, `rev-parse` against the hash, would have stopped it; the hash was corrected before any run.
+
+**Next**
+
+- Item 9 of section 5.9: the two profiles. Their protocol comes first.
+
 ## 2026-12-08 — The half-open subscription arises from a network partition
 
 The reproduction of the entry below made the half-open state with a `REJECT` rule. This entry makes it with a network partition that outlasts the engine's TCP retransmission timeout while the engine publishes (`docs/design.md`, section 5.14).

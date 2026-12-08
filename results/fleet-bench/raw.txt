@@ -1,0 +1,990 @@
+goos: darwin
+goarch: arm64
+pkg: github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms
+BenchmarkFleetRouting_Full/N=16/least-request-10         	   85557	     13854 ns/op	   10698 B/op	     200 allocs/op
+BenchmarkFleetRouting_Full/N=16/load-balance-10          	  144057	      8267 ns/op	    6295 B/op	     141 allocs/op
+BenchmarkFleetRouting_Full/N=16/prefix-cache-10          	    5748	    191236 ns/op	   30690 B/op	     220 allocs/op
+BenchmarkFleetRouting_Full/N=32/least-request-10         	   43318	     27097 ns/op	   19669 B/op	     345 allocs/op
+BenchmarkFleetRouting_Full/N=32/load-balance-10          	   74143	     15704 ns/op	   11135 B/op	     245 allocs/op
+BenchmarkFleetRouting_Full/N=32/prefix-cache-10          	    5959	    198877 ns/op	   36589 B/op	     332 allocs/op
+BenchmarkFleetRouting_Full/N=64/least-request-10         	   21547	     54582 ns/op	   40607 B/op	     639 allocs/op
+BenchmarkFleetRouting_Full/N=64/load-balance-10          	   36686	     32401 ns/op	   22246 B/op	     453 allocs/op
+BenchmarkFleetRouting_Full/N=64/prefix-cache-10          	    5664	    231079 ns/op	   50687 B/op	     563 allocs/op
+BenchmarkFleetRouting_Full/N=128/least-request-10        	   10000	    111537 ns/op	   79270 B/op	    1216 allocs/op
+BenchmarkFleetRouting_Full/N=128/load-balance-10         	   17593	     67966 ns/op	   42924 B/op	     863 allocs/op
+BenchmarkFleetRouting_Full/N=128/prefix-cache-10         	    4813	    259602 ns/op	   77683 B/op	    1019 allocs/op
+BenchmarkFleetRouting_Full/N=256/least-request-10        	    5498	    223892 ns/op	  144580 B/op	    2369 allocs/op
+BenchmarkFleetRouting_Full/N=256/load-balance-10         	    8712	    137759 ns/op	   78141 B/op	    1681 allocs/op
+BenchmarkFleetRouting_Full/N=256/prefix-cache-10         	    3579	    343334 ns/op	  125350 B/op	    1932 allocs/op
+BenchmarkFleetRouting_Full/N=512/least-request-10        	    2628	    466751 ns/op	  286970 B/op	    4674 allocs/op
+BenchmarkFleetRouting_Full/N=512/load-balance-10         	    4402	    281684 ns/op	  154567 B/op	    3308 allocs/op
+BenchmarkFleetRouting_Full/N=512/prefix-cache-10         	    2354	    515022 ns/op	  227401 B/op	    3759 allocs/op
+BenchmarkFleetRouting_Full/N=1024/least-request-10       	    1286	    950277 ns/op	  571490 B/op	    9283 allocs/op
+BenchmarkFleetRouting_Full/N=1024/load-balance-10        	    2080	    590801 ns/op	  307423 B/op	    6562 allocs/op
+BenchmarkFleetRouting_Full/N=1024/prefix-cache-10        	    1411	    880339 ns/op	  431272 B/op	    7408 allocs/op
+BenchmarkFleetRouting_Full/N=2048/least-request-10       	     600	   1999719 ns/op	 1136978 B/op	   18501 allocs/op
+BenchmarkFleetRouting_Full/N=2048/load-balance-10        	     981	   1238224 ns/op	  613271 B/op	   13068 allocs/op
+BenchmarkFleetRouting_Full/N=2048/prefix-cache-10        	     747	   1656664 ns/op	  841221 B/op	   14720 allocs/op
+BenchmarkFleetRouting_Full/N=4096/least-request-10       	     286	   4280470 ns/op	 2272052 B/op	   36934 allocs/op
+BenchmarkFleetRouting_Full/N=4096/load-balance-10        	     464	   2574174 ns/op	 1224955 B/op	   26079 allocs/op
+BenchmarkFleetRouting_Full/N=4096/prefix-cache-10        	     364	   3198030 ns/op	 1666425 B/op	   29378 allocs/op
+PASS
+goos: darwin
+goarch: arm64
+pkg: github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=128/least-request-10         	   10000	    105244 ns/op	   80187 B/op	    1238 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=128/prefix-cache-10          	    4867	    210325 ns/op	   64068 B/op	     897 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=256/least-request-10         	    6112	    197909 ns/op	  134518 B/op	    2193 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=256/prefix-cache-10          	    3811	    279960 ns/op	   91495 B/op	    1472 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=512/least-request-10         	    3181	    388066 ns/op	  248833 B/op	    4092 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=512/prefix-cache-10          	    2917	    402279 ns/op	  146277 B/op	    2606 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=1024/least-request-10        	    5203	    233849 ns/op	  143606 B/op	    2202 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=1024/prefix-cache-10         	    3462	    328706 ns/op	  122596 B/op	    2017 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=2048/least-request-10        	    5104	    236687 ns/op	  143652 B/op	    2204 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=2048/prefix-cache-10         	    3328	    338366 ns/op	  123081 B/op	    2022 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=4096/least-request-10        	    4359	    250619 ns/op	  143619 B/op	    2203 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=4096/prefix-cache-10         	    2977	    364122 ns/op	  124352 B/op	    2030 allocs/op
+PASS
+goos: darwin
+goarch: arm64
+pkg: github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/prefixcache
+BenchmarkPrefixCandidateScores/kvSync=false/N=32/estimate-10         	    6261	    193128 ns/op	    6056 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=32/estimate-and-score-10         	    6174	    196240 ns/op	    8065 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=32/full-score-10                 	    6253	    193016 ns/op	    5980 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=64/estimate-10                   	    6226	    195358 ns/op	    6346 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=64/estimate-and-score-10         	    6086	    198331 ns/op	    8349 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=64/full-score-10                 	    6241	    195297 ns/op	    6264 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=128/estimate-10                  	    6087	    196502 ns/op	    6919 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=128/estimate-and-score-10        	    5989	    199311 ns/op	    8930 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=128/full-score-10                	    6142	    196785 ns/op	    6840 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=256/estimate-10                  	    6018	    201091 ns/op	    8075 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=256/estimate-and-score-10        	    5998	    203972 ns/op	   10078 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=256/full-score-10                	    5986	    203233 ns/op	    7989 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=512/estimate-10                  	    5892	    206331 ns/op	   10377 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=512/estimate-and-score-10        	    5872	    208006 ns/op	   12383 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=512/full-score-10                	    5866	    205120 ns/op	   10298 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=1024/estimate-10                 	    5523	    221652 ns/op	   14984 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=1024/estimate-and-score-10       	    5304	    225066 ns/op	   16989 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=1024/full-score-10               	    5536	    220976 ns/op	   14904 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=2048/estimate-10                 	    4789	    247417 ns/op	   24201 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=2048/estimate-and-score-10       	    4816	    250296 ns/op	   26210 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=2048/full-score-10               	    4924	    247134 ns/op	   24123 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=4096/estimate-10                 	    3992	    301790 ns/op	   42637 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=4096/estimate-and-score-10       	    3915	    304865 ns/op	   44645 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=4096/full-score-10               	    3975	    301766 ns/op	   42554 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=32/estimate-10                    	   24960	     47762 ns/op	    4446 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=32/estimate-and-score-10          	   23588	     50677 ns/op	    6452 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=32/full-score-10                  	   24994	     47840 ns/op	    4369 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=64/estimate-10                    	   24478	     48697 ns/op	    4736 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=64/estimate-and-score-10          	   23218	     51526 ns/op	    6741 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=64/full-score-10                  	   24462	     48962 ns/op	    4656 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=128/estimate-10                   	   23619	     50597 ns/op	    5311 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=128/estimate-and-score-10         	   22480	     53286 ns/op	    7318 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=128/full-score-10                 	   23736	     50556 ns/op	    5232 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=256/estimate-10                   	   22160	     54082 ns/op	    6462 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=256/estimate-and-score-10         	   19153	     56460 ns/op	    8470 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=256/full-score-10                 	   22288	     53706 ns/op	    6383 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=512/estimate-10                   	   19767	     60285 ns/op	    8766 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=512/estimate-and-score-10         	   18948	     62915 ns/op	   10772 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=512/full-score-10                 	   19734	     60351 ns/op	    8690 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=1024/estimate-10                  	   16238	     73231 ns/op	   13378 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=1024/estimate-and-score-10        	   15573	     76797 ns/op	   15383 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=1024/full-score-10                	   16272	     74002 ns/op	   13298 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=2048/estimate-10                  	   10000	    100397 ns/op	   22593 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=2048/estimate-and-score-10        	   10000	    102737 ns/op	   24599 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=2048/full-score-10                	   10000	    100361 ns/op	   22513 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=4096/estimate-10                  	    7834	    152144 ns/op	   41023 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=4096/estimate-and-score-10        	    7634	    155624 ns/op	   43033 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=4096/full-score-10                	    7886	    152186 ns/op	   40948 B/op	      19 allocs/op
+PASS
+goos: darwin
+goarch: arm64
+pkg: github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms
+BenchmarkFleetRouting_Full/N=16/least-request-10         	   84259	     14073 ns/op	   10698 B/op	     200 allocs/op
+BenchmarkFleetRouting_Full/N=16/load-balance-10          	  141843	      8335 ns/op	    6295 B/op	     141 allocs/op
+BenchmarkFleetRouting_Full/N=16/prefix-cache-10          	    5716	    199947 ns/op	   30727 B/op	     221 allocs/op
+BenchmarkFleetRouting_Full/N=32/least-request-10         	   43267	     27322 ns/op	   19670 B/op	     345 allocs/op
+BenchmarkFleetRouting_Full/N=32/load-balance-10          	   73580	     15943 ns/op	   11135 B/op	     245 allocs/op
+BenchmarkFleetRouting_Full/N=32/prefix-cache-10          	    5793	    201222 ns/op	   36760 B/op	     333 allocs/op
+BenchmarkFleetRouting_Full/N=64/least-request-10         	   21423	     56964 ns/op	   40606 B/op	     639 allocs/op
+BenchmarkFleetRouting_Full/N=64/load-balance-10          	   35298	     32827 ns/op	   22246 B/op	     453 allocs/op
+BenchmarkFleetRouting_Full/N=64/prefix-cache-10          	    5685	    219656 ns/op	   50662 B/op	     563 allocs/op
+BenchmarkFleetRouting_Full/N=128/least-request-10        	   10000	    114353 ns/op	   79270 B/op	    1216 allocs/op
+BenchmarkFleetRouting_Full/N=128/load-balance-10         	   17656	     67664 ns/op	   42924 B/op	     863 allocs/op
+BenchmarkFleetRouting_Full/N=128/prefix-cache-10         	    4698	    260736 ns/op	   77860 B/op	    1020 allocs/op
+BenchmarkFleetRouting_Full/N=256/least-request-10        	    5361	    227681 ns/op	  144582 B/op	    2369 allocs/op
+BenchmarkFleetRouting_Full/N=256/load-balance-10         	    8931	    138059 ns/op	   78141 B/op	    1681 allocs/op
+BenchmarkFleetRouting_Full/N=256/prefix-cache-10         	    3640	    347059 ns/op	  125188 B/op	    1931 allocs/op
+BenchmarkFleetRouting_Full/N=512/least-request-10        	    2574	    471987 ns/op	  286966 B/op	    4674 allocs/op
+BenchmarkFleetRouting_Full/N=512/load-balance-10         	    4110	    290327 ns/op	  154567 B/op	    3308 allocs/op
+BenchmarkFleetRouting_Full/N=512/prefix-cache-10         	    2395	    528299 ns/op	  227147 B/op	    3757 allocs/op
+BenchmarkFleetRouting_Full/N=1024/least-request-10       	    1270	    962709 ns/op	  571494 B/op	    9283 allocs/op
+BenchmarkFleetRouting_Full/N=1024/load-balance-10        	    2001	    593858 ns/op	  307423 B/op	    6562 allocs/op
+BenchmarkFleetRouting_Full/N=1024/prefix-cache-10        	    1393	    886960 ns/op	  431611 B/op	    7410 allocs/op
+BenchmarkFleetRouting_Full/N=2048/least-request-10       	     598	   2014401 ns/op	 1136986 B/op	   18501 allocs/op
+BenchmarkFleetRouting_Full/N=2048/load-balance-10        	     999	   1239947 ns/op	  613269 B/op	   13068 allocs/op
+BenchmarkFleetRouting_Full/N=2048/prefix-cache-10        	     734	   1653200 ns/op	  842095 B/op	   14726 allocs/op
+BenchmarkFleetRouting_Full/N=4096/least-request-10       	     248	   4231895 ns/op	 2272066 B/op	   36934 allocs/op
+BenchmarkFleetRouting_Full/N=4096/load-balance-10        	     474	   2625339 ns/op	 1224960 B/op	   26079 allocs/op
+BenchmarkFleetRouting_Full/N=4096/prefix-cache-10        	     375	   3302793 ns/op	 1663633 B/op	   29359 allocs/op
+PASS
+goos: darwin
+goarch: arm64
+pkg: github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=128/least-request-10         	   10000	    105935 ns/op	   80186 B/op	    1238 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=128/prefix-cache-10          	    4797	    209425 ns/op	   64173 B/op	     897 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=256/least-request-10         	    6152	    199740 ns/op	  134517 B/op	    2193 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=256/prefix-cache-10          	    3895	    271002 ns/op	   91291 B/op	    1471 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=512/least-request-10         	    3091	    383014 ns/op	  248835 B/op	    4092 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=512/prefix-cache-10          	    2796	    402726 ns/op	  146809 B/op	    2610 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=1024/least-request-10        	    5079	    233249 ns/op	  143646 B/op	    2203 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=1024/prefix-cache-10         	    3445	    322983 ns/op	  122679 B/op	    2018 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=2048/least-request-10        	    5007	    237934 ns/op	  143652 B/op	    2204 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=2048/prefix-cache-10         	    3194	    333084 ns/op	  123531 B/op	    2024 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=4096/least-request-10        	    4299	    254025 ns/op	  143638 B/op	    2204 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=4096/prefix-cache-10         	    2871	    357277 ns/op	  124801 B/op	    2033 allocs/op
+PASS
+goos: darwin
+goarch: arm64
+pkg: github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/prefixcache
+BenchmarkPrefixCandidateScores/kvSync=false/N=32/estimate-10         	    6248	    192850 ns/op	    6057 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=32/estimate-and-score-10         	    6154	    195559 ns/op	    8062 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=32/full-score-10                 	    6228	    192271 ns/op	    5976 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=64/estimate-10                   	    6217	    193763 ns/op	    6345 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=64/estimate-and-score-10         	    6060	    196373 ns/op	    8352 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=64/full-score-10                 	    6229	    193769 ns/op	    6266 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=128/estimate-10                  	    6080	    198007 ns/op	    6919 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=128/estimate-and-score-10        	    6007	    202157 ns/op	    8924 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=128/full-score-10                	    6052	    197263 ns/op	    6842 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=256/estimate-10                  	    6120	    199189 ns/op	    8072 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=256/estimate-and-score-10        	    5914	    202675 ns/op	   10078 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=256/full-score-10                	    6085	    199351 ns/op	    7991 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=512/estimate-10                  	    5870	    206104 ns/op	   10376 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=512/estimate-and-score-10        	    5775	    208608 ns/op	   12382 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=512/full-score-10                	    5905	    206207 ns/op	   10298 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=1024/estimate-10                 	    5430	    220216 ns/op	   14983 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=1024/estimate-and-score-10       	    5412	    222763 ns/op	   16990 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=1024/full-score-10               	    5444	    219297 ns/op	   14904 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=2048/estimate-10                 	    4922	    245761 ns/op	   24200 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=2048/estimate-and-score-10       	    4879	    248570 ns/op	   26206 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=2048/full-score-10               	    4879	    245482 ns/op	   24121 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=4096/estimate-10                 	    4003	    298876 ns/op	   42634 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=4096/estimate-and-score-10       	    3969	    302360 ns/op	   44642 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=4096/full-score-10               	    3976	    299856 ns/op	   42557 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=32/estimate-10                    	   24952	     47721 ns/op	    4448 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=32/estimate-and-score-10          	   23569	     50724 ns/op	    6453 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=32/full-score-10                  	   24978	     47840 ns/op	    4368 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=64/estimate-10                    	   24590	     48637 ns/op	    4736 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=64/estimate-and-score-10          	   23080	     51477 ns/op	    6742 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=64/full-score-10                  	   24678	     48543 ns/op	    4655 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=128/estimate-10                   	   23842	     50058 ns/op	    5313 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=128/estimate-and-score-10         	   22573	     53223 ns/op	    7319 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=128/full-score-10                 	   23986	     50242 ns/op	    5230 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=256/estimate-10                   	   22384	     53492 ns/op	    6466 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=256/estimate-and-score-10         	   21230	     56285 ns/op	    8469 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=256/full-score-10                 	   22522	     53599 ns/op	    6383 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=512/estimate-10                   	   19431	     60079 ns/op	    8768 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=512/estimate-and-score-10         	   19060	     62587 ns/op	   10773 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=512/full-score-10                 	   19825	     60163 ns/op	    8690 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=1024/estimate-10                  	   16206	     73852 ns/op	   13376 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=1024/estimate-and-score-10        	   15654	     76641 ns/op	   15383 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=1024/full-score-10                	   16226	     73307 ns/op	   13298 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=2048/estimate-10                  	   12021	     99687 ns/op	   22593 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=2048/estimate-and-score-10        	   10000	    101965 ns/op	   24597 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=2048/full-score-10                	   12049	     99740 ns/op	   22512 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=4096/estimate-10                  	    7978	    151068 ns/op	   41027 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=4096/estimate-and-score-10        	    7796	    152913 ns/op	   43032 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=4096/full-score-10                	    8037	    150703 ns/op	   40945 B/op	      19 allocs/op
+PASS
+goos: darwin
+goarch: arm64
+pkg: github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms
+BenchmarkFleetRouting_Full/N=16/least-request-10         	   84343	     14078 ns/op	   10698 B/op	     200 allocs/op
+BenchmarkFleetRouting_Full/N=16/load-balance-10          	  141559	      8361 ns/op	    6295 B/op	     141 allocs/op
+BenchmarkFleetRouting_Full/N=16/prefix-cache-10          	    5725	    189118 ns/op	   30717 B/op	     221 allocs/op
+BenchmarkFleetRouting_Full/N=32/least-request-10         	   43294	     27309 ns/op	   19669 B/op	     345 allocs/op
+BenchmarkFleetRouting_Full/N=32/load-balance-10          	   73216	     15920 ns/op	   11135 B/op	     245 allocs/op
+BenchmarkFleetRouting_Full/N=32/prefix-cache-10          	    6216	    200980 ns/op	   36345 B/op	     331 allocs/op
+BenchmarkFleetRouting_Full/N=64/least-request-10         	   21489	     55220 ns/op	   40607 B/op	     639 allocs/op
+BenchmarkFleetRouting_Full/N=64/load-balance-10          	   36104	     32918 ns/op	   22246 B/op	     453 allocs/op
+BenchmarkFleetRouting_Full/N=64/prefix-cache-10          	    5577	    220908 ns/op	   50781 B/op	     563 allocs/op
+BenchmarkFleetRouting_Full/N=128/least-request-10        	   10000	    113606 ns/op	   79270 B/op	    1216 allocs/op
+BenchmarkFleetRouting_Full/N=128/load-balance-10         	   17592	     67625 ns/op	   42924 B/op	     863 allocs/op
+BenchmarkFleetRouting_Full/N=128/prefix-cache-10         	    4713	    262796 ns/op	   77839 B/op	    1020 allocs/op
+BenchmarkFleetRouting_Full/N=256/least-request-10        	    5252	    230822 ns/op	  144582 B/op	    2369 allocs/op
+BenchmarkFleetRouting_Full/N=256/load-balance-10         	    8523	    141093 ns/op	   78140 B/op	    1681 allocs/op
+BenchmarkFleetRouting_Full/N=256/prefix-cache-10         	    3549	    343693 ns/op	  125434 B/op	    1933 allocs/op
+BenchmarkFleetRouting_Full/N=512/least-request-10        	    2625	    469698 ns/op	  286970 B/op	    4674 allocs/op
+BenchmarkFleetRouting_Full/N=512/load-balance-10         	    4186	    284135 ns/op	  154567 B/op	    3308 allocs/op
+BenchmarkFleetRouting_Full/N=512/prefix-cache-10         	    2079	    520815 ns/op	  229389 B/op	    3771 allocs/op
+BenchmarkFleetRouting_Full/N=1024/least-request-10       	    1286	    957757 ns/op	  571495 B/op	    9283 allocs/op
+BenchmarkFleetRouting_Full/N=1024/load-balance-10        	    2064	    598771 ns/op	  307422 B/op	    6562 allocs/op
+BenchmarkFleetRouting_Full/N=1024/prefix-cache-10        	    1394	    886503 ns/op	  431558 B/op	    7410 allocs/op
+BenchmarkFleetRouting_Full/N=2048/least-request-10       	     620	   2003455 ns/op	 1136979 B/op	   18501 allocs/op
+BenchmarkFleetRouting_Full/N=2048/load-balance-10        	     986	   1251483 ns/op	  613272 B/op	   13068 allocs/op
+BenchmarkFleetRouting_Full/N=2048/prefix-cache-10        	     751	   1657912 ns/op	  841029 B/op	   14719 allocs/op
+BenchmarkFleetRouting_Full/N=4096/least-request-10       	     284	   4248273 ns/op	 2272043 B/op	   36933 allocs/op
+BenchmarkFleetRouting_Full/N=4096/load-balance-10        	     490	   2600761 ns/op	 1224961 B/op	   26079 allocs/op
+BenchmarkFleetRouting_Full/N=4096/prefix-cache-10        	     368	   3289756 ns/op	 1665429 B/op	   29371 allocs/op
+PASS
+goos: darwin
+goarch: arm64
+pkg: github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=128/least-request-10         	   10000	    105468 ns/op	   80187 B/op	    1238 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=128/prefix-cache-10          	    4982	    209532 ns/op	   63902 B/op	     896 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=256/least-request-10         	    6097	    200139 ns/op	  134517 B/op	    2193 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=256/prefix-cache-10          	    4070	    293619 ns/op	   90902 B/op	    1468 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=512/least-request-10         	    3195	    384182 ns/op	  248829 B/op	    4092 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=512/prefix-cache-10          	    2887	    403037 ns/op	  146409 B/op	    2607 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=1024/least-request-10        	    5233	    240456 ns/op	  143631 B/op	    2203 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=1024/prefix-cache-10         	    3520	    332781 ns/op	  122459 B/op	    2016 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=2048/least-request-10        	    4878	    242861 ns/op	  143640 B/op	    2203 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=2048/prefix-cache-10         	    3238	    339351 ns/op	  123377 B/op	    2023 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=4096/least-request-10        	    4490	    281311 ns/op	  143655 B/op	    2204 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=4096/prefix-cache-10         	    2628	    407567 ns/op	  125905 B/op	    2040 allocs/op
+PASS
+goos: darwin
+goarch: arm64
+pkg: github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/prefixcache
+BenchmarkPrefixCandidateScores/kvSync=false/N=32/estimate-10         	    6096	    200121 ns/op	    6054 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=32/estimate-and-score-10         	    6027	    199450 ns/op	    8065 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=32/full-score-10                 	    6117	    196436 ns/op	    5978 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=64/estimate-10                   	    6111	    195903 ns/op	    6346 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=64/estimate-and-score-10         	    5992	    198128 ns/op	    8348 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=64/full-score-10                 	    6160	    195787 ns/op	    6266 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=128/estimate-10                  	    6087	    197858 ns/op	    6920 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=128/estimate-and-score-10        	    5988	    201704 ns/op	    8926 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=128/full-score-10                	    6027	    198354 ns/op	    6839 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=256/estimate-10                  	    5991	    200136 ns/op	    8073 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=256/estimate-and-score-10        	    5888	    203744 ns/op	   10079 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=256/full-score-10                	    5959	    200354 ns/op	    7992 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=512/estimate-10                  	    5767	    208861 ns/op	   10377 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=512/estimate-and-score-10        	    5730	    211349 ns/op	   12382 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=512/full-score-10                	    5758	    208048 ns/op	   10298 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=1024/estimate-10                 	    5401	    224239 ns/op	   14987 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=1024/estimate-and-score-10       	    5271	    227615 ns/op	   16992 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=1024/full-score-10               	    5426	    225816 ns/op	   14906 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=2048/estimate-10                 	    4824	    251657 ns/op	   24198 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=2048/estimate-and-score-10       	    4647	    255111 ns/op	   26207 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=2048/full-score-10               	    4832	    249500 ns/op	   24121 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=4096/estimate-10                 	    3918	    308678 ns/op	   42639 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=4096/estimate-and-score-10       	    3924	    305729 ns/op	   44644 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=4096/full-score-10               	    3927	    303444 ns/op	   42554 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=32/estimate-10                    	   24878	     48187 ns/op	    4448 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=32/estimate-and-score-10          	   23365	     51241 ns/op	    6453 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=32/full-score-10                  	   24848	     47898 ns/op	    4369 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=64/estimate-10                    	   24679	     48570 ns/op	    4737 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=64/estimate-and-score-10          	   23197	     51630 ns/op	    6742 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=64/full-score-10                  	   24711	     48453 ns/op	    4655 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=128/estimate-10                   	   23792	     50308 ns/op	    5312 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=128/estimate-and-score-10         	   22544	     53185 ns/op	    7318 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=128/full-score-10                 	   23762	     50217 ns/op	    5233 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=256/estimate-10                   	   22383	     53541 ns/op	    6463 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=256/estimate-and-score-10         	   21126	     56954 ns/op	    8467 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=256/full-score-10                 	   22114	     53737 ns/op	    6384 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=512/estimate-10                   	   19882	     60295 ns/op	    8768 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=512/estimate-and-score-10         	   18991	     63017 ns/op	   10772 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=512/full-score-10                 	   19812	     60266 ns/op	    8689 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=1024/estimate-10                  	   16084	     74229 ns/op	   13376 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=1024/estimate-and-score-10        	   15534	     77179 ns/op	   15382 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=1024/full-score-10                	   16099	     74639 ns/op	   13296 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=2048/estimate-10                  	   12056	     99362 ns/op	   22592 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=2048/estimate-and-score-10        	   10000	    102436 ns/op	   24600 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=2048/full-score-10                	   12051	     99342 ns/op	   22513 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=4096/estimate-10                  	    7903	    151433 ns/op	   41030 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=4096/estimate-and-score-10        	    7770	    154399 ns/op	   43032 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=4096/full-score-10                	    7917	    152452 ns/op	   40948 B/op	      19 allocs/op
+PASS
+goos: darwin
+goarch: arm64
+pkg: github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms
+BenchmarkFleetRouting_Full/N=16/least-request-10         	   83943	     14172 ns/op	   10698 B/op	     200 allocs/op
+BenchmarkFleetRouting_Full/N=16/load-balance-10          	  143227	      8375 ns/op	    6295 B/op	     141 allocs/op
+BenchmarkFleetRouting_Full/N=16/prefix-cache-10          	    5739	    194038 ns/op	   30700 B/op	     221 allocs/op
+BenchmarkFleetRouting_Full/N=32/least-request-10         	   44094	     27127 ns/op	   19670 B/op	     345 allocs/op
+BenchmarkFleetRouting_Full/N=32/load-balance-10          	   74136	     15814 ns/op	   11135 B/op	     245 allocs/op
+BenchmarkFleetRouting_Full/N=32/prefix-cache-10          	    5793	    201688 ns/op	   36757 B/op	     333 allocs/op
+BenchmarkFleetRouting_Full/N=64/least-request-10         	   21315	     55217 ns/op	   40607 B/op	     639 allocs/op
+BenchmarkFleetRouting_Full/N=64/load-balance-10          	   36057	     34089 ns/op	   22246 B/op	     453 allocs/op
+BenchmarkFleetRouting_Full/N=64/prefix-cache-10          	    5100	    231150 ns/op	   51374 B/op	     567 allocs/op
+BenchmarkFleetRouting_Full/N=128/least-request-10        	   10000	    114579 ns/op	   79270 B/op	    1216 allocs/op
+BenchmarkFleetRouting_Full/N=128/load-balance-10         	   17337	     68248 ns/op	   42924 B/op	     863 allocs/op
+BenchmarkFleetRouting_Full/N=128/prefix-cache-10         	    4717	    263777 ns/op	   77831 B/op	    1020 allocs/op
+BenchmarkFleetRouting_Full/N=256/least-request-10        	    5456	    226500 ns/op	  144581 B/op	    2369 allocs/op
+BenchmarkFleetRouting_Full/N=256/load-balance-10         	    8605	    139171 ns/op	   78140 B/op	    1681 allocs/op
+BenchmarkFleetRouting_Full/N=256/prefix-cache-10         	    3608	    345041 ns/op	  125269 B/op	    1932 allocs/op
+BenchmarkFleetRouting_Full/N=512/least-request-10        	    2649	    465266 ns/op	  286968 B/op	    4674 allocs/op
+BenchmarkFleetRouting_Full/N=512/load-balance-10         	    4288	    283250 ns/op	  154567 B/op	    3308 allocs/op
+BenchmarkFleetRouting_Full/N=512/prefix-cache-10         	    2410	    517567 ns/op	  227057 B/op	    3756 allocs/op
+BenchmarkFleetRouting_Full/N=1024/least-request-10       	    1261	    968852 ns/op	  571494 B/op	    9283 allocs/op
+BenchmarkFleetRouting_Full/N=1024/load-balance-10        	    2048	    606909 ns/op	  307423 B/op	    6562 allocs/op
+BenchmarkFleetRouting_Full/N=1024/prefix-cache-10        	    1398	    909711 ns/op	  431517 B/op	    7410 allocs/op
+BenchmarkFleetRouting_Full/N=2048/least-request-10       	     608	   2066116 ns/op	 1136975 B/op	   18501 allocs/op
+BenchmarkFleetRouting_Full/N=2048/load-balance-10        	     984	   1266550 ns/op	  613271 B/op	   13068 allocs/op
+BenchmarkFleetRouting_Full/N=2048/prefix-cache-10        	     732	   1709878 ns/op	  842239 B/op	   14727 allocs/op
+BenchmarkFleetRouting_Full/N=4096/least-request-10       	     276	   4387492 ns/op	 2272040 B/op	   36934 allocs/op
+BenchmarkFleetRouting_Full/N=4096/load-balance-10        	     456	   2596220 ns/op	 1224952 B/op	   26078 allocs/op
+BenchmarkFleetRouting_Full/N=4096/prefix-cache-10        	     367	   3354158 ns/op	 1665545 B/op	   29372 allocs/op
+PASS
+goos: darwin
+goarch: arm64
+pkg: github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=128/least-request-10         	   10000	    105909 ns/op	   80186 B/op	    1238 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=128/prefix-cache-10          	    4761	    211420 ns/op	   64227 B/op	     898 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=256/least-request-10         	    5974	    201671 ns/op	  134513 B/op	    2192 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=256/prefix-cache-10          	    3972	    276555 ns/op	   91118 B/op	    1469 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=512/least-request-10         	    3117	    388785 ns/op	  248832 B/op	    4092 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=512/prefix-cache-10          	    2906	    406574 ns/op	  146329 B/op	    2607 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=1024/least-request-10        	    5139	    233332 ns/op	  143625 B/op	    2203 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=1024/prefix-cache-10         	    3417	    323942 ns/op	  122786 B/op	    2019 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=2048/least-request-10        	    5034	    237779 ns/op	  143647 B/op	    2203 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=2048/prefix-cache-10         	    3234	    336400 ns/op	  123402 B/op	    2024 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=4096/least-request-10        	    4191	    258444 ns/op	  143669 B/op	    2204 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=4096/prefix-cache-10         	    2734	    378381 ns/op	  125403 B/op	    2037 allocs/op
+PASS
+goos: darwin
+goarch: arm64
+pkg: github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/prefixcache
+BenchmarkPrefixCandidateScores/kvSync=false/N=32/estimate-10         	    6187	    193614 ns/op	    6057 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=32/estimate-and-score-10         	    6115	    197687 ns/op	    8063 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=32/full-score-10                 	    6231	    193506 ns/op	    5974 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=64/estimate-10                   	    6190	    193502 ns/op	    6344 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=64/estimate-and-score-10         	    5853	    196783 ns/op	    8350 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=64/full-score-10                 	    6151	    193813 ns/op	    6267 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=128/estimate-10                  	    6194	    196046 ns/op	    6918 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=128/estimate-and-score-10        	    6031	    198884 ns/op	    8925 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=128/full-score-10                	    6170	    196009 ns/op	    6841 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=256/estimate-10                  	    6090	    200231 ns/op	    8071 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=256/estimate-and-score-10        	    5954	    202701 ns/op	   10077 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=256/full-score-10                	    6067	    199401 ns/op	    7994 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=512/estimate-10                  	    5858	    207219 ns/op	   10379 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=512/estimate-and-score-10        	    5658	    210172 ns/op	   12385 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=512/full-score-10                	    5809	    207466 ns/op	   10298 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=1024/estimate-10                 	    5436	    220096 ns/op	   14985 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=1024/estimate-and-score-10       	    5396	    222498 ns/op	   16993 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=1024/full-score-10               	    5452	    219626 ns/op	   14904 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=2048/estimate-10                 	    4814	    248317 ns/op	   24204 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=2048/estimate-and-score-10       	    4802	    248453 ns/op	   26206 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=2048/full-score-10               	    4891	    246367 ns/op	   24121 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=4096/estimate-10                 	    3978	    299707 ns/op	   42635 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=4096/estimate-and-score-10       	    3936	    301112 ns/op	   44639 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=4096/full-score-10               	    4029	    297496 ns/op	   42556 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=32/estimate-10                    	   24806	     49377 ns/op	    4449 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=32/estimate-and-score-10          	   23582	     51252 ns/op	    6454 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=32/full-score-10                  	   24638	     47860 ns/op	    4368 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=64/estimate-10                    	   24474	     48510 ns/op	    4737 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=64/estimate-and-score-10          	   23073	     51770 ns/op	    6743 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=64/full-score-10                  	   24457	     48725 ns/op	    4657 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=128/estimate-10                   	   23626	     50594 ns/op	    5312 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=128/estimate-and-score-10         	   22366	     53375 ns/op	    7317 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=128/full-score-10                 	   23668	     50636 ns/op	    5232 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=256/estimate-10                   	   22099	     53982 ns/op	    6466 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=256/estimate-and-score-10         	   20812	     57030 ns/op	    8470 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=256/full-score-10                 	   22167	     53988 ns/op	    6385 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=512/estimate-10                   	   19454	     60748 ns/op	    8767 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=512/estimate-and-score-10         	   18879	     63410 ns/op	   10774 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=512/full-score-10                 	   19688	     60960 ns/op	    8689 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=1024/estimate-10                  	   16272	     73718 ns/op	   13375 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=1024/estimate-and-score-10        	   15505	     76788 ns/op	   15383 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=1024/full-score-10                	   16345	     73499 ns/op	   13295 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=2048/estimate-10                  	   10000	    101708 ns/op	   22596 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=2048/estimate-and-score-10        	   10000	    102975 ns/op	   24600 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=2048/full-score-10                	   10000	    100280 ns/op	   22513 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=4096/estimate-10                  	    7742	    151328 ns/op	   41027 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=4096/estimate-and-score-10        	    7767	    154900 ns/op	   43035 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=4096/full-score-10                	    8029	    152318 ns/op	   40949 B/op	      19 allocs/op
+PASS
+goos: darwin
+goarch: arm64
+pkg: github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms
+BenchmarkFleetRouting_Full/N=16/least-request-10         	   84859	     14157 ns/op	   10698 B/op	     200 allocs/op
+BenchmarkFleetRouting_Full/N=16/load-balance-10          	  142928	      8292 ns/op	    6295 B/op	     141 allocs/op
+BenchmarkFleetRouting_Full/N=16/prefix-cache-10          	    5494	    192697 ns/op	   30976 B/op	     222 allocs/op
+BenchmarkFleetRouting_Full/N=32/least-request-10         	   43443	     27450 ns/op	   19668 B/op	     345 allocs/op
+BenchmarkFleetRouting_Full/N=32/load-balance-10          	   73744	     16106 ns/op	   11135 B/op	     245 allocs/op
+BenchmarkFleetRouting_Full/N=32/prefix-cache-10          	    5914	    203322 ns/op	   36632 B/op	     332 allocs/op
+BenchmarkFleetRouting_Full/N=64/least-request-10         	   21372	     55642 ns/op	   40606 B/op	     639 allocs/op
+BenchmarkFleetRouting_Full/N=64/load-balance-10          	   36092	     35665 ns/op	   22246 B/op	     453 allocs/op
+BenchmarkFleetRouting_Full/N=64/prefix-cache-10          	    5685	    219975 ns/op	   50663 B/op	     563 allocs/op
+BenchmarkFleetRouting_Full/N=128/least-request-10        	   10000	    114144 ns/op	   79270 B/op	    1216 allocs/op
+BenchmarkFleetRouting_Full/N=128/load-balance-10         	   17577	     67819 ns/op	   42924 B/op	     863 allocs/op
+BenchmarkFleetRouting_Full/N=128/prefix-cache-10         	    4700	    263386 ns/op	   77859 B/op	    1020 allocs/op
+BenchmarkFleetRouting_Full/N=256/least-request-10        	    5250	    227085 ns/op	  144582 B/op	    2369 allocs/op
+BenchmarkFleetRouting_Full/N=256/load-balance-10         	    8960	    135518 ns/op	   78141 B/op	    1681 allocs/op
+BenchmarkFleetRouting_Full/N=256/prefix-cache-10         	    3608	    342816 ns/op	  125270 B/op	    1932 allocs/op
+BenchmarkFleetRouting_Full/N=512/least-request-10        	    2691	    464738 ns/op	  286966 B/op	    4674 allocs/op
+BenchmarkFleetRouting_Full/N=512/load-balance-10         	    4328	    282731 ns/op	  154567 B/op	    3308 allocs/op
+BenchmarkFleetRouting_Full/N=512/prefix-cache-10         	    2419	    514868 ns/op	  227005 B/op	    3756 allocs/op
+BenchmarkFleetRouting_Full/N=1024/least-request-10       	    1260	    967862 ns/op	  571497 B/op	    9283 allocs/op
+BenchmarkFleetRouting_Full/N=1024/load-balance-10        	    2083	    597314 ns/op	  307423 B/op	    6562 allocs/op
+BenchmarkFleetRouting_Full/N=1024/prefix-cache-10        	    1425	    892000 ns/op	  431034 B/op	    7407 allocs/op
+BenchmarkFleetRouting_Full/N=2048/least-request-10       	     597	   2009197 ns/op	 1137018 B/op	   18501 allocs/op
+BenchmarkFleetRouting_Full/N=2048/load-balance-10        	     972	   1240068 ns/op	  613270 B/op	   13068 allocs/op
+BenchmarkFleetRouting_Full/N=2048/prefix-cache-10        	     736	   1646986 ns/op	  841914 B/op	   14725 allocs/op
+BenchmarkFleetRouting_Full/N=4096/least-request-10       	     280	   4300846 ns/op	 2272178 B/op	   36934 allocs/op
+BenchmarkFleetRouting_Full/N=4096/load-balance-10        	     470	   2572373 ns/op	 1224951 B/op	   26078 allocs/op
+BenchmarkFleetRouting_Full/N=4096/prefix-cache-10        	     378	   3256438 ns/op	 1662744 B/op	   29354 allocs/op
+PASS
+goos: darwin
+goarch: arm64
+pkg: github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=128/least-request-10         	   10000	    105422 ns/op	   80186 B/op	    1238 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=128/prefix-cache-10          	    5739	    209646 ns/op	   62966 B/op	     890 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=256/least-request-10         	    6165	    198886 ns/op	  134515 B/op	    2193 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=256/prefix-cache-10          	    3865	    275099 ns/op	   91367 B/op	    1471 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=512/least-request-10         	    3075	    391864 ns/op	  248838 B/op	    4092 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=512/prefix-cache-10          	    2895	    406662 ns/op	  146367 B/op	    2607 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=1024/least-request-10        	    5109	    232771 ns/op	  143674 B/op	    2203 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=1024/prefix-cache-10         	    3530	    322973 ns/op	  122453 B/op	    2017 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=2048/least-request-10        	    4918	    242323 ns/op	  143626 B/op	    2203 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=2048/prefix-cache-10         	    3330	    339417 ns/op	  123076 B/op	    2021 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=4096/least-request-10        	    4504	    250166 ns/op	  143605 B/op	    2203 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=4096/prefix-cache-10         	    3049	    335973 ns/op	  124074 B/op	    2028 allocs/op
+PASS
+goos: darwin
+goarch: arm64
+pkg: github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/prefixcache
+BenchmarkPrefixCandidateScores/kvSync=false/N=32/estimate-10         	    6188	    196236 ns/op	    6058 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=32/estimate-and-score-10         	    6114	    198298 ns/op	    8062 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=32/full-score-10                 	    5926	    195090 ns/op	    5977 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=64/estimate-10                   	    6134	    195380 ns/op	    6345 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=64/estimate-and-score-10         	    6057	    198368 ns/op	    8351 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=64/full-score-10                 	    6178	    195181 ns/op	    6264 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=128/estimate-10                  	    6132	    196739 ns/op	    6920 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=128/estimate-and-score-10        	    5995	    199237 ns/op	    8927 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=128/full-score-10                	    6136	    196594 ns/op	    6840 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=256/estimate-10                  	    6008	    200623 ns/op	    8074 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=256/estimate-and-score-10        	    5894	    203697 ns/op	   10079 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=256/full-score-10                	    6002	    200172 ns/op	    7990 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=512/estimate-10                  	    5824	    206463 ns/op	   10374 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=512/estimate-and-score-10        	    5722	    210086 ns/op	   12385 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=512/full-score-10                	    5822	    206773 ns/op	   10297 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=1024/estimate-10                 	    5419	    242720 ns/op	   14983 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=1024/estimate-and-score-10       	    5230	    227874 ns/op	   16995 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=1024/full-score-10               	    5422	    221995 ns/op	   14906 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=2048/estimate-10                 	    4882	    246082 ns/op	   24202 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=2048/estimate-and-score-10       	    4873	    251088 ns/op	   26209 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=2048/full-score-10               	    4744	    262360 ns/op	   24123 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=4096/estimate-10                 	    3928	    301069 ns/op	   42636 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=4096/estimate-and-score-10       	    3937	    304485 ns/op	   44643 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=4096/full-score-10               	    3850	    306745 ns/op	   42556 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=32/estimate-10                    	   24692	     48366 ns/op	    4447 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=32/estimate-and-score-10          	   23409	     51473 ns/op	    6454 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=32/full-score-10                  	   24994	     48715 ns/op	    4368 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=64/estimate-10                    	   23896	     52155 ns/op	    4737 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=64/estimate-and-score-10          	   22992	     52108 ns/op	    6743 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=64/full-score-10                  	   24544	     48943 ns/op	    4655 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=128/estimate-10                   	   23680	     50414 ns/op	    5311 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=128/estimate-and-score-10         	   22296	     53387 ns/op	    7317 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=128/full-score-10                 	   23713	     50568 ns/op	    5234 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=256/estimate-10                   	   22032	     53957 ns/op	    6465 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=256/estimate-and-score-10         	   21084	     57039 ns/op	    8469 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=256/full-score-10                 	   22156	     53893 ns/op	    6383 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=512/estimate-10                   	   19810	     60549 ns/op	    8765 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=512/estimate-and-score-10         	   18914	     63257 ns/op	   10775 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=512/full-score-10                 	   19708	     60284 ns/op	    8688 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=1024/estimate-10                  	   16220	     73080 ns/op	   13378 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=1024/estimate-and-score-10        	   15735	     76318 ns/op	   15384 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=1024/full-score-10                	   16360	     73306 ns/op	   13297 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=2048/estimate-10                  	   12034	     99696 ns/op	   22594 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=2048/estimate-and-score-10        	   10000	    102358 ns/op	   24600 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=2048/full-score-10                	   12006	     99115 ns/op	   22514 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=4096/estimate-10                  	    7838	    151281 ns/op	   41026 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=4096/estimate-and-score-10        	    7616	    153634 ns/op	   43034 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=4096/full-score-10                	    8017	    150692 ns/op	   40948 B/op	      19 allocs/op
+PASS
+goos: darwin
+goarch: arm64
+pkg: github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms
+BenchmarkFleetRouting_Full/N=16/least-request-10         	   83232	     14166 ns/op	   10698 B/op	     200 allocs/op
+BenchmarkFleetRouting_Full/N=16/load-balance-10          	  142239	      8319 ns/op	    6294 B/op	     141 allocs/op
+BenchmarkFleetRouting_Full/N=16/prefix-cache-10          	    5968	    192663 ns/op	   30468 B/op	     219 allocs/op
+BenchmarkFleetRouting_Full/N=32/least-request-10         	   43692	     27292 ns/op	   19669 B/op	     345 allocs/op
+BenchmarkFleetRouting_Full/N=32/load-balance-10          	   73629	     16000 ns/op	   11134 B/op	     245 allocs/op
+BenchmarkFleetRouting_Full/N=32/prefix-cache-10          	    6111	    197987 ns/op	   36440 B/op	     331 allocs/op
+BenchmarkFleetRouting_Full/N=64/least-request-10         	   21294	     55690 ns/op	   40606 B/op	     639 allocs/op
+BenchmarkFleetRouting_Full/N=64/load-balance-10          	   35880	     32811 ns/op	   22246 B/op	     453 allocs/op
+BenchmarkFleetRouting_Full/N=64/prefix-cache-10          	    5432	    220386 ns/op	   50952 B/op	     564 allocs/op
+BenchmarkFleetRouting_Full/N=128/least-request-10        	   10000	    112799 ns/op	   79270 B/op	    1216 allocs/op
+BenchmarkFleetRouting_Full/N=128/load-balance-10         	   17398	     67995 ns/op	   42924 B/op	     863 allocs/op
+BenchmarkFleetRouting_Full/N=128/prefix-cache-10         	    4776	    263524 ns/op	   77741 B/op	    1019 allocs/op
+BenchmarkFleetRouting_Full/N=256/least-request-10        	    5301	    228843 ns/op	  144581 B/op	    2369 allocs/op
+BenchmarkFleetRouting_Full/N=256/load-balance-10         	    8870	    139605 ns/op	   78141 B/op	    1681 allocs/op
+BenchmarkFleetRouting_Full/N=256/prefix-cache-10         	    3576	    345903 ns/op	  125359 B/op	    1932 allocs/op
+BenchmarkFleetRouting_Full/N=512/least-request-10        	    2610	    473224 ns/op	  286966 B/op	    4674 allocs/op
+BenchmarkFleetRouting_Full/N=512/load-balance-10         	    4069	    289614 ns/op	  154568 B/op	    3308 allocs/op
+BenchmarkFleetRouting_Full/N=512/prefix-cache-10         	    2372	    526857 ns/op	  227287 B/op	    3758 allocs/op
+BenchmarkFleetRouting_Full/N=1024/least-request-10       	    1249	    975490 ns/op	  571507 B/op	    9283 allocs/op
+BenchmarkFleetRouting_Full/N=1024/load-balance-10        	    1992	    602997 ns/op	  307421 B/op	    6562 allocs/op
+BenchmarkFleetRouting_Full/N=1024/prefix-cache-10        	    1371	    904304 ns/op	  431985 B/op	    7413 allocs/op
+BenchmarkFleetRouting_Full/N=2048/least-request-10       	     592	   2019072 ns/op	 1137023 B/op	   18501 allocs/op
+BenchmarkFleetRouting_Full/N=2048/load-balance-10        	     975	   1259986 ns/op	  613270 B/op	   13068 allocs/op
+BenchmarkFleetRouting_Full/N=2048/prefix-cache-10        	     751	   1668926 ns/op	  841004 B/op	   14719 allocs/op
+BenchmarkFleetRouting_Full/N=4096/least-request-10       	     284	   4225420 ns/op	 2272053 B/op	   36934 allocs/op
+BenchmarkFleetRouting_Full/N=4096/load-balance-10        	     468	   2620151 ns/op	 1224957 B/op	   26078 allocs/op
+BenchmarkFleetRouting_Full/N=4096/prefix-cache-10        	     374	   3351080 ns/op	 1663890 B/op	   29361 allocs/op
+PASS
+goos: darwin
+goarch: arm64
+pkg: github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=128/least-request-10         	   10000	    106162 ns/op	   80187 B/op	    1238 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=128/prefix-cache-10          	    4896	    210880 ns/op	   64024 B/op	     897 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=256/least-request-10         	    6151	    199573 ns/op	  134515 B/op	    2193 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=256/prefix-cache-10          	    3906	    275295 ns/op	   91268 B/op	    1470 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=512/least-request-10         	    3153	    384519 ns/op	  248828 B/op	    4092 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=512/prefix-cache-10          	    2774	    402632 ns/op	  146905 B/op	    2610 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=1024/least-request-10        	    5140	    231232 ns/op	  143638 B/op	    2203 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=1024/prefix-cache-10         	    3442	    325689 ns/op	  122688 B/op	    2018 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=2048/least-request-10        	    4963	    236903 ns/op	  143638 B/op	    2203 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=2048/prefix-cache-10         	    3385	    327153 ns/op	  122922 B/op	    2021 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=4096/least-request-10        	    4440	    249822 ns/op	  143669 B/op	    2204 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=4096/prefix-cache-10         	    2918	    359240 ns/op	  124575 B/op	    2031 allocs/op
+PASS
+goos: darwin
+goarch: arm64
+pkg: github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/prefixcache
+BenchmarkPrefixCandidateScores/kvSync=false/N=32/estimate-10         	    6258	    193148 ns/op	    6056 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=32/estimate-and-score-10         	    6132	    195652 ns/op	    8062 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=32/full-score-10                 	    6252	    192977 ns/op	    5975 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=64/estimate-10                   	    6172	    194425 ns/op	    6345 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=64/estimate-and-score-10         	    6109	    198292 ns/op	    8349 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=64/full-score-10                 	    6151	    194586 ns/op	    6263 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=128/estimate-10                  	    6105	    196636 ns/op	    6921 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=128/estimate-and-score-10        	    6039	    199784 ns/op	    8928 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=128/full-score-10                	    6166	    196480 ns/op	    6839 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=256/estimate-10                  	    6096	    202518 ns/op	    8073 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=256/estimate-and-score-10        	    5646	    248669 ns/op	   10080 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=256/full-score-10                	    6019	    199027 ns/op	    7992 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=512/estimate-10                  	    5754	    206558 ns/op	   10377 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=512/estimate-and-score-10        	    5764	    209818 ns/op	   12381 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=512/full-score-10                	    5775	    208999 ns/op	   10297 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=1024/estimate-10                 	    5328	    222967 ns/op	   14986 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=1024/estimate-and-score-10       	    5305	    229659 ns/op	   16990 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=1024/full-score-10               	    5408	    221497 ns/op	   14906 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=2048/estimate-10                 	    4770	    250861 ns/op	   24202 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=2048/estimate-and-score-10       	    4732	    253592 ns/op	   26210 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=2048/full-score-10               	    4784	    249653 ns/op	   24121 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=4096/estimate-10                 	    3994	    312336 ns/op	   42637 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=4096/estimate-and-score-10       	    3912	    306554 ns/op	   44642 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=4096/full-score-10               	    4018	    302998 ns/op	   42554 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=32/estimate-10                    	   24926	     48185 ns/op	    4449 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=32/estimate-and-score-10          	   23644	     51119 ns/op	    6453 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=32/full-score-10                  	   24771	     48119 ns/op	    4368 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=64/estimate-10                    	   24218	     49055 ns/op	    4737 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=64/estimate-and-score-10          	   23179	     51688 ns/op	    6740 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=64/full-score-10                  	   24333	     50917 ns/op	    4656 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=128/estimate-10                   	   23354	     50302 ns/op	    5313 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=128/estimate-and-score-10         	   22551	     53022 ns/op	    7317 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=128/full-score-10                 	   23738	     50251 ns/op	    5232 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=256/estimate-10                   	   22191	     53694 ns/op	    6463 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=256/estimate-and-score-10         	   20976	     56843 ns/op	    8468 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=256/full-score-10                 	   22105	     53917 ns/op	    6384 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=512/estimate-10                   	   19683	     60486 ns/op	    8769 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=512/estimate-and-score-10         	   19002	     63236 ns/op	   10775 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=512/full-score-10                 	   19684	     60344 ns/op	    8686 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=1024/estimate-10                  	   16060	     73958 ns/op	   13376 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=1024/estimate-and-score-10        	   15535	     76829 ns/op	   15382 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=1024/full-score-10                	   16088	     74354 ns/op	   13295 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=2048/estimate-10                  	   12021	     99052 ns/op	   22594 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=2048/estimate-and-score-10        	   10000	    102433 ns/op	   24599 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=2048/full-score-10                	   12022	     99538 ns/op	   22514 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=4096/estimate-10                  	    7953	    151718 ns/op	   41028 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=4096/estimate-and-score-10        	    7724	    153955 ns/op	   43030 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=4096/full-score-10                	    7844	    151441 ns/op	   40943 B/op	      19 allocs/op
+PASS
+goos: darwin
+goarch: arm64
+pkg: github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms
+BenchmarkFleetRouting_Full/N=16/least-request-10         	   85147	     14004 ns/op	   10698 B/op	     200 allocs/op
+BenchmarkFleetRouting_Full/N=16/load-balance-10          	  143911	      8319 ns/op	    6295 B/op	     141 allocs/op
+BenchmarkFleetRouting_Full/N=16/prefix-cache-10          	    5956	    190083 ns/op	   30478 B/op	     219 allocs/op
+BenchmarkFleetRouting_Full/N=32/least-request-10         	   43384	     27228 ns/op	   19668 B/op	     345 allocs/op
+BenchmarkFleetRouting_Full/N=32/load-balance-10          	   72844	     15850 ns/op	   11135 B/op	     245 allocs/op
+BenchmarkFleetRouting_Full/N=32/prefix-cache-10          	    5898	    199271 ns/op	   36650 B/op	     332 allocs/op
+BenchmarkFleetRouting_Full/N=64/least-request-10         	   21418	     55469 ns/op	   40606 B/op	     639 allocs/op
+BenchmarkFleetRouting_Full/N=64/load-balance-10          	   35618	     32727 ns/op	   22246 B/op	     453 allocs/op
+BenchmarkFleetRouting_Full/N=64/prefix-cache-10          	    5521	    222415 ns/op	   50848 B/op	     564 allocs/op
+BenchmarkFleetRouting_Full/N=128/least-request-10        	   10000	    113305 ns/op	   79270 B/op	    1216 allocs/op
+BenchmarkFleetRouting_Full/N=128/load-balance-10         	   17260	     68199 ns/op	   42924 B/op	     863 allocs/op
+BenchmarkFleetRouting_Full/N=128/prefix-cache-10         	    4653	    262559 ns/op	   77933 B/op	    1021 allocs/op
+BenchmarkFleetRouting_Full/N=256/least-request-10        	    5283	    229668 ns/op	  144582 B/op	    2369 allocs/op
+BenchmarkFleetRouting_Full/N=256/load-balance-10         	    8898	    139360 ns/op	   78141 B/op	    1681 allocs/op
+BenchmarkFleetRouting_Full/N=256/prefix-cache-10         	    3612	    345948 ns/op	  125264 B/op	    1932 allocs/op
+BenchmarkFleetRouting_Full/N=512/least-request-10        	    2574	    476658 ns/op	  286969 B/op	    4674 allocs/op
+BenchmarkFleetRouting_Full/N=512/load-balance-10         	    4198	    285780 ns/op	  154568 B/op	    3308 allocs/op
+BenchmarkFleetRouting_Full/N=512/prefix-cache-10         	    2318	    552628 ns/op	  227628 B/op	    3760 allocs/op
+BenchmarkFleetRouting_Full/N=1024/least-request-10       	    1255	    971513 ns/op	  571498 B/op	    9283 allocs/op
+BenchmarkFleetRouting_Full/N=1024/load-balance-10        	    2041	    600732 ns/op	  307422 B/op	    6562 allocs/op
+BenchmarkFleetRouting_Full/N=1024/prefix-cache-10        	    1376	    893118 ns/op	  431898 B/op	    7412 allocs/op
+BenchmarkFleetRouting_Full/N=2048/least-request-10       	     595	   1998290 ns/op	 1136949 B/op	   18500 allocs/op
+BenchmarkFleetRouting_Full/N=2048/load-balance-10        	     980	   1259267 ns/op	  613271 B/op	   13068 allocs/op
+BenchmarkFleetRouting_Full/N=2048/prefix-cache-10        	     750	   1679188 ns/op	  841082 B/op	   14719 allocs/op
+BenchmarkFleetRouting_Full/N=4096/least-request-10       	     290	   4199491 ns/op	 2272038 B/op	   36934 allocs/op
+BenchmarkFleetRouting_Full/N=4096/load-balance-10        	     474	   2628316 ns/op	 1224959 B/op	   26079 allocs/op
+BenchmarkFleetRouting_Full/N=4096/prefix-cache-10        	     364	   3320600 ns/op	 1666469 B/op	   29377 allocs/op
+PASS
+goos: darwin
+goarch: arm64
+pkg: github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=128/least-request-10         	   10000	    106595 ns/op	   80187 B/op	    1238 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=128/prefix-cache-10          	    5755	    210931 ns/op	   62947 B/op	     890 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=256/least-request-10         	    6237	    199485 ns/op	  134514 B/op	    2193 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=256/prefix-cache-10          	    3974	    276885 ns/op	   91113 B/op	    1469 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=512/least-request-10         	    3085	    385707 ns/op	  248834 B/op	    4092 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=512/prefix-cache-10          	    2911	    401001 ns/op	  146304 B/op	    2607 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=1024/least-request-10        	    5160	    231303 ns/op	  143612 B/op	    2202 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=1024/prefix-cache-10         	    3465	    323734 ns/op	  122597 B/op	    2017 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=2048/least-request-10        	    4892	    240813 ns/op	  143638 B/op	    2203 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=2048/prefix-cache-10         	    3388	    335046 ns/op	  122903 B/op	    2021 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=4096/least-request-10        	    4329	    253890 ns/op	  143610 B/op	    2203 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=4096/prefix-cache-10         	    2922	    364446 ns/op	  124543 B/op	    2031 allocs/op
+PASS
+goos: darwin
+goarch: arm64
+pkg: github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/prefixcache
+BenchmarkPrefixCandidateScores/kvSync=false/N=32/estimate-10         	    6084	    195975 ns/op	    6057 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=32/estimate-and-score-10         	    6055	    199396 ns/op	    8065 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=32/full-score-10                 	    6091	    195652 ns/op	    5978 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=64/estimate-10                   	    6114	    195914 ns/op	    6342 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=64/estimate-and-score-10         	    6045	    201305 ns/op	    8350 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=64/full-score-10                 	    6132	    194731 ns/op	    6263 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=128/estimate-10                  	    6111	    196686 ns/op	    6922 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=128/estimate-and-score-10        	    6003	    200012 ns/op	    8925 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=128/full-score-10                	    6072	    197332 ns/op	    6838 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=256/estimate-10                  	    5952	    200247 ns/op	    8075 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=256/estimate-and-score-10        	    5874	    202776 ns/op	   10081 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=256/full-score-10                	    6055	    199342 ns/op	    7993 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=512/estimate-10                  	    5889	    206219 ns/op	   10376 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=512/estimate-and-score-10        	    5736	    209641 ns/op	   12387 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=512/full-score-10                	    5793	    205934 ns/op	   10297 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=1024/estimate-10                 	    5336	    222644 ns/op	   14985 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=1024/estimate-and-score-10       	    5289	    225499 ns/op	   16993 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=1024/full-score-10               	    5424	    221861 ns/op	   14906 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=2048/estimate-10                 	    4828	    247991 ns/op	   24202 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=2048/estimate-and-score-10       	    4768	    251024 ns/op	   26209 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=2048/full-score-10               	    4874	    247151 ns/op	   24118 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=4096/estimate-10                 	    3966	    300713 ns/op	   42638 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=4096/estimate-and-score-10       	    3961	    302083 ns/op	   44644 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=4096/full-score-10               	    3992	    299093 ns/op	   42553 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=32/estimate-10                    	   24806	     47852 ns/op	    4449 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=32/estimate-and-score-10          	   23408	     50741 ns/op	    6452 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=32/full-score-10                  	   24770	     47677 ns/op	    4367 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=64/estimate-10                    	   24645	     48434 ns/op	    4737 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=64/estimate-and-score-10          	   23215	     51323 ns/op	    6740 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=64/full-score-10                  	   24732	     48221 ns/op	    4657 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=128/estimate-10                   	   23772	     50193 ns/op	    5311 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=128/estimate-and-score-10         	   22450	     53134 ns/op	    7319 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=128/full-score-10                 	   23878	     50219 ns/op	    5231 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=256/estimate-10                   	   22335	     53289 ns/op	    6464 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=256/estimate-and-score-10         	   21253	     56413 ns/op	    8469 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=256/full-score-10                 	   22512	     53410 ns/op	    6384 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=512/estimate-10                   	   19605	     60645 ns/op	    8768 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=512/estimate-and-score-10         	   18727	     63480 ns/op	   10773 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=512/full-score-10                 	   19629	     60747 ns/op	    8689 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=1024/estimate-10                  	   16416	     73313 ns/op	   13376 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=1024/estimate-and-score-10        	   15667	     75797 ns/op	   15381 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=1024/full-score-10                	   16402	     73044 ns/op	   13298 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=2048/estimate-10                  	   12008	     99641 ns/op	   22592 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=2048/estimate-and-score-10        	   10000	    102034 ns/op	   24600 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=2048/full-score-10                	   12132	     98990 ns/op	   22511 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=4096/estimate-10                  	    7874	    151053 ns/op	   41026 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=4096/estimate-and-score-10        	    7786	    154001 ns/op	   43030 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=4096/full-score-10                	    7894	    150942 ns/op	   40945 B/op	      19 allocs/op
+PASS
+goos: darwin
+goarch: arm64
+pkg: github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms
+BenchmarkFleetRouting_Full/N=16/least-request-10         	   84562	     13962 ns/op	   10699 B/op	     200 allocs/op
+BenchmarkFleetRouting_Full/N=16/load-balance-10          	  143950	      8235 ns/op	    6295 B/op	     141 allocs/op
+BenchmarkFleetRouting_Full/N=16/prefix-cache-10          	    5840	    191526 ns/op	   30595 B/op	     220 allocs/op
+BenchmarkFleetRouting_Full/N=32/least-request-10         	   43381	     27161 ns/op	   19669 B/op	     345 allocs/op
+BenchmarkFleetRouting_Full/N=32/load-balance-10          	   73233	     15977 ns/op	   11135 B/op	     245 allocs/op
+BenchmarkFleetRouting_Full/N=32/prefix-cache-10          	    6078	    202119 ns/op	   36472 B/op	     331 allocs/op
+BenchmarkFleetRouting_Full/N=64/least-request-10         	   21637	     55614 ns/op	   40607 B/op	     639 allocs/op
+BenchmarkFleetRouting_Full/N=64/load-balance-10          	   36091	     32326 ns/op	   22246 B/op	     453 allocs/op
+BenchmarkFleetRouting_Full/N=64/prefix-cache-10          	    5670	    221898 ns/op	   50679 B/op	     563 allocs/op
+BenchmarkFleetRouting_Full/N=128/least-request-10        	   10000	    113047 ns/op	   79270 B/op	    1216 allocs/op
+BenchmarkFleetRouting_Full/N=128/load-balance-10         	   17374	     68332 ns/op	   42924 B/op	     863 allocs/op
+BenchmarkFleetRouting_Full/N=128/prefix-cache-10         	    4700	    263872 ns/op	   77860 B/op	    1020 allocs/op
+BenchmarkFleetRouting_Full/N=256/least-request-10        	    5454	    227996 ns/op	  144581 B/op	    2369 allocs/op
+BenchmarkFleetRouting_Full/N=256/load-balance-10         	    8770	    138339 ns/op	   78140 B/op	    1681 allocs/op
+BenchmarkFleetRouting_Full/N=256/prefix-cache-10         	    3668	    343196 ns/op	  125107 B/op	    1931 allocs/op
+BenchmarkFleetRouting_Full/N=512/least-request-10        	    2581	    470804 ns/op	  286969 B/op	    4674 allocs/op
+BenchmarkFleetRouting_Full/N=512/load-balance-10         	    4140	    290091 ns/op	  154567 B/op	    3308 allocs/op
+BenchmarkFleetRouting_Full/N=512/prefix-cache-10         	    2342	    525460 ns/op	  227480 B/op	    3759 allocs/op
+BenchmarkFleetRouting_Full/N=1024/least-request-10       	    1263	    960470 ns/op	  571502 B/op	    9283 allocs/op
+BenchmarkFleetRouting_Full/N=1024/load-balance-10        	    2077	    597249 ns/op	  307423 B/op	    6562 allocs/op
+BenchmarkFleetRouting_Full/N=1024/prefix-cache-10        	    1358	    886026 ns/op	  432257 B/op	    7414 allocs/op
+BenchmarkFleetRouting_Full/N=2048/least-request-10       	     610	   2013449 ns/op	 1137013 B/op	   18501 allocs/op
+BenchmarkFleetRouting_Full/N=2048/load-balance-10        	     982	   1240052 ns/op	  613271 B/op	   13068 allocs/op
+BenchmarkFleetRouting_Full/N=2048/prefix-cache-10        	     733	   1667218 ns/op	  842154 B/op	   14726 allocs/op
+BenchmarkFleetRouting_Full/N=4096/least-request-10       	     283	   4225538 ns/op	 2271999 B/op	   36934 allocs/op
+BenchmarkFleetRouting_Full/N=4096/load-balance-10        	     457	   2512713 ns/op	 1224951 B/op	   26078 allocs/op
+BenchmarkFleetRouting_Full/N=4096/prefix-cache-10        	     374	   3314173 ns/op	 1663826 B/op	   29361 allocs/op
+PASS
+goos: darwin
+goarch: arm64
+pkg: github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=128/least-request-10         	   10000	    105623 ns/op	   80186 B/op	    1238 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=128/prefix-cache-10          	    4795	    210969 ns/op	   64176 B/op	     898 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=256/least-request-10         	    6127	    197794 ns/op	  134516 B/op	    2193 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=256/prefix-cache-10          	    3958	    273639 ns/op	   91149 B/op	    1470 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=512/least-request-10         	    3138	    388524 ns/op	  248833 B/op	    4092 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=512/prefix-cache-10          	    2804	    406198 ns/op	  146775 B/op	    2610 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=1024/least-request-10        	    5235	    234533 ns/op	  143592 B/op	    2202 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=1024/prefix-cache-10         	    3466	    323379 ns/op	  122607 B/op	    2017 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=2048/least-request-10        	    5008	    240272 ns/op	  143610 B/op	    2203 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=2048/prefix-cache-10         	    3384	    336047 ns/op	  122953 B/op	    2021 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=4096/least-request-10        	    4309	    250653 ns/op	  143624 B/op	    2203 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=4096/prefix-cache-10         	    2980	    336836 ns/op	  124333 B/op	    2030 allocs/op
+PASS
+goos: darwin
+goarch: arm64
+pkg: github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/prefixcache
+BenchmarkPrefixCandidateScores/kvSync=false/N=32/estimate-10         	    6138	    195903 ns/op	    6056 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=32/estimate-and-score-10         	    6015	    198755 ns/op	    8061 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=32/full-score-10                 	    6079	    195183 ns/op	    5976 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=64/estimate-10                   	    6156	    196733 ns/op	    6346 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=64/estimate-and-score-10         	    5835	    199624 ns/op	    8349 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=64/full-score-10                 	    6066	    196188 ns/op	    6263 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=128/estimate-10                  	    6148	    196025 ns/op	    6921 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=128/estimate-and-score-10        	    6066	    199380 ns/op	    8926 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=128/full-score-10                	    6102	    195863 ns/op	    6841 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=256/estimate-10                  	    5982	    200219 ns/op	    8074 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=256/estimate-and-score-10        	    5894	    203666 ns/op	   10076 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=256/full-score-10                	    6045	    200130 ns/op	    7993 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=512/estimate-10                  	    5811	    207271 ns/op	   10375 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=512/estimate-and-score-10        	    5686	    210426 ns/op	   12384 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=512/full-score-10                	    5790	    206764 ns/op	   10298 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=1024/estimate-10                 	    5394	    221763 ns/op	   14986 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=1024/estimate-and-score-10       	    5319	    226068 ns/op	   16990 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=1024/full-score-10               	    5434	    222982 ns/op	   14904 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=2048/estimate-10                 	    4839	    246586 ns/op	   24203 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=2048/estimate-and-score-10       	    4752	    251689 ns/op	   26207 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=2048/full-score-10               	    4911	    248951 ns/op	   24121 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=4096/estimate-10                 	    3996	    299277 ns/op	   42634 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=4096/estimate-and-score-10       	    3996	    302115 ns/op	   44643 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=4096/full-score-10               	    4062	    297103 ns/op	   42555 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=32/estimate-10                    	   24932	     48150 ns/op	    4447 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=32/estimate-and-score-10          	   23229	     51123 ns/op	    6455 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=32/full-score-10                  	   24870	     47618 ns/op	    4368 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=64/estimate-10                    	   24480	     49548 ns/op	    4736 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=64/estimate-and-score-10          	   23077	     51218 ns/op	    6741 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=64/full-score-10                  	   24675	     48254 ns/op	    4655 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=128/estimate-10                   	   23768	     50440 ns/op	    5312 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=128/estimate-and-score-10         	   22414	     53537 ns/op	    7317 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=128/full-score-10                 	   23798	     50277 ns/op	    5232 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=256/estimate-10                   	   22288	     53732 ns/op	    6463 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=256/estimate-and-score-10         	   21079	     56763 ns/op	    8469 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=256/full-score-10                 	   22254	     53650 ns/op	    6385 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=512/estimate-10                   	   19773	     60617 ns/op	    8770 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=512/estimate-and-score-10         	   18804	     63608 ns/op	   10776 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=512/full-score-10                 	   19688	     60916 ns/op	    8688 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=1024/estimate-10                  	   16190	     73943 ns/op	   13377 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=1024/estimate-and-score-10        	   15224	     76820 ns/op	   15383 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=1024/full-score-10                	   16108	     73615 ns/op	   13297 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=2048/estimate-10                  	   12126	     99387 ns/op	   22594 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=2048/estimate-and-score-10        	   10000	    102324 ns/op	   24600 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=2048/full-score-10                	   12027	     98792 ns/op	   22515 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=4096/estimate-10                  	    8125	    151682 ns/op	   41028 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=4096/estimate-and-score-10        	    7816	    154885 ns/op	   43031 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=4096/full-score-10                	    7916	    153627 ns/op	   40945 B/op	      19 allocs/op
+PASS
+goos: darwin
+goarch: arm64
+pkg: github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms
+BenchmarkFleetRouting_Full/N=16/least-request-10         	   80655	     14325 ns/op	   10698 B/op	     200 allocs/op
+BenchmarkFleetRouting_Full/N=16/load-balance-10          	  137894	      8460 ns/op	    6294 B/op	     141 allocs/op
+BenchmarkFleetRouting_Full/N=16/prefix-cache-10          	    5295	    193489 ns/op	   31216 B/op	     224 allocs/op
+BenchmarkFleetRouting_Full/N=32/least-request-10         	   42939	     27685 ns/op	   19670 B/op	     345 allocs/op
+BenchmarkFleetRouting_Full/N=32/load-balance-10          	   71857	     16160 ns/op	   11135 B/op	     245 allocs/op
+BenchmarkFleetRouting_Full/N=32/prefix-cache-10          	    6196	    200674 ns/op	   36363 B/op	     331 allocs/op
+BenchmarkFleetRouting_Full/N=64/least-request-10         	   21471	     55526 ns/op	   40606 B/op	     639 allocs/op
+BenchmarkFleetRouting_Full/N=64/load-balance-10          	   36235	     34650 ns/op	   22246 B/op	     453 allocs/op
+BenchmarkFleetRouting_Full/N=64/prefix-cache-10          	    5574	    223599 ns/op	   50785 B/op	     563 allocs/op
+BenchmarkFleetRouting_Full/N=128/least-request-10        	   10000	    113103 ns/op	   79270 B/op	    1216 allocs/op
+BenchmarkFleetRouting_Full/N=128/load-balance-10         	   17611	     67622 ns/op	   42924 B/op	     863 allocs/op
+BenchmarkFleetRouting_Full/N=128/prefix-cache-10         	    4705	    261400 ns/op	   77849 B/op	    1020 allocs/op
+BenchmarkFleetRouting_Full/N=256/least-request-10        	    5490	    224285 ns/op	  144580 B/op	    2369 allocs/op
+BenchmarkFleetRouting_Full/N=256/load-balance-10         	    8961	    137693 ns/op	   78140 B/op	    1681 allocs/op
+BenchmarkFleetRouting_Full/N=256/prefix-cache-10         	    3628	    344502 ns/op	  125213 B/op	    1932 allocs/op
+BenchmarkFleetRouting_Full/N=512/least-request-10        	    2594	    472496 ns/op	  286965 B/op	    4674 allocs/op
+BenchmarkFleetRouting_Full/N=512/load-balance-10         	    4318	    294722 ns/op	  154568 B/op	    3308 allocs/op
+BenchmarkFleetRouting_Full/N=512/prefix-cache-10         	    2278	    563832 ns/op	  227900 B/op	    3762 allocs/op
+BenchmarkFleetRouting_Full/N=1024/least-request-10       	    1260	   1004417 ns/op	  571505 B/op	    9283 allocs/op
+BenchmarkFleetRouting_Full/N=1024/load-balance-10        	    2037	    607473 ns/op	  307422 B/op	    6562 allocs/op
+BenchmarkFleetRouting_Full/N=1024/prefix-cache-10        	    1356	    909702 ns/op	  432292 B/op	    7415 allocs/op
+BenchmarkFleetRouting_Full/N=2048/least-request-10       	     613	   2004435 ns/op	 1136994 B/op	   18501 allocs/op
+BenchmarkFleetRouting_Full/N=2048/load-balance-10        	     998	   1260599 ns/op	  613270 B/op	   13068 allocs/op
+BenchmarkFleetRouting_Full/N=2048/prefix-cache-10        	     733	   1680329 ns/op	  842192 B/op	   14726 allocs/op
+BenchmarkFleetRouting_Full/N=4096/least-request-10       	     289	   4255553 ns/op	 2272017 B/op	   36934 allocs/op
+BenchmarkFleetRouting_Full/N=4096/load-balance-10        	     463	   2556081 ns/op	 1224954 B/op	   26079 allocs/op
+BenchmarkFleetRouting_Full/N=4096/prefix-cache-10        	     374	   3323249 ns/op	 1663880 B/op	   29361 allocs/op
+PASS
+goos: darwin
+goarch: arm64
+pkg: github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=128/least-request-10         	   10000	    105417 ns/op	   80186 B/op	    1238 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=128/prefix-cache-10          	    4810	    212761 ns/op	   64157 B/op	     897 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=256/least-request-10         	    6152	    197138 ns/op	  134516 B/op	    2192 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=256/prefix-cache-10          	    4020	    274326 ns/op	   91011 B/op	    1469 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=512/least-request-10         	    3162	    385675 ns/op	  248838 B/op	    4092 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=512/prefix-cache-10          	    2811	    404189 ns/op	  146736 B/op	    2609 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=1024/least-request-10        	    5228	    232904 ns/op	  143623 B/op	    2202 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=1024/prefix-cache-10         	    3507	    327083 ns/op	  122487 B/op	    2016 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=2048/least-request-10        	    4960	    240082 ns/op	  143631 B/op	    2203 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=2048/prefix-cache-10         	    3333	    329203 ns/op	  123065 B/op	    2021 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=4096/least-request-10        	    4257	    255088 ns/op	  143617 B/op	    2203 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=4096/prefix-cache-10         	    2944	    357681 ns/op	  124492 B/op	    2031 allocs/op
+PASS
+goos: darwin
+goarch: arm64
+pkg: github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/prefixcache
+BenchmarkPrefixCandidateScores/kvSync=false/N=32/estimate-10         	    6148	    193055 ns/op	    6056 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=32/estimate-and-score-10         	    6186	    195645 ns/op	    8064 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=32/full-score-10                 	    6225	    192950 ns/op	    5979 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=64/estimate-10                   	    6162	    193738 ns/op	    6343 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=64/estimate-and-score-10         	    6063	    196967 ns/op	    8351 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=64/full-score-10                 	    6201	    193542 ns/op	    6265 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=128/estimate-10                  	    6142	    195354 ns/op	    6919 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=128/estimate-and-score-10        	    6070	    198980 ns/op	    8928 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=128/full-score-10                	    6168	    195539 ns/op	    6841 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=256/estimate-10                  	    6004	    200742 ns/op	    8073 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=256/estimate-and-score-10        	    5953	    202968 ns/op	   10081 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=256/full-score-10                	    6036	    199488 ns/op	    7991 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=512/estimate-10                  	    5868	    205747 ns/op	   10378 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=512/estimate-and-score-10        	    5751	    209288 ns/op	   12384 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=512/full-score-10                	    5875	    205234 ns/op	   10296 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=1024/estimate-10                 	    5472	    219756 ns/op	   14986 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=1024/estimate-and-score-10       	    5391	    222743 ns/op	   16989 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=1024/full-score-10               	    5443	    219475 ns/op	   14906 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=2048/estimate-10                 	    4812	    248624 ns/op	   24202 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=2048/estimate-and-score-10       	    4822	    250622 ns/op	   26207 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=2048/full-score-10               	    4808	    247268 ns/op	   24123 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=4096/estimate-10                 	    4027	    304997 ns/op	   42632 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=4096/estimate-and-score-10       	    3882	    307298 ns/op	   44640 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=4096/full-score-10               	    3964	    303572 ns/op	   42557 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=32/estimate-10                    	   24627	     48319 ns/op	    4448 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=32/estimate-and-score-10          	   23330	     51107 ns/op	    6454 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=32/full-score-10                  	   24912	     47870 ns/op	    4367 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=64/estimate-10                    	   24582	     48617 ns/op	    4736 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=64/estimate-and-score-10          	   23196	     52122 ns/op	    6742 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=64/full-score-10                  	   24312	     48818 ns/op	    4656 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=128/estimate-10                   	   23630	     50909 ns/op	    5312 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=128/estimate-and-score-10         	   22258	     53552 ns/op	    7318 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=128/full-score-10                 	   23608	     50259 ns/op	    5233 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=256/estimate-10                   	   22288	     53808 ns/op	    6466 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=256/estimate-and-score-10         	   21153	     57173 ns/op	    8471 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=256/full-score-10                 	   22038	     54098 ns/op	    6383 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=512/estimate-10                   	   19464	     61278 ns/op	    8771 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=512/estimate-and-score-10         	   18758	     63381 ns/op	   10773 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=512/full-score-10                 	   19696	     60546 ns/op	    8687 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=1024/estimate-10                  	   16182	     73563 ns/op	   13376 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=1024/estimate-and-score-10        	   15691	     76204 ns/op	   15383 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=1024/full-score-10                	   16274	     73790 ns/op	   13296 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=2048/estimate-10                  	   10000	    100164 ns/op	   22594 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=2048/estimate-and-score-10        	   10000	    102535 ns/op	   24599 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=2048/full-score-10                	   12094	     98834 ns/op	   22513 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=4096/estimate-10                  	    8052	    151678 ns/op	   41027 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=4096/estimate-and-score-10        	    7855	    154226 ns/op	   43031 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=4096/full-score-10                	    8024	    151870 ns/op	   40947 B/op	      19 allocs/op
+PASS
+goos: darwin
+goarch: arm64
+pkg: github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms
+BenchmarkFleetRouting_Full/N=16/least-request-10         	   84103	     14099 ns/op	   10698 B/op	     200 allocs/op
+BenchmarkFleetRouting_Full/N=16/load-balance-10          	  142063	      8355 ns/op	    6295 B/op	     141 allocs/op
+BenchmarkFleetRouting_Full/N=16/prefix-cache-10          	    5712	    190502 ns/op	   30731 B/op	     221 allocs/op
+BenchmarkFleetRouting_Full/N=32/least-request-10         	   43466	     27156 ns/op	   19670 B/op	     345 allocs/op
+BenchmarkFleetRouting_Full/N=32/load-balance-10          	   73371	     15908 ns/op	   11134 B/op	     245 allocs/op
+BenchmarkFleetRouting_Full/N=32/prefix-cache-10          	    6129	    199612 ns/op	   36425 B/op	     331 allocs/op
+BenchmarkFleetRouting_Full/N=64/least-request-10         	   21673	     55148 ns/op	   40606 B/op	     639 allocs/op
+BenchmarkFleetRouting_Full/N=64/load-balance-10          	   36297	     32310 ns/op	   22246 B/op	     453 allocs/op
+BenchmarkFleetRouting_Full/N=64/prefix-cache-10          	    5623	    218072 ns/op	   50731 B/op	     563 allocs/op
+BenchmarkFleetRouting_Full/N=128/least-request-10        	   10000	    113545 ns/op	   79270 B/op	    1216 allocs/op
+BenchmarkFleetRouting_Full/N=128/load-balance-10         	   17394	     68117 ns/op	   42924 B/op	     863 allocs/op
+BenchmarkFleetRouting_Full/N=128/prefix-cache-10         	    4772	    256973 ns/op	   77747 B/op	    1019 allocs/op
+BenchmarkFleetRouting_Full/N=256/least-request-10        	    5478	    228308 ns/op	  144580 B/op	    2369 allocs/op
+BenchmarkFleetRouting_Full/N=256/load-balance-10         	    8600	    139840 ns/op	   78140 B/op	    1681 allocs/op
+BenchmarkFleetRouting_Full/N=256/prefix-cache-10         	    3584	    347655 ns/op	  125337 B/op	    1932 allocs/op
+BenchmarkFleetRouting_Full/N=512/least-request-10        	    2632	    463970 ns/op	  286967 B/op	    4674 allocs/op
+BenchmarkFleetRouting_Full/N=512/load-balance-10         	    4216	    287004 ns/op	  154568 B/op	    3308 allocs/op
+BenchmarkFleetRouting_Full/N=512/prefix-cache-10         	    2355	    527407 ns/op	  227401 B/op	    3759 allocs/op
+BenchmarkFleetRouting_Full/N=1024/least-request-10       	    1240	    972372 ns/op	  571503 B/op	    9283 allocs/op
+BenchmarkFleetRouting_Full/N=1024/load-balance-10        	    2036	    591483 ns/op	  307423 B/op	    6562 allocs/op
+BenchmarkFleetRouting_Full/N=1024/prefix-cache-10        	    1406	    880814 ns/op	  431366 B/op	    7409 allocs/op
+BenchmarkFleetRouting_Full/N=2048/least-request-10       	     603	   2008872 ns/op	 1136961 B/op	   18500 allocs/op
+BenchmarkFleetRouting_Full/N=2048/load-balance-10        	     981	   1247901 ns/op	  613271 B/op	   13068 allocs/op
+BenchmarkFleetRouting_Full/N=2048/prefix-cache-10        	     742	   1617352 ns/op	  841558 B/op	   14722 allocs/op
+BenchmarkFleetRouting_Full/N=4096/least-request-10       	     279	   4272576 ns/op	 2272106 B/op	   36934 allocs/op
+BenchmarkFleetRouting_Full/N=4096/load-balance-10        	     466	   2558528 ns/op	 1224956 B/op	   26079 allocs/op
+BenchmarkFleetRouting_Full/N=4096/prefix-cache-10        	     362	   3224597 ns/op	 1666984 B/op	   29381 allocs/op
+PASS
+goos: darwin
+goarch: arm64
+pkg: github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=128/least-request-10         	   10000	    105820 ns/op	   80187 B/op	    1238 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=128/prefix-cache-10          	    4845	    210757 ns/op	   64098 B/op	     897 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=256/least-request-10         	    6180	    198547 ns/op	  134516 B/op	    2193 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=256/prefix-cache-10          	    3892	    272571 ns/op	   91300 B/op	    1471 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=512/least-request-10         	    3146	    388744 ns/op	  248828 B/op	    4092 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=512/prefix-cache-10          	    2766	    413483 ns/op	  146941 B/op	    2611 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=1024/least-request-10        	    5284	    234265 ns/op	  143627 B/op	    2202 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=1024/prefix-cache-10         	    3489	    324606 ns/op	  122546 B/op	    2017 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=2048/least-request-10        	    4958	    239174 ns/op	  143665 B/op	    2203 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=2048/prefix-cache-10         	    3214	    335738 ns/op	  123471 B/op	    2024 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=4096/least-request-10        	    4300	    253414 ns/op	  143626 B/op	    2203 allocs/op
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=4096/prefix-cache-10         	    2834	    358585 ns/op	  124940 B/op	    2034 allocs/op
+PASS
+goos: darwin
+goarch: arm64
+pkg: github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/prefixcache
+BenchmarkPrefixCandidateScores/kvSync=false/N=32/estimate-10         	    6219	    194295 ns/op	    6055 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=32/estimate-and-score-10         	    6120	    197342 ns/op	    8062 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=32/full-score-10                 	    6182	    194014 ns/op	    5978 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=64/estimate-10                   	    6214	    194274 ns/op	    6343 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=64/estimate-and-score-10         	    6134	    197346 ns/op	    8350 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=64/full-score-10                 	    6159	    193995 ns/op	    6266 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=128/estimate-10                  	    6198	    194320 ns/op	    6920 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=128/estimate-and-score-10        	    6074	    198396 ns/op	    8927 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=128/full-score-10                	    6163	    194488 ns/op	    6841 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=256/estimate-10                  	    5974	    200538 ns/op	    8073 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=256/estimate-and-score-10        	    5790	    204130 ns/op	   10081 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=256/full-score-10                	    6021	    200362 ns/op	    7994 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=512/estimate-10                  	    5737	    207832 ns/op	   10377 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=512/estimate-and-score-10        	    5728	    209955 ns/op	   12381 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=512/full-score-10                	    5828	    207095 ns/op	   10296 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=1024/estimate-10                 	    5408	    222156 ns/op	   14986 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=1024/estimate-and-score-10       	    5328	    224740 ns/op	   16989 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=1024/full-score-10               	    5384	    221758 ns/op	   14906 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=2048/estimate-10                 	    4861	    247609 ns/op	   24203 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=2048/estimate-and-score-10       	    4837	    250002 ns/op	   26207 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=2048/full-score-10               	    4888	    246490 ns/op	   24123 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=4096/estimate-10                 	    3955	    299507 ns/op	   42637 B/op	      22 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=4096/estimate-and-score-10       	    3939	    302604 ns/op	   44642 B/op	      58 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=false/N=4096/full-score-10               	    3987	    299325 ns/op	   42554 B/op	      21 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=32/estimate-10                    	   24780	     48055 ns/op	    4446 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=32/estimate-and-score-10          	   23508	     50846 ns/op	    6454 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=32/full-score-10                  	   24754	     47765 ns/op	    4367 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=64/estimate-10                    	   24507	     48641 ns/op	    4736 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=64/estimate-and-score-10          	   23164	     51479 ns/op	    6742 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=64/full-score-10                  	   24865	     48453 ns/op	    4656 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=128/estimate-10                   	   23721	     51589 ns/op	    5313 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=128/estimate-and-score-10         	   22578	     53172 ns/op	    7318 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=128/full-score-10                 	   23877	     50201 ns/op	    5231 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=256/estimate-10                   	   22270	     53828 ns/op	    6463 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=256/estimate-and-score-10         	   21006	     56813 ns/op	    8470 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=256/full-score-10                 	   22292	     53661 ns/op	    6383 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=512/estimate-10                   	   19874	     60018 ns/op	    8768 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=512/estimate-and-score-10         	   18979	     62838 ns/op	   10772 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=512/full-score-10                 	   19923	     60164 ns/op	    8688 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=1024/estimate-10                  	   16311	     73624 ns/op	   13377 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=1024/estimate-and-score-10        	   15613	     76219 ns/op	   15381 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=1024/full-score-10                	   16330	     73256 ns/op	   13296 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=2048/estimate-10                  	   12033	     99499 ns/op	   22596 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=2048/estimate-and-score-10        	   10000	    101937 ns/op	   24601 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=2048/full-score-10                	   12046	     99528 ns/op	   22513 B/op	      19 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=4096/estimate-10                  	    8049	    151942 ns/op	   41026 B/op	      20 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=4096/estimate-and-score-10        	    7851	    153312 ns/op	   43030 B/op	      56 allocs/op
+BenchmarkPrefixCandidateScores/kvSync=true/N=4096/full-score-10                	    8047	    151955 ns/op	   40948 B/op	      19 allocs/op
+PASS

@@ -1494,7 +1494,7 @@ Recommendation: (a).
 
 ### 5.15 Routing cost against fleet size: the protocol
 
-Status: **confirmed on 2026-12-08: F-A (a), F-B (b), F-C (a).** Item 6 of section 5.9, P3 (a): upstream's in-process benchmarks at the pin, `-count=10`, `benchstat`, and the cost plotted against fleet size by a script here.
+Status: **confirmed on 2026-12-08: F-A (a), F-B (b), F-C (a); amendment B1. Run on 2026-12-08** (`results/fleet-bench/`, `WORKLOG.md`). Item 6 of section 5.9, P3 (a): upstream's in-process benchmarks at the pin, `-count=10`, `benchstat`, and the cost plotted against fleet size by a script here.
 
 **What was read first.** AIBrix at the pin `1d3b1b00`.
 
