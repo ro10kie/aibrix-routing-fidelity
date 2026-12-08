@@ -1057,6 +1057,107 @@ A probe is unclassified, and the run stays valid, if it failed (section 5.8, R2)
 - The subscriber as a pod in the cluster: it would ship harness code into the cluster. Through `port-forward` it stays in the package, with its tests, and a lost batch shows as a gap or in the final replay, either of which makes the run invalid.
 - Probing each prefix before and after the fill: a probe stores its prefix again, so a prefix can be probed only once after the fill.
 
+### 5.11 The cost of a wrong route: the protocol
+
+Status: **proposed on 2026-12-07; not confirmed.** Item 4 of the order in section 5.9; the measurement of section 5.4.
+
+**What is measured.** On one vLLM engine, the time to first token (TTFT) of a request whose shared prefix the engine holds, against the same request when the engine holds none of it. That is what a request pays when the gateway sends it to a pod without its prefix instead of the pod with it: the prefix's prefill, on an otherwise idle engine. One engine at a time, no gateway, no tunnel.
+
+**P1. The model.**
+
+| Option | For | Against |
+|---|---|---|
+| (a) `Qwen/Qwen2.5-7B-Instruct` | A common size for a small GPU. Not gated on Hugging Face, Apache-2.0, 7.6 billion parameters, 15.2 GB of weights in bf16, a context of 32,768 tokens (read on huggingface.co on 2026-12-07). By estimate it fits an L4 with a KV cache of about 80,000 tokens | Its weights are downloaded once per GPU, unless kept in a Modal volume |
+| (b) `HuggingFaceTB/SmolLM2-135M-Instruct`, the model of the laptop's runs | The same model as every other result | Far smaller than models served on these GPUs; by inference, its prefill is too cheap for the cost to describe a real deployment |
+| (c) Both | The link to the laptop's model, and a realistic size | Twice the runs |
+
+Recommendation: (a). The model is pinned to a Hugging Face commit (`--revision`), recorded with the image digest.
+
+**P2. Where the time is taken.**
+
+| Option | For | Against |
+|---|---|---|
+| (a) A client inside the engine's container, to `localhost:8000`, streaming | No network between client and engine | The API server's rendering and tokenization are in the time; by inference they grow with the prompt and are the same for cold and warm |
+| (b) From the laptop through a tunnel | The same path as a remote client | By estimate, the internet's jitter (tens of milliseconds) is of the order of a warm TTFT |
+| (c) Only vLLM's own measures: the `vllm:time_to_first_token_seconds` histogram, or per request with `--enable-per-request-metrics` (`time_to_first_token_ms` and `queue_time_ms` in each reply's usage) | The engine's own clock, from when it has the tokenized request | Leaves out the API server's rendering and tokenization, which a client does pay |
+
+Recommendation: (a) as the result, with the per-request metrics of (c) recorded beside it, so each request's time splits into the API server's part, queueing and the engine's part.
+
+**Requests.**
+
+- For each prefix length L = 512, 1,024, 2,048, 4,096 and 8,192 tokens of system-prompt content, counted with the engine's `/tokenize`: a system prompt of L tokens and a short question. The chat template adds a few tokens around them; each request's `prompt_tokens` is recorded.
+- Each request is streamed with `stream_options: {"include_usage": true}`, so that its last chunk carries `usage.prompt_tokens_details.cached_tokens` and the per-request metrics. `max_tokens` 16, temperature 0.
+- A pair, for system prompt S_i and the questions Q_a and Q_b:
+  1. *priming* (not timed): S_i with Q_a and the cache salt k_i;
+  2. then, in a seed-shuffled order, *warm*: S_i with Q_b and the salt k_i; and *cold*: S_i with Q_b and a salt used for nothing else.
+- vLLM's `cache_salt` enters the hash of a prompt's first block, and every later block's hash chains from it (`vllm/v1/core/kv_cache_utils.py`). So the cold request shares no block with anything the engine holds, while its tokens are the same as the warm request's.
+- Per GPU and L: 5 untimed requests first, to warm the engine's code paths: one priming request, two hits of it and two misses. Then 30 pairs.
+- One request at a time, 1 s apart. Before each timed request the engine reports `vllm:num_requests_running` and `vllm:num_requests_waiting` at 0.
+- Seed 0.
+
+**TTFT.** From sending the request to the first streamed chunk that carries a choice. vLLM sends that chunk with the first sampled token. The time of the first chunk with non-empty text is recorded too, and requests where the two differ are counted.
+
+**Engine.** vLLM 0.34.0 (`vllm/vllm-openai:v0.34.0`) on Modal, in a function of its own, with no tunnel. Settings:
+
+- `--max-model-len 10240`;
+- `--enable-prompt-tokens-details` and `--enable-per-request-metrics`;
+- KV-event publishing on, as for AIBrix's KV-event sync;
+- prefix caching and chunked prefill at their defaults.
+
+Recorded from the engine:
+
+- the KV block size B;
+- the number of KV blocks;
+- `max_num_batched_tokens`. By reading it defaults to 2,048 on both GPUs, so a prompt of 8,192 tokens is prefilled in five steps, and lengths just above a multiple of it take one more step;
+- the attention backend.
+
+Also recorded: the container's 8 CPU cores and 32 GiB of memory, requested explicitly, and the GPU's name, driver, clocks, temperature and power from `nvidia-smi` before and after each length.
+
+**GPUs.** One NVIDIA L4 (Modal `L4`), then one A100 80 GB (`A100-80GB`) (section 5.9, P4b). The weights are kept in a Modal volume, so the second GPU does not download them again.
+
+**What is reported.** Per GPU and L, from a script, on the raw per-request records (kept):
+
+- the median and the 10th and 90th percentile of cold and of warm TTFT, with numpy's default (linear) percentiles;
+- the median of the 30 per-pair differences (cold minus warm), with a bootstrap 95% interval (10,000 resamples, seed 0);
+- the ratio of the median cold to the median warm TTFT;
+- the uncached tokens of each cold and warm request, and the prefill throughput they imply;
+- the engine-side TTFT and queue time of the per-request metrics.
+
+Two figures: TTFT against L, cold and warm, for both GPUs; and TTFT against pair index, which shows whether the warm-up was enough.
+
+**A valid run.**
+
+- Every request succeeded.
+- Every cold request: `cached_tokens` 0.
+- Every warm request: `cached_tokens` = floor(P / B) × B, where P is the number of leading tokens the priming and warm prompts have in common, from `/tokenize` with their messages. vLLM caps a hit at the prompt's length minus one, which P never reaches here.
+- Before each timed request, no request was running or waiting on the engine. Over each length, `vllm:num_preemptions` did not rise.
+- Over each length, `vllm:request_success_total` (summed over its labels) and the count of `vllm:time_to_first_token_seconds` rose by exactly the number of requests sent: 5 + 30 × 3.
+- The GPU is the one named.
+
+**Expected, by inference.**
+
+- Cold TTFT grows with L, about linearly with a growing attention term, and with steps where L crosses a multiple of `max_num_batched_tokens`.
+- Warm TTFT grows only a little with L: the API server tokenizes the whole prompt and the engine hashes its blocks, but only the last block or so and the question are prefilled.
+- By rough estimate: L4 warm at least about 50 ms and cold at L = 8,192 about 1.5 to 2.5 s; A100 80 GB warm about 10 to 15 ms.
+
+**Not covered.**
+
+- An engine under load: a wrong route there also waits behind other requests, and its prefill delays them. This is the idle case, a lower bound of what a wrong route costs in time.
+- Other models, tensor parallelism, CPU offloading of the KV cache, a `max_num_batched_tokens` other than the default.
+- The cost in GPU time and throughput: section 2 makes no throughput claim.
+
+The warm case stands for any request whose prefix one pod holds, a later turn of a conversation included: by inference, the cost depends only on how many prefix tokens are not cached.
+
+**Cost.** By estimate, under an hour of each GPU, with start-up and the weights' download. At Modal's prices of 2026-12-07 (L4 $0.74 per hour, A100 80 GB $2.69, CPU and memory about $0.45 per hour for 8 cores and 32 GiB), about $1.20 on the L4 and $3.20 on the A100 80 GB.
+
+**Rejected alternatives.**
+
+- Timing through the gateway on the laptop's cluster: the tunnel adds internet latency of the size of a warm TTFT (section 5.9, P4a).
+- A cold prompt with new text instead of a new cache salt: the cold and warm prompts would differ in text and length. The salt keeps them token-identical.
+- Resetting the engine's cache before each cold request: it needs development mode, fails while blocks are held, and would also wipe the primed prefixes. The salt needs none of that.
+- Pinning `max_num_batched_tokens` to the longest prompt: it would remove the chunk steps, but the defaults are what a deployment runs.
+- A single warm and cold request per length: one request's time varies; 30 pairs give a median and an interval.
+
 ## 6. Risks
 
 - The KV-event area is crowded and was recently hardened. Merged fixes include duplicate batches and publisher restarts (#3140), sequence-gap replay (#3203, #3385), late events for evicted indexes (#3114), and stale prefix matches (#3125). Fault-only defects may be rarer than the plan assumed. The decision point at the end of checkpoint 1 (fallback to llm-d-router) covers this.
