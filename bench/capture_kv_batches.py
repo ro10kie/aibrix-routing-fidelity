@@ -130,7 +130,9 @@ def ready_pod(pods: dict) -> dict:
 
 
 def sentinel(name: str, salt: str) -> list[dict]:
-    words = " ".join(f"{name}-{salt}-{i}" for i in range(400))
+    """A unique prompt of a few hundred tokens: several blocks, well under the
+    engines' 2,048-token context (cluster/vllm/vllm.yaml)."""
+    words = " ".join(f"{name}-{salt}-{i}" for i in range(25))
     return [{"role": "system", "content": f"Capture sentinel {name} {salt}. {words}"},
             {"role": "user", "content": "Say ok."}]
 
