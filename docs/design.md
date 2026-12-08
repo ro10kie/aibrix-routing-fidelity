@@ -1162,7 +1162,7 @@ The warm case stands for any request whose prefix one pod holds, a later turn of
 
 ### 5.12 Validation on GPU engines: the protocol
 
-Status: **proposed on 2026-12-08; not confirmed.** Item 8 of section 5.9, taken before item 5 (lost events). The choices V-A to V-C are open. The rest is written for the recommended choices.
+Status: **confirmed on 2026-12-08: V-A (a), V-B (b), V-C (a).** Item 8 of section 5.9, taken before item 5 (lost events).
 
 **What it answers.** Whether the laptop's results hold when the engines are vLLM on GPUs, reached through the setup of the Modal spike (section 5.9, P4a). A result is either the same classification as on the laptop or a difference, reported with its runs. Nothing is tuned to make the two agree.
 
