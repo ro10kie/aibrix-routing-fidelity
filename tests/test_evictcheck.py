@@ -254,3 +254,18 @@ def test_result_lag_on_one_pod_only():
         r["sub"] = {"vllm-a": {**r["sub"]["vllm-a"], "last_seq": -1}, "vllm-b": {**r["sub"]["vllm-b"], "last_seq": 4}}
     res = ec.result(run, records, subs, lines, S, PODS)
     assert res["probes"][0]["lag"] == {"vllm-a": False, "vllm-b": True} and res["counts"]["lag"] == 1
+
+
+def test_validity_allows_loss_lines_for_the_loss_pods_only():
+    run, records, subs, lines, end = valid_run()
+    missed_a = 'W1207 20:00:09.000000 1 zmq_client.go:421] Missed 2 events for default/vllm-a (last live/applied=1, current=4)'
+    replay_a = 'I1207 20:00:09.100000 1 zmq_client.go:744] Replayed 2 event batches from seq 2 for default/vllm-a'
+    missed_b = missed_a.replace("vllm-a", "vllm-b")
+    unsub_a = 'I1207 20:00:09.200000 1 manager.go:546] Unsubscribed from KV events for pod default/vllm-a'
+    with_a = lines + [missed_a, replay_a]
+    assert ec.validity(run, records, subs, with_a, end, S, PODS, loss_pods=("vllm-a",)) == []
+    assert ec.validity(run, records, subs, with_a, end, S, PODS) != []           # the default stays strict
+    problems = " | ".join(ec.validity(run, records, subs, lines + [missed_b], end, S, PODS, loss_pods=("vllm-a",)))
+    assert "Missed 2 events for default/vllm-b" in problems
+    problems = " | ".join(ec.validity(run, records, subs, lines + [unsub_a], end, S, PODS, loss_pods=("vllm-a",)))
+    assert "Unsubscribed" in problems

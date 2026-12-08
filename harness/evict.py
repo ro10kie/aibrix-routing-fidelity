@@ -213,49 +213,12 @@ class Runner:
 
     def scenario(self, run: dict) -> list[dict]:
         a = self.args
-        warm, probe, fill = build_prompts(a.seed, a.kind, a.prefixes, a.facts, a.fill_facts, a.max_fills)
         with ExitStack() as stack:
-            gw = stack.enter_context(gateway_port(self.kube))
-            eng = {p: stack.enter_context(self.kube.port_forward(f"pod/{p}", 8000, "default")) for p in self.pods}
-            subs = stack.enter_context(Subscribers(self.kube, self.pods))
-            self.subs = subs
-            tok_port = eng[self.pods[0]]
-            sessions = warm + probe + (fill if a.kind == "evict" else [])
-            tokens = {s.session_id: fix_length(s, tok_port, a.model, self.block_size) for s in sessions}
-            shared = {str(w.prefix_id): evictcheck.shared_blocks(tokens[w.session_id], tokens[p.session_id],
-                                                                 self.block_size)
-                      for w, p in zip(warm, probe)}
-            by_prefix = {s.prefix_id: s for s in warm}
-
-            print("\n-- warm --", flush=True)
-            order = [s.prefix_id for s in warm]
-            random.Random(f"warm-order-{a.seed}").shuffle(order)
-            for pid in order:
-                for _ in range(2):
-                    self.send(subs, gw, by_prefix[pid], tokens[by_prefix[pid].session_id], "warm", "gateway")
-            holders = {r["prefix_id"]: r["served_by"] for r in self.records
-                       if r["phase"] == "warm" and r["status"] == 200}
-            victim = pick_victim(holders)
-            victim_prefixes = sorted(p for p, pod in holders.items() if pod == victim)
-            run.update(victim=victim, victim_prefixes=victim_prefixes,
-                       holders={str(k): v for k, v in holders.items()}, shared_blocks=shared)
-            print(f"\n-- victim {victim} holds prefixes {victim_prefixes} --", flush=True)
-            probe_by_prefix = {s.prefix_id: s for s in probe}
-
+            gw, eng, subs = self.open_ports(stack)
+            p = self.prepare_prompts(run, eng)
+            victim, victim_prefixes = self.warm_phase(run, subs, gw, p)
             if a.kind == "evict":
-                stop, n = False, 0
-                for s in fill[: a.max_fills]:
-                    self.send(subs, eng[victim], s, tokens[s.session_id], "fill", "engine", served_by=victim)
-                    n += 1
-                    subs.settle(self.last_reply, a.quiet_s)
-                    h = {pid: subs.by_pod[victim].held_blocks(tokens[probe_by_prefix[pid].session_id],
-                                                              self.block_size)
-                         for pid in victim_prefixes}
-                    print(f"     after fill {n}: h on victim {h}", flush=True)
-                    if evictcheck.stop_reached(h, {pid: shared[str(pid)] for pid in victim_prefixes}):
-                        stop = True
-                        break
-                run.update(fills=n, stop_reached=stop)
+                self.fill_phase(run, subs, eng, p, victim, victim_prefixes)
             else:
                 subs.settle(self.last_reply, a.quiet_s)
                 run["reset_utc"] = _now()
@@ -267,16 +230,94 @@ class Runner:
                 run["reset_ok"] = ok
                 print(f"\n-- reset {victim}: success={ok}; waiting {a.reset_wait_s} s --", flush=True)
                 time.sleep(a.reset_wait_s)
-
-            print("\n-- probe --", flush=True)
-            porder = [s.prefix_id for s in probe]
-            random.Random(f"probe-order-{a.seed}").shuffle(porder)
-            for pid in porder:
-                s = probe_by_prefix[pid]
-                self.send(subs, gw, s, tokens[s.session_id], "probe", "gateway")
-            subs.settle(self.last_reply, a.quiet_s)
-            run["quiet_timeouts"] = subs.quiet_timeouts
+            self.probe_phase(run, subs, gw, p)
             return subs.rows()
+
+    # -- the steps of a scenario, shared with harness/lost.py ----------------------
+
+    def open_ports(self, stack: ExitStack):
+        """The gateway's port, each engine's port 8000, and the subscriber."""
+        gw = stack.enter_context(gateway_port(self.kube))
+        eng = {p: stack.enter_context(self.kube.port_forward(f"pod/{p}", 8000, "default")) for p in self.pods}
+        subs = stack.enter_context(Subscribers(self.kube, self.pods))
+        self.subs = subs
+        return gw, eng, subs
+
+    def prepare_prompts(self, run: dict, eng: dict, extra_fills: int = 0) -> dict:
+        """Build and tokenize every prompt of the run before its first request."""
+        a = self.args
+        warm, probe, fill = build_prompts(a.seed, a.kind, a.prefixes, a.facts, a.fill_facts,
+                                          a.max_fills + extra_fills)
+        tok_port = eng[self.pods[0]]
+        sessions = warm + probe + (fill if a.kind != "evict-reset" else [])
+        tokens = {s.session_id: fix_length(s, tok_port, a.model, self.block_size) for s in sessions}
+        shared = {str(w.prefix_id): evictcheck.shared_blocks(tokens[w.session_id], tokens[p.session_id],
+                                                             self.block_size)
+                  for w, p in zip(warm, probe)}
+        run["shared_blocks"] = shared
+        return {"warm": warm, "probe": probe, "fill": fill, "tokens": tokens, "shared": shared}
+
+    def warm_phase(self, run: dict, subs: Subscribers, gw: int, p: dict) -> tuple[str, list[int]]:
+        """Each prefix twice through the gateway; the victim holds the most."""
+        a = self.args
+        by_prefix = {s.prefix_id: s for s in p["warm"]}
+        print("\n-- warm --", flush=True)
+        order = [s.prefix_id for s in p["warm"]]
+        random.Random(f"warm-order-{a.seed}").shuffle(order)
+        for pid in order:
+            for _ in range(2):
+                self.send(subs, gw, by_prefix[pid], p["tokens"][by_prefix[pid].session_id], "warm", "gateway")
+        holders = {r["prefix_id"]: r["served_by"] for r in self.records
+                   if r["phase"] == "warm" and r["status"] == 200}
+        victim = pick_victim(holders)
+        victim_prefixes = sorted(q for q, pod in holders.items() if pod == victim)
+        run.update(victim=victim, victim_prefixes=victim_prefixes,
+                   holders={str(k): v for k, v in holders.items()})
+        print(f"\n-- victim {victim} holds prefixes {victim_prefixes} --", flush=True)
+        return victim, victim_prefixes
+
+    def fill_phase(self, run: dict, subs: Subscribers, eng: dict, p: dict, victim: str,
+                   victim_prefixes: list[int]) -> None:
+        """Short prompts straight to the victim until the stopping rule holds."""
+        a = self.args
+        probe_by_prefix = {s.prefix_id: s for s in p["probe"]}
+        stop, n = False, 0
+        for s in p["fill"][: a.max_fills]:
+            self.send(subs, eng[victim], s, p["tokens"][s.session_id], "fill", "engine", served_by=victim)
+            n += 1
+            subs.settle(self.last_reply, a.quiet_s)
+            h = {pid: subs.by_pod[victim].held_blocks(p["tokens"][probe_by_prefix[pid].session_id], self.block_size)
+                 for pid in victim_prefixes}
+            print(f"     after fill {n}: h on victim {h}", flush=True)
+            if evictcheck.stop_reached(h, {pid: p["shared"][str(pid)] for pid in victim_prefixes}):
+                stop = True
+                break
+        run.update(fills=n, stop_reached=stop)
+
+    def probe_phase(self, run: dict, subs: Subscribers, gw: int, p: dict) -> None:
+        """Each prefix once through the gateway, in a seed-shuffled order."""
+        a = self.args
+        probe_by_prefix = {s.prefix_id: s for s in p["probe"]}
+        print("\n-- probe --", flush=True)
+        porder = [s.prefix_id for s in p["probe"]]
+        random.Random(f"probe-order-{a.seed}").shuffle(porder)
+        for pid in porder:
+            s = probe_by_prefix[pid]
+            self.send(subs, gw, s, p["tokens"][s.session_id], "probe", "gateway")
+        subs.settle(self.last_reply, a.quiet_s)
+        run["quiet_timeouts"] = subs.quiet_timeouts
+
+    def checks(self, run: dict, sub_rows: list[dict], lines: list[str], end: dict) -> tuple[dict, list[str]]:
+        """The run's result row and its validity problems (section 5.10)."""
+        a = self.args
+        result = evictcheck.result(run, self.records, sub_rows, lines, self.block_size, self.pods)
+        if a.kind == "evict-reset":
+            victim_sub = next(s for s in sub_rows if s["pod"] == run["victim"])
+            result["all_blocks_cleared_seqs"] = [b["seq"] for b in victim_sub["batches"]
+                                                 if any(e["type"] == "AllBlocksCleared" for e in b["events"])]
+            result["first_probe_to_victim"] = next((r["index"] for r in self.records if r["phase"] == "probe"
+                                                    and r["served_by"] == run["victim"]), None)
+        return result, evictcheck.validity(run, self.records, sub_rows, lines, end, self.block_size, self.pods)
 
     def finish(self, run: dict, sub_rows: list[dict], started: datetime, since: str, aborted: str | None) -> int:
         a = self.args
@@ -293,15 +334,9 @@ class Runner:
                 r.setdefault("gateway", [])
             lines = self.kube.gateway_logs(since)
             if not aborted:
-                result = evictcheck.result(run, self.records, sub_rows, lines, self.block_size, self.pods)
-                if a.kind == "evict-reset":
-                    victim_sub = next(s for s in sub_rows if s["pod"] == run["victim"])
-                    result["all_blocks_cleared_seqs"] = [b["seq"] for b in victim_sub["batches"]
-                                                         if any(e["type"] == "AllBlocksCleared" for e in b["events"])]
-                    result["first_probe_to_victim"] = next((r["index"] for r in self.records if r["phase"] == "probe"
-                                                            and r["served_by"] == run["victim"]), None)
+                result, invalid = self.checks(run, sub_rows, lines, end)
                 rows.append(result)
-                problems += evictcheck.validity(run, self.records, sub_rows, lines, end, self.block_size, self.pods)
+                problems += invalid
         except Exception as e:  # the checks themselves failed: the run is invalid
             end = {}
             problems.append(f"checks failed: {type(e).__name__}: {e}")
@@ -310,7 +345,7 @@ class Runner:
         self.path = path
         log_path = path.with_suffix(".gateway.log")
         log_path.write_text("\n".join(lines) + "\n")
-        counts = next((r["counts"] for r in rows if r.get("type") == "evict_result"), None)
+        counts = next((r["counts"] for r in rows if r.get("type") in ("evict_result", "lost_result")), None)
         print(f"\nresult: {json.dumps(counts)}")
         print(f"valid={not problems} problems={problems}")
         print(f"wrote {path} and {log_path.name}")
@@ -342,9 +377,10 @@ def table(paths: list[Path]) -> str:
     return "\n".join(rows)
 
 
-def parser() -> argparse.ArgumentParser:
-    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("kind", choices=["evict", "evict-reset", "table"])
+def parser(kinds: tuple[str, ...] = ("evict", "evict-reset"), description: str | None = None,
+           out: Path = REPO / "runs" / "evict") -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(description=description or __doc__.split("\n\n")[0])
+    ap.add_argument("kind", choices=[*kinds, "table"])
     ap.add_argument("files", nargs="*", type=Path, help="table: run files")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--prefixes", type=int, default=8)
@@ -357,7 +393,7 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument("--model", default="smollm2-135m")
     ap.add_argument("--engine-selector", default="app=vllm-smollm2")
     ap.add_argument("--context", default="kind-aibrix-rf")
-    ap.add_argument("--out", type=Path, default=REPO / "runs" / "evict")
+    ap.add_argument("--out", type=Path, default=out)
     return ap
 
 

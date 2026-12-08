@@ -28,6 +28,9 @@ BAD_LINES = ("Missed ", "Sequence gap", "restarted; resetting", "Attempting to r
              "Reconnection failed", "Event consumption error", "Failed to handle event from",
              "Failed to apply buffered event batch", "Replay from seq", "Unsubscribed from KV events")
 TOKENIZED = "tokenized using chat template"
+# The lines a lost-event run expects for its victim (section 5.13), allowed
+# there by validity(loss_pods=...). Every other line of BAD_LINES stays bad.
+LOSS_LINES = ("Missed ", "Sequence gap", "restarted; resetting", "Attempting to reconnect", "Replay from seq")
 
 
 def log_facts(lines: list[str], pods: list[str], namespace: str = "default") -> dict:
@@ -40,7 +43,8 @@ def log_facts(lines: list[str], pods: list[str], namespace: str = "default") -> 
     - bad: lines that make a run invalid (missed events, gaps, resets, reconnects).
     """
     keys = {f"{namespace}/{p}": p for p in pods}
-    facts = {"route_line": {}, "processed": [], "tokenized": {}, "subscribed": {}, "replayed": [], "bad": []}
+    facts = {"route_line": {}, "processed": [], "tokenized": {}, "subscribed": {}, "replayed": [], "bad": [],
+             "bad_lines": []}
     for i, line in enumerate(lines):
         if m := _ROUTE_HEAD.search(line):
             facts["route_line"].setdefault(m.group(1), i)
@@ -61,6 +65,9 @@ def log_facts(lines: list[str], pods: list[str], namespace: str = "default") -> 
                 facts["tokenized"].setdefault(fields["request_id"], []).append(int(fields.get("token_count", -1)))
         if any(b in line for b in BAD_LINES) and any(k in line for k in keys):
             facts["bad"].append(line.strip()[:200])
+            facts["bad_lines"].append({"line": line.strip()[:200],
+                                       "pods": sorted(p for k, p in keys.items() if k in line),
+                                       "loss": any(b in line for b in LOSS_LINES)})
     return facts
 
 
@@ -153,8 +160,11 @@ def shared_blocks(a: list[int], b: list[int], block_size: int) -> int:
 # --- validity ----------------------------------------------------------------
 
 def validity(run: dict, records: list[dict], subs: list[dict], lines: list[str], end: dict,
-             block_size: int, pods: list[str]) -> list[str]:
-    """Every reason the run is not valid (section 5.10, "A valid run"); empty if valid."""
+             block_size: int, pods: list[str], loss_pods: tuple[str, ...] = ()) -> list[str]:
+    """Every reason the run is not valid (section 5.10, "A valid run"); empty if valid.
+
+    loss_pods: pods whose loss of events the run constructs (section 5.13). For
+    them the gateway's loss lines (LOSS_LINES) and later replays are allowed."""
     problems = []
     # Engines: new for this run, the override in their logs, no restart during the run.
     before = set(run.get("engine_uids_before") or [])
@@ -243,11 +253,14 @@ def validity(run: dict, records: list[dict], subs: list[dict], lines: list[str],
         startup = [x for x in facts["replayed"] if x["pod"] == p and x["line"] < first_route]
         if not any(x["n"] == 0 and x["from"] == 0 for x in startup):
             problems.append(f"gateway: no 'Replayed 0 event batches from seq 0' for {p} before the warm phase")
-    extra = [x for x in facts["replayed"] if not (x["n"] == 0 and x["from"] == 0 and x["line"] < first_route)]
+    extra = [x for x in facts["replayed"] if not (x["n"] == 0 and x["from"] == 0 and x["line"] < first_route)
+             and x["pod"] not in loss_pods]
     if extra:
         problems.append(f"gateway: other Replayed lines {extra[:3]}")
-    if facts["bad"]:
-        problems.append(f"gateway: {facts['bad'][:3]}")
+    bad = [b["line"] for b in facts["bad_lines"]
+           if not (b["loss"] and b["pods"] and all(p in loss_pods for p in b["pods"]))]
+    if bad:
+        problems.append(f"gateway: {bad[:3]}")
     for r in records:
         if r.get("via") != "gateway" or not r.get("request_id"):
             continue
