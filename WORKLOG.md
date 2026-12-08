@@ -2,6 +2,19 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-08 — No further issue in this project
+
+Decided after the checks of the two entries below; recorded in `docs/design.md`, sections 5.9 and 7.
+
+- Not filed: the half-open subscription, the reset gap, leads 1, 3 and 4, and the three hot spots of the profiles. Checkpoint 2 therefore has no measured optimisation.
+- Recorded as worth filing outside this project: lead 2, StormService's `InPlaceIfPossible` falling back to a recreate when a probe leaves out a defaulted field or a `fieldRef` has no `apiVersion`. It concerns the controller, not the gateway's view.
+- The upstream record of this project stays #3728 (accepted) and #3774 (merged).
+
+**Next**
+
+1. Item 7 of section 5.9: the README's result table, from a script, and the blog post draft.
+2. The lost-event scenarios on GPU engines (section 5.12, V-A (a)), with the engines' async-scheduling setting.
+
 ## 2026-12-08 — The other issue candidates, checked again on main
 
 The half-open subscription is not filed (`docs/design.md`, section 7: the real-cluster scenarios behind that decision). The other candidates were read again at upstream main `bcc744ec` (2026-12-08 15:29Z). Nothing was run.

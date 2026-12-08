@@ -895,6 +895,11 @@ Decision: (c), with half a day for the two profiles, preferring (b) when both sh
 
 Decision: the four leads stay on hold, and none is part of checkpoint 2. Their triage and reproductions are recorded in `WORKLOG.md` (2026-12-03). Of the files they cite, three changed between `1ec8682d` and `1d3b1b00`: `cmd/plugins/main.go` and `pkg/plugins/gateway/ENV_VARS.md` by #3734 (canary routing), and `pkg/kvevent/manager.go` by the #3728 fix. The passages the leads rely on are still there, at other lines. The scripts were not rerun there.
 
+*Decided on 2026-12-08:* none of the four is filed in this project.
+
+- Leads 1, 3 and 4 are dropped.
+- Lead 2, StormService's in-place update that falls back to recreating the pod, is recorded as worth filing: by reading at main `bcc744ec`, any role with `InPlaceIfPossible` and a probe that leaves out a defaulted field, or a `fieldRef` without `apiVersion`, gets a recreate where an in-place restart was promised (`WORKLOG.md`, 2026-12-04 and 2026-12-08). It concerns the controller, outside this project's question (section 1), so it is not taken up here. Its reproduction, `repro/inplace-fallback/repro.sh`, ran at `5eb34877` and would run again at the commit an issue names.
+
 **P7. The blog post draft**, with a script that writes the results table into the README, whose Results section has none yet.
 
 **Order.** Efforts are estimates.
@@ -922,7 +927,7 @@ What is confirmed before any number: for P2 to P5, the scenario or benchmark, wh
 - *Event replay* (sections 2, 5.1, 5.2 and 5.5, which speak of a fake publisher or of replayed events): lost batches and the gateway's gap replay only. No duplicated or reordered batches, and no fake publisher (P2).
 - *Fleet size* (section 2): in-process benchmarks with synthetic pods. No running gateway with mock instances (P3).
 - *GPU engines* (section 2): on Modal the restart is an approximation, and the validation depends on the spike (P4a). The in-place container restart on GPU engines waits for a GPU machine.
-- *Optimisations* (section 2): none, if the profiles show no cost worth an issue. One whose issue is accepted is implemented after that, possibly after the rest of the checkpoint (P5).
+- *Optimisations* (section 2): none, if the profiles show no cost worth an issue. One whose issue is accepted is implemented after that, possibly after the rest of the checkpoint (P5). *Decided on 2026-12-08:* none of the three hot spots of section 5.16 is filed, so checkpoint 2 has no measured optimisation. The decoding one overlaps two open pull requests (#3766, #3788); the routing ones save microseconds a request, in an area upstream is optimising.
 
 **Wider than planned.**
 
@@ -1712,13 +1717,13 @@ Candidate defects. The first ones were found by source reading at `5eb34877ee63`
     - Every new pod network namespace starts at `tcp_retries2` 15 (`tcp_sk_init`, `net/ipv4/tcp_ipv4.c`), whatever the node's value, so the timeout is at least 924.6 s unless a pod sets the sysctl itself.
     - What remains is a cut between the gateway's node and the engine's node alone, both Ready, lasting at least about 15 minutes while the engine keeps publishing; by reasoning only, also a path that drops the engine's large batches, or a stateful filter that forgets a long-idle connection. How often any of these happens was not measured.
 
-- **Status 2026-12-07: a reset of an awake, idle engine's prefix cache leaves its old entries in the KV-sync index until a request reaches the engine.** Found in the eviction results (section 5.10) and reproduced by `repro/reset-idle-engine/repro.sh`: 3 of 3 runs stale, 3 of 3 controls not (`WORKLOG.md`, 2026-12-07). It is the reproduction of the closed #2287, whose fixes cover the event and sleep but not a reset of an awake engine that then stays idle. No open duplicate. It also shows on GPU engines (section 5.12). Not filed. *Decided on 2026-12-08:* whether and how to file it, as a new issue that refers to #2287 or as a request to reopen it, is decided later, together with the others in this section.
+- **Status 2026-12-07: a reset of an awake, idle engine's prefix cache leaves its old entries in the KV-sync index until a request reaches the engine.** Found in the eviction results (section 5.10) and reproduced by `repro/reset-idle-engine/repro.sh`: 3 of 3 runs stale, 3 of 3 controls not (`WORKLOG.md`, 2026-12-07). It is the reproduction of the closed #2287, whose fixes cover the event and sleep but not a reset of an awake engine that then stays idle. No open duplicate. It also shows on GPU engines (section 5.12). Not filed. *Decided on 2026-12-08:* not filed. It needs a reset of an awake engine's cache, which vLLM serves only in development mode or runs on paths rarely behind a gateway, and it corrects itself at the next request to that engine.
 
 - **Status 2026-12-08: three costs from the profiles (section 5.16), none filed.**
   - The decoding of KV events: a generic `msgpack` decode into `interface{}`. The open #3766 changes the same file, `msgpack_decoder.go`, for other reasons.
   - `GeneratePodKey`, and the cache lookup (`metaPods.Load`) that follows each key: both repeated per pod per routing decision.
   - The repeated prefix match in `PostRouteUpdate`: only on the full path (64 pods or fewer, or the candidate stage off), because #3343 reuses the match on the candidate stage.
-  - Which, if any, to file is decided with the others in this section.
+  - *Decided on 2026-12-08:* none is filed (section 5.9, "Narrower than planned").
 
 - **Status 2026-12-07: engine restart inside the same pod: filed as #3728, accepted on 2026-12-04, fixed by #3774, merged on 2026-12-07** (section 5.6).
 
