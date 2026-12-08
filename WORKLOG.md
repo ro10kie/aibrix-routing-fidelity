@@ -74,7 +74,8 @@ The reproduction of the entry below made the half-open state with a `REJECT` rul
 
 **Next**
 
-- Draft the issue, with the partition as the trigger and the `REJECT` rule as the minimal reproduction.
+- Filing waits until the open candidates are looked at together. If filed, the issue would give the partition as the trigger and the `REJECT` rule as the minimal reproduction.
+- Meanwhile the remaining items of section 5.9 go on.
 
 ## 2026-12-08 — The half-open subscription: minimal reproduction and duplicate search
 

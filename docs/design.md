@@ -1509,7 +1509,7 @@ Candidate defects, found by source reading at `5eb34877ee63`. Checkpoint 1 verif
     - in the lost-event runs (section 5.13): 12 over-estimates in 24 probes of `halfopen`.
   - Reproduced by `repro/halfopen-subscriber/repro.sh`: in 3 of 3 runs the gateway processed no batch from the engine after the rule, and 3 of 3 controls recovered (`WORKLOG.md`, 2026-12-08).
   - The half-open state was first made by an `iptables` `REJECT` rule. It also arises from a network partition between the gateway and the engine that outlasts the engine's TCP retransmission timeout while it publishes (section 5.14): 3 of 3 runs with the engine's `tcp_retries2` at 5, 1 of 1 at the default 15 (the engine's end was gone by 954 s), and 3 of 3 controls, at 15 with a 60 s partition, recovered (`WORKLOG.md`, 2026-12-08). How often such partitions happen in real clusters is open.
-  - No duplicate found in AIBrix or vLLM. Not filed yet.
+  - No duplicate found in AIBrix or vLLM. Not filed yet. *Decided on 2026-12-08:* filing waits; which candidates to file is decided later, together with the others in this section.
 
 - **Status 2026-12-07: a reset of an awake, idle engine's prefix cache leaves its old entries in the KV-sync index until a request reaches the engine.** Found in the eviction results (section 5.10) and reproduced by `repro/reset-idle-engine/repro.sh`: 3 of 3 runs stale, 3 of 3 controls not (`WORKLOG.md`, 2026-12-07). It is the reproduction of the closed #2287, whose fixes cover the event and sleep but not a reset of an awake engine that then stays idle. No duplicate found. Not filed yet; to be filed later, as a new issue that refers to #2287 or as a request to reopen it.
 
