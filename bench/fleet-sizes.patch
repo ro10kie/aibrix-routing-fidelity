@@ -1,0 +1,35 @@
+diff --git a/pkg/plugins/gateway/algorithms/fleet_routing_benchmark_test.go b/pkg/plugins/gateway/algorithms/fleet_routing_benchmark_test.go
+index 5753ba1..73c0b96 100644
+--- a/pkg/plugins/gateway/algorithms/fleet_routing_benchmark_test.go
++++ b/pkg/plugins/gateway/algorithms/fleet_routing_benchmark_test.go
+@@ -44,7 +44,7 @@ import (
+ // Route. The candidate-K cases score only the first K pods after the shuffle,
+ // as an upper bound on what a sampled candidate set would save.
+ 
+-var fleetBenchSizes = []int{50, 500, 2000}
++var fleetBenchSizes = []int{16, 32, 64, 128, 256, 512, 1024, 2048, 4096}
+ 
+ var fleetBenchStrategies = []string{
+ 	string(RouterLeastRequest),
+@@ -266,7 +266,7 @@ func BenchmarkCandidateSelection(b *testing.B) {
+ // For 64 < N <= 512, K=64 hits the 8K >= N whole-fleet scout path in candidateScout.
+ func BenchmarkCandidateSelection_ByK(b *testing.B) {
+ 	silenceKlog(b)
+-	sizes := []int{300, 500, 2000}
++	sizes := []int{128, 256, 512, 1024, 2048, 4096}
+ 	strategies := []string{"least-request", "prefix-cache"}
+ 	ks := []int{16, 32, 64}
+ 	for _, n := range sizes {
+diff --git a/pkg/plugins/gateway/algorithms/prefixcache/seeded_match_benchmark_test.go b/pkg/plugins/gateway/algorithms/prefixcache/seeded_match_benchmark_test.go
+index 9b269d6..c374804 100644
+--- a/pkg/plugins/gateway/algorithms/prefixcache/seeded_match_benchmark_test.go
++++ b/pkg/plugins/gateway/algorithms/prefixcache/seeded_match_benchmark_test.go
+@@ -75,7 +75,7 @@ func addSeededMatch(tb testing.TB, r *prefixCacheRouter, pods types.PodList, pod
+ // seeding, rather than the tokenization that both versions already share.
+ func BenchmarkPrefixCandidateScores(b *testing.B) {
+ 	for _, kvSync := range []bool{false, true} {
+-		for _, n := range []int{50, 500, 2000} {
++		for _, n := range []int{32, 64, 128, 256, 512, 1024, 2048, 4096} {
+ 			r, all := newSeededMatchRouter(b, n, kvSync)
+ 			prompt := strings.Repeat("shared conversation ", 64)
+ 			for _, pod := range all.Pods[:16] {
