@@ -1279,7 +1279,7 @@ A valid GPU run that classifies differently is reported as a difference and look
 
 ### 5.13 Lost events: the protocol
 
-Status: **proposed on 2026-12-08; not confirmed.** Item 5 of section 5.9 (P2 (a)). The choice L-A is open. The rest is written for the recommended choice.
+Status: **confirmed on 2026-12-08: L-A (a).** Item 5 of section 5.9 (P2 (a)).
 
 **What was read and checked first.** AIBrix at the pin `1d3b1b00`; vLLM 0.34.0, from the package in `vllm/vllm-openai-cpu:v0.34.0-arm64`.
 
