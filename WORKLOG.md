@@ -2,6 +2,43 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-08 — Corrections to the checkpoint 2 entries, and fixes to the checks
+
+The checkpoint 2 entries below and `docs/design.md` were checked against the run files, the result files and AIBrix at the pin. Every reported number was recomputed from them and holds: the tables, the figures, the profile shares, the benchstat medians. What was wrong or missing is corrected in place; a changed statement is marked "Corrected".
+
+**What changes in the findings**
+
+- *Half-open over-estimates* ("Lost events", below). 6 of the 12 were on prefixes the victim still held in full at the lift. Earlier probes in the same run, themselves over-estimates routed to the victim, evicted them, and those removals did not reach the gateway either. The count stands; the mechanism is a cascade.
+- *Async scheduling on GPU engines* ("Validation on GPU engines"). Not verified: the runs did not read the setting, so they do not test the main thing the CPU runs could not.
+- *Rule 4 of the profiles* ("The two profiles").
+  - The open #3766 changes `msgpack_decoder.go`, the decoding hot spot's file, for other reasons.
+  - #3343, merged before the pin, reuses the prefix match within a decision on the candidate stage only, on purpose. So the repeated match in `PostRouteUpdate` remains only on the full path: 64 pods or fewer by default, or the stage off.
+  - Each `GeneratePodKey` in the cache's reads is followed by a `metaPods.Load`, which repeats with it; the entry had judged those loads unavoidable.
+  - Some costs that meet rule 1 but were neither listed nor judged are now listed; the list is not exhaustive.
+- *Absolute routing cost.* For `FleetRouting_Full` at 4,096 pods the profiled runs are 18 % (prefix-cache) and 26 % (least-request) slower than the fleet-size run; the other four profiled routing cases agree with it within -6 to +3 %. Absolute routing costs come from the fleet-size run; the ingestion costs only from the profiled runs.
+- Smaller corrections: the capture's chain count, the samples under each profile's timed function, the L4's clock readings, the A100's engine-to-client share, the spike's replay and delivery times, the reset reproduction's timing, the time origins after a lift, the TTFT runs' missing harness commit, and where the TTFT costs come from.
+
+**Fixes to the checks.** None changes a reported number.
+
+- `bench/run-profiles.sh`: the check for a focus that matches nothing could not fail, because pprof prints "Showing nodes" then too. It now fails on a zero total. Checked on the committed reports (none trips it) and on a focus that matches nothing (it trips).
+- `bench/capture_kv_batches.py`: the dirty flag was read after the capture wrote its files into `bench/`, so it was always set; the committed capture's metadata shows it. It is now read first.
+- `harness/ttft.py`, `harness/modal_ttft.py`: a metric missing from `/metrics` counted as 0, so the idle and preemption checks could pass without data. The preflight now requires every metric they read. The run file now names the harness commit.
+- `harness/allowproxy.py`: only GET, HEAD and POST pass. A refused request is answered before its body is read, and its connection is closed. Bodies over 8 MiB get 413. The counters are updated under a lock.
+- `harness/evictcheck.py`: `Failed to recreate replay socket` and `Failed to clear the cached view` now make a run invalid. Neither is in any run's log. `Replay retry … failed` stays allowed: the startup replay's first attempt usually fails on a new pod and is retried (`Start`, `zmq_client.go`).
+- `harness/blackout.py`, `harness/lost.py`, `harness/evict.py`: a rule is recorded before it is inserted, so an insert that times out after taking effect is still deleted. SIGTERM now ends a run through its cleanup.
+- `repro/halfopen-subscriber/repro.sh`: a failure to list the rules no longer reads as "none"; at the start it makes the run inconclusive. `repro/reset-idle-engine/repro.sh`: its comment now gives the real timing.
+- Tests: 6 added; 219 pass.
+
+**Not verified**
+
+- The changed scripts were not run against the cluster or Modal. The shell function was exercised with fake outputs; the Python changes by their unit tests.
+
+**Next**
+
+1. Which candidates of section 7 to file, with the corrected rule-4 context.
+2. Item 7 of section 5.9: the blog draft and the README's result table.
+3. The lost-event scenarios on GPU engines (section 5.12, V-A (a)). The session also reads each engine's async-scheduling setting from `/server_info`.
+
 ## 2026-12-08 — The two profiles: three costs meet the four rules; decoding KV events is the largest
 
 Item 9 of `docs/design.md` section 5.9, by the protocol of section 5.16 (Q-A (a), Q-B (a), amendments C1 to C5).
@@ -12,7 +49,7 @@ Item 9 of `docs/design.md` section 5.9, by the protocol of section 5.16 (Q-A (a)
 - Engine: one vLLM 0.34.0 CPU engine of the kind cluster (`vllm-smollm2-…-2pzch`, SmolLM2-135M-Instruct, block size 128).
 - Requests: 48 replay requests (12 sessions × 4 turns, 3 shared prefixes, salted with the start time) and 2 sentinels, sent straight to the engine.
 - Result: 17 batches of one `BlockStored` each, 12 KB, sequence 0 to 16 with no gap.
-  - 4 chains start from an empty prefix: the sentinels of 4 blocks, and the 3 shared prefixes of 6 blocks.
+  - 5 chains start from an empty prefix: the 2 sentinels of 4 blocks, and the 3 shared prefixes of 6 blocks. (Corrected; this said 4.)
   - 12 events add one block each, from later turns.
   - Blocks the engine did not fill publish nothing, hence the few batches.
 - Checks: no `BlockStored` has a parent outside the capture. `TestIngestCapturedBatches` takes all 17 events, and the index then matches a stored chain with a score of 100.
@@ -25,7 +62,7 @@ Item 9 of `docs/design.md` section 5.9, by the protocol of section 5.16 (Q-A (a)
   - go1.22.6, external linking, `-trimpath`;
   - the kind node stopped, AC power, a browser open;
   - 1-minute load average 3.6 to 5.4.
-- 11 cases, 20 s each. Every CPU profile held more than 10 s of samples.
+- 11 cases, 20 s each. Every CPU profile held more than 10 s of samples in all. Under each case's timed function, C1's denominator, the `ProcessBlockStored` case held 5.70 s (570 samples) and every other case 14.48 s or more; the script checked only the totals.
 - Shares are relative to the samples under each case's timed function (C1, `-focus … -relative_percentages`).
 - Output: `results/profiles/`, with the profiles, the `-top` reports over all samples and under the focus, and `meta.txt`.
 
@@ -33,21 +70,25 @@ Item 9 of `docs/design.md` section 5.9, by the protocol of section 5.16 (Q-A (a)
 
 | Path | Hot spot | Share (CPU / allocated bytes) | Rule 3, by reading the code at the pin | Rule 4 |
 |---|---|---|---|---|
-| Ingestion | `DecodeEventBatch` unmarshals each batch into `interface{}` (`msgpack.Unmarshal`, `msgpack_decoder.go`), then walks it. Token IDs become a `[]interface{}`, then a `[]uint32`, then bytes (`parseBlockStored`, `convertTokenIDs`) | 71.8 % / 69.3 % of decoding; 54.8 % / 58.1 % of the whole ingestion pass, where decoding is 74.2 % / 83.7 % | A generic decode where the event shapes are known (rule 3's own example). A typed decode would have to keep the map and array forms and SGLang's token pairs | `msgpack_decoder.go` unchanged on main since the pin (10 commits). No issue or pull request on decoding cost. Searched: `DecodeEventBatch`, `msgpack decode allocation`, `msgpack interface decode`, `KV event decode performance` |
-| Routing | `utils.GeneratePodKey` (`namespace + "/" + name`) is built again for every pod in every place that looks a pod up in one decision: `runningRequestsWithLocalFallback`, `RequestCounts`, the metric reads | 14.3 to 19.7 % / 20.3 to 24.7 % in five of the six routing cases; 3.8 % / 14.0 % in full prefix-cache at 64 pods | The key depends only on the pod, yet it is concatenated and allocated many times per pod per decision | `pod.go`, `cache_impl.go` and `request_count.go` unchanged since the pin. #3623 (merged) moved pod-key formatting out of a lock in the PD router only. #3545 (closed, done) removed other per-request allocations on the candidate stage, not this one. RFC #3188 and #3620 are open in the same area |
-| Routing, prefix-cache without KV-event sync | `PostRouteUpdate` matches the prompt again (`matchPrefix`, hashing included) after `ScoreAll` matched it for every pod, the target included | 21.7 % of the decision at 64 pods (`FleetRouting_Full`); 2.5 % at 4,096 | Repeated work for the one pod already scored | `router.go` changed since the pin only in how the routing text is built (#3783). Nothing found on the repeated match |
+| Ingestion | `DecodeEventBatch` unmarshals each batch into `interface{}` (`msgpack.Unmarshal`, `msgpack_decoder.go`), then walks it. Token IDs become a `[]interface{}`, then a `[]uint32`, then bytes (`parseBlockStored`, `convertTokenIDs`) | 71.8 % / 69.3 % of decoding; 54.8 % / 58.1 % of the whole ingestion pass, where decoding is 74.2 % / 83.7 % | A generic decode where the event shapes are known (rule 3's own example). A typed decode would have to keep the map and array forms and SGLang's token pairs | `msgpack_decoder.go` unchanged on main since the pin (10 commits). No issue or pull request on decoding cost. Searched: `DecodeEventBatch`, `msgpack decode allocation`, `msgpack interface decode`, `KV event decode performance`. These searches missed the open #3766 (opened 2026-12-06), which changes `msgpack_decoder.go` for SGLang's token pairs and medium names, not for cost; a search for `msgpack` finds it. A typed decode would change the same code |
+| Routing | `utils.GeneratePodKey` (`namespace + "/" + name`) is built again for every pod in every place that looks a pod up in one decision: `runningRequestsWithLocalFallback`, `RequestCounts`, the metric reads | 14.3 to 19.7 % / 20.3 to 24.7 % in five of the six routing cases; 3.8 % / 14.0 % in full prefix-cache at 64 pods | The key depends only on the pod, yet it is concatenated and allocated many times per pod per decision. Each key built in the cache's reads is followed by a `metaPods.Load` of the pod's record, which repeats with it | `pod.go`, `cache_impl.go` and `request_count.go` unchanged since the pin. #3623 (merged) moved pod-key formatting out of a lock in the PD router only. #3545 (closed, done) removed other per-request allocations on the candidate stage, not this one. RFC #3188 and #3620 are open in the same area. The search terms were not recorded |
+| Routing, prefix-cache without KV-event sync | `PostRouteUpdate` matches the prompt again (`matchPrefix`, hashing included) after `ScoreAll` matched it for every pod, the target included | 21.7 % of the decision at 64 pods (`FleetRouting_Full`); 2.5 % at 4,096 on the same full path. On the candidate stage at 4,096 pods, `matchPrefix` under `PostRouteUpdate` takes 0.01 s of 5.47 s | Repeated work for the one pod already scored | `router.go` changed since the pin only in how the routing text is built (#3783). This said "nothing found on the repeated match", which missed #3343 (merged before the pin): it reuses the match within a decision on the candidate stage only, on purpose (`prefix_cache_readme.md` at the pin: "ordinary routing without the candidate stage does not retain a match snapshot"). So the repeat remains only on the full path: 64 pods or fewer by default, or the stage off. The search terms were not recorded |
 
 - Absolute costs on this laptop:
   - decoding, 5,676 ns per batch;
   - the whole ingestion pass, 7,807 ns per batch;
-  - one decision, 55 µs (least-request, 64 pods) to 5.4 ms (least-request, 4,096 pods, every pod scored).
+  - one decision, 55 µs (least-request, 64 pods) to 5.4 ms (least-request, 4,096 pods, every pod scored) in the profiled runs. The fleet-size run, with ten rounds, gave 4,251.9 µs ± 1 % for that case, and 3,308.5 µs against the profiled 3,908 µs for prefix-cache at 4,096 pods. Why the profiled runs are 18 to 26 % slower was not looked into; absolute costs are taken from the fleet-size run.
 - Saving: no change was written. Each saving is bounded by its share.
 
 **Hot spots that do not qualify, or were not judged**
 
-- `ProcessBlockStored` (upstream's benchmark): 64.7 % of its samples are allocation and GC assist from map growth (`hashGrow`), because the benchmark's index grows without bound. Rule 2: benchmark scaffolding.
-- `sync.Map` loads and map access in the routing cases (`mapaccess2` up to 32 %): the lookups each pod needs. Rule 3 not shown.
-- The prefix-cache scorer alone (`PrefixCandidateScores`, 32 pods): map work in `matchPods` (without sync) and in the sync index's `MatchPrefix` (with it) takes most samples. `getPrefixHashes` takes 50.8 % of bytes without sync, and the sync index's `MatchPrefix` 74.5 % of bytes with it. Not read far enough to judge rule 3.
+- `ProcessBlockStored` (upstream's benchmark): 64.7 % of its samples are allocation (`mallocgc`), because the benchmark's index grows without bound. This was put down to rule 2, benchmark scaffolding, which is not accurate: it is AIBrix's code under a workload of new prefixes only. 33.2 % is map growth (`hashGrow`); 26.0 % is `newobject`, among it the new per-prefix map and the `PodInfo`, which a gateway pays for every new block. Not judged; see the ingestion pass below.
+- `sync.Map` loads and map access in the routing cases (`mapaccess2` up to 32 %): judged as the lookups each pod needs, rule 3 not shown. That does not hold for the cache's reads: each `GeneratePodKey` there is followed by a `metaPods.Load`, so those loads repeat per pod per decision as the keys do.
+- The prefix-cache scorer alone (`PrefixCandidateScores`, 32 pods): map work in `matchPods` (without sync) and in the sync index's `MatchPrefix` (with it) takes most samples. `getPrefixHashes` takes 50.8 % of bytes without sync, and the sync index's `MatchPrefix` 74.5 % of bytes with it (its own allocations; 92.4 % with its callees). Not read far enough to judge rule 3.
+- Not listed by the run, though they meet rule 1, and not judged:
+  - `PrefixHashTable.AddPrefix` under `PostRouteUpdate`: 32.1 % of the full prefix-cache decision at 64 pods, 22.1 % on the candidate stage at 4,096;
+  - in the ingestion pass, `HandleEvent` (23.3 % / 16.4 %) and the sync index's `ProcessBlockStored` (16.1 % / 12.9 %);
+  - the load-balance router's reads in the least-request cases: `kvFreeFraction` 18.4 % at 64 pods and 23.5 % at 4,096, `capacities` 18.8 % at 4,096. The same reads take 11 to 27 % in other routing cases, and in bytes `ApplyLoadImbalanceGate` takes 10 to 37 % and `GetPodsReadySince` about 13 %. This list is not exhaustive.
 
 **Failed attempts**
 
@@ -123,6 +164,7 @@ Item 6 of `docs/design.md` section 5.9, by the protocol of section 5.15 (F-A (a)
 **Not covered**
 
 - A running gateway: ext_proc, the HTTP and gRPC hops, Redis and the tokenizer service are not in these numbers.
+- KV-event sync in the end-to-end cases. `FleetRouting_Full` and `ByK` ran prefix-cache without it: the router turns it on only from `AIBRIX_PREFIX_CACHE_KV_EVENT_SYNC_ENABLED`, which the runner leaves unset. Only `PrefixCandidateScores` ran the sync index, the configuration this project studies.
 - Load-balance's default path above 64 pods: `ByK` has no load-balance case.
 - Whether prefix-cache at 2,048 and 4,096 pods in `FleetRouting_Full` was timed before its table reached a steady size (section 5.15, not checked).
 - The effect of external linking on the timings, and of the open browser. The intervals are within ± 6 %.
@@ -189,7 +231,7 @@ The reproduction of the entry below made the half-open state with a `REJECT` rul
 
 **Timing against the source**
 
-- *partition-control.* With the RTO at its minimum, the retransmission after the lift is due 102.2 s after the first unacknowledged send. Prompt 2's direct requests had finished 8, 2 and 2 s into the partition and the lifts came at 61, 60 and 60 s, so it was due at the latest 49.2, 44.2 and 44.2 s after the lift. The first batch was seen within 51, 51 and 56 s; the script polls every 5 s, so these are upper bounds. In the third control (the 14:08Z run) it was seen between about 50 and 56 s, later than the 44.2 s the minimum RTO allows. That delay goes the same way as the default run's below.
+- *partition-control.* With the RTO at its minimum, the retransmission after the lift is due 102.2 s after the first unacknowledged send. Prompt 2's direct requests had finished 8, 2 and 2 s into the partition and the lifts came at 61, 60 and 60 s, so it was due at the latest 49.2, 44.2 and 44.2 s after the lift. The first batch was seen within 51, 51 and 56 s; the script polls every 5 s, so these are upper bounds. They count from the start of the wait, which begins about 1 s after the lift: the script first deletes and lists the rules and restores `tcp_retries2`. In the third control (the 14:08Z run) it was seen between about 50 and 56 s, later than the 44.2 s the minimum RTO allows. That delay goes the same way as the default run's below.
 - *partition at the default.* The script polls A's end about every 5 s; it was still open at the poll before 954 s and gone at 954 s.
   - That is above the 924.6 s lower bound, by about 24 to 29 s. With every RTO at its minimum, the expiry at 924.6 s after the first unacknowledged send would close the connection; prompt 2 had finished 1 s into the partition, so that explains at most about 1 s.
   - The rest of the gap was not traced. A base RTO somewhat above its 200 ms minimum is a candidate; it was not measured.
@@ -353,7 +395,7 @@ All twelve runs were valid; no spare seed was used. Table from `uv run python -m
   - The subscriber, through its port-forward, received every batch of both engines, so `H` stayed the engine's own record in all twelve runs.
   - *Reset scenarios* (nine runs):
     - During the blackout the gateway's side had no connection to the victim's 5557, while the engine's side kept the old one.
-    - After the lift the gateway connected again within 0.04 to 0.62 s, on a new local port.
+    - After the lift the gateway connected again within 0.04 to 0.62 s, on a new local port. These count from after the rule's deletion and the listing that follows it.
     - The first batch of the blackout reached the gateway in all nine runs. The race of section 5.13, step 3, went the same way each time.
     - The batches after it, 13 to 22 per run, did not reach it live.
   - *`halfopen`* (three runs):
@@ -373,9 +415,12 @@ All twelve runs were valid; no spare seed was used. Table from `uv run python -m
     - mis-routes (type 3): 2, 2 and 3. The cleared view sent prefixes the victim held to the other pod.
 - *`halfopen`.*
   - The gateway never noticed the loss: no `Missed` line, no reconnect, and no replay other than the one when it subscribed (`Replayed 0 event batches from seq 0`, which the table's `replayed` count includes).
-  - Over-estimates: 2, 5 and 5 of 8 probes, 12 of 24. Every one was on the victim, for prefixes the fill had evicted in whole or in part.
+  - Over-estimates: 2, 5 and 5 of 8 probes, 12 of 24. Every one was on the victim, for a prefix it no longer held in full when probed. (Corrected: this said that the fill had evicted every one of them.)
+    - 6 of the 12 had lost blocks to the fill by the lift.
+    - The other 6 (seed 1: probes 37, 40 and 42; seed 2: probes 39, 40 and 41) were still held in full at the lift. Earlier probes of the same run evicted them: each was itself an over-estimate, routed to the victim on the stale view, and made it compute and store its own prefix. Those removals did not reach the gateway either.
+    - So a half-open subscription feeds itself: each stale route can evict another prefix that the gateway still counts on the victim. Found by rebuilding the victim's record (`harness/kvevents.py`) from the subscriber's batches up to the lift, and matching each later removal to the request before it.
   - Probes routed to the victim did not end it, because their batches did not reach the gateway either.
-  - Over-estimates were still seen 49, 56 and 55 s after the lift: the last over-estimate of each run. The run ended there.
+  - Over-estimates were still seen 49, 56 and 55 s after the lift: the last over-estimate of each run. Seeds 1 and 2 ended there; in seed 0 three probes followed, all matches.
   - The protocol also expected under-estimates on prefixes stored on the victim after the blackout. None could show, because each prefix is probed only once.
   - How long it would last beyond that was not measured. By reading, until the pod is unsubscribed or its entries expire (section 5.13).
 - *The other pod* matched in every probe of every run (`view, control pod`).
@@ -492,7 +537,7 @@ It was produced by `uv run python -m harness.modal_validate table --laptop <thos
 
 **Found**
 
-- The laptop's classifications hold on GPU engines with the GPU's default block size (64 tokens) and, by reading, its default async scheduling. That covers the restart fix, eviction under a full cache, and one stale route per reset of an idle engine. The reset gap (2026-12-07, "The reset gap") therefore also shows on GPU engines.
+- The laptop's classifications hold on GPU engines with the GPU's default block size (64 tokens). Whether async scheduling was on is known by reading only: its setting was not read (above), so these runs do not test it. That covers the restart fix, with the stand-in's restart as the approximation of section 5.9, eviction under a full cache, and one stale route per reset of an idle engine. The reset gap (2026-12-07, "The reset gap") therefore also shows on GPU engines.
 
 **Cost** (Modal's billing report for the two apps)
 
@@ -548,6 +593,7 @@ The measurement of `docs/design.md`, section 5.11 (item 4 of section 5.9).
 - The two GPUs ran at the same time, not one after the other as section 5.11 says. They ran in separate containers, which share only the volume that caches the weights.
 - Per GPU: five lengths. Each length has 5 untimed warm-up requests, then 30 pairs. A pair is a priming request, then a cold and a warm request in a seed-shuffled order (13 to 17 of each first per length), one second apart. Seed 0.
 - Command: `uv run python -m harness.modal_ttft run --gpu <L4|A100-80GB> --out runs/ttft`. Run files `runs/ttft/20261208T010700Z-ttft-L4.json` and `runs/ttft/20261208T010720Z-ttft-A100-80GB.json` (not committed).
+- The run files do not name the harness commit. The runs started 4.5 minutes after `5f5df16`, and Modal uploads the working tree, so the code they ran is not confirmed from the files. The runner now records it.
 
 **Results.** Both runs valid: 475 requests each, all succeeded. Every cold request reused 0 tokens. Every warm request reused exactly the full blocks of its common prefix with the priming request. Every timed request found the engine idle. No preemption, and at every length the engine's counters rose by the 95 requests sent.
 
@@ -576,14 +622,14 @@ Figures, from the same command with `--figures docs/figures/wrong-route-cost`:
 - On an idle engine, a request routed to a pod without its prefix waits for the prefix's prefill. Its median TTFT exceeds the cached case by:
   - L4: 104 ms at 512 tokens of prefix, 2.44 s at 8,192;
   - A100 80 GB: 27 ms at 512, 0.60 s at 8,192.
-- Each doubling of L multiplies that difference by 2.1 to 2.5 on both GPUs. That is a little faster than linear: the implied prefill throughput falls as L grows, from 4,900 to 3,400 tokens/s on the L4 and from 18,900 to 13,700 on the A100.
+- Each doubling of L multiplies that difference by 2.1 to 2.5 on both GPUs. That is a little faster than linear: the implied prefill throughput falls as L grows, from 4,900 to 3,400 tokens/s on the L4 and from 18,900 to 13,700 on the A100. On the L4 the lengths ran in order of size while the card was at its power limit, so part of its fall may be heat (below); the A100, whose clock held, shows the fall too.
 - The A100's difference is 0.24 to 0.29 of the L4's at every length.
 - The cached TTFT grows much less with L: from 75 to 100 ms on the L4 and from 19 to 36 ms on the A100.
-- The engine's own TTFT (per-request metrics) is 5 to 28 ms below the client's median, and queue time is 0. At each length the gap is about the same for cold and warm, so it cancels in their difference. For warm requests on the A100 it is about half of the time.
+- The engine's own TTFT (per-request metrics) is 5 to 28 ms below the client's median, and queue time is 0. At each length the gap is about the same for cold and warm, so it cancels in their difference. For warm requests on the A100 it is 26 to 47 % of the time. (Corrected; this said about half.)
 - Spread over the 30 pairs:
   - A100: the 10th and 90th percentiles are within 2 ms of the median in every row, and no series drifts. The SM clock stayed at 1,395 to 1,410 MHz, at about 280 of 300 W.
   - L4: within about 4% of the median, except cold 4,096 and warm 8,192, whose 90th percentiles are 5% above it. Several cold series drift by 3 to 7% over the pairs: 512 from 174 to 183 ms, 2,048 from 598 to 631 ms, and 4,096 high in its first and last pairs.
-  - The L4 ran at its 72 W power limit at the longer lengths. Its SM clock, read before and after each length, fell from 1,605 to 1,965 MHz at the start of a length to 1,260 to 1,365 MHz at its end, at up to 77 °C. By inference, the drift is the card's clock under sustained prefill.
+  - The L4 ran at its 72 W power limit at the longer lengths. Its SM clock read 1,605, 1,365, 1,965, 1,740 and 1,260 MHz before the five lengths and 1,365, 1,350, 1,740, 1,260 and 1,350 MHz after them, at up to 77 °C. Three of the "before" readings equal the previous length's "after" to the last digit, so they are the same `nvidia-smi` sample, not a reading at the length's start. (Corrected: this said the clock fell from 1,605 to 1,965 MHz at each start to 1,260 to 1,365 MHz at each end.) By inference, the drift is the card's clock under sustained prefill; the readings support that only loosely.
 - In every timed request the first chunk with a choice came before the first non-empty text, by at most 0.19 ms. TTFT is taken from the first.
 - Against the protocol's rough expectation: the A100's cached TTFT (19 to 36 ms) is above the 10 to 15 ms expected. The L4's cold TTFT at 8,192 (2.55 s) is at the top of the 1.5 to 2.5 s expected.
 
@@ -593,7 +639,7 @@ Figures, from the same command with `--figures docs/figures/wrong-route-cost`:
 - The engine now runs with `VLLM_SERVER_DEV_MODE=1`, and the harness reads the effective settings from `/server_info`. No tunnel is opened, so by the code it is reachable only inside the container. This was checked first against a laptop CPU engine, as a smoke run.
 - The second runs started faster (150 s against 225 s on the L4, 85 s against 160 s on the A100). By inference, the weights the first runs had put in the volume were reused.
 
-**Cost** (Modal's billing report for the apps, read at 01:33Z on 2026-12-08; GPU, CPU, memory and network together)
+**Cost** (Modal's billing report for the apps; GPU, CPU, memory and network together)
 
 | Run | Cost |
 |---|---|
@@ -602,7 +648,7 @@ Figures, from the same command with `--figures docs/figures/wrong-route-cost`:
 | The two stopped at the preflight | $0.26 |
 | **Total** | **$1.47** |
 
-With the spike (2026-12-07, $0.97), Modal use in this project so far comes to $2.44.
+The export saved at 01:33Z had only the two stopped runs. The two valid runs' figures were read again from `uv run modal billing report --start 2026-12-08 --end 2026-12-09 --show-resources --json`, saved in `runs/ttft/billing/` (not committed): $0.526 and $0.681.
 
 **Not covered** (section 5.11): an engine under load, other models, tensor parallelism, CPU offloading, a `max_num_batched_tokens` other than 2,048, the cost in GPU time and throughput.
 
@@ -625,9 +671,9 @@ Item 3 of `docs/design.md`, section 5.9 (P4a). A check of the setup, not a resul
 **Criteria** (all five passed)
 
 1. Both containers served vLLM on an L4 with three tunnels each.
-2. The gateway subscribed to both stand-in pods and replayed from sequence 0 for each.
+2. The gateway subscribed to both stand-in pods and logged a replay for each. The check accepted any `Replayed` line, and the run file keeps no gateway lines, so the sequence each replay started from is not recorded. (Corrected: this said "from sequence 0".)
 3. A new prompt sent straight to `e0`, then through the gateway: `e0` scored 100 and `e1` 0, the request went to `e0`, and its `cached_tokens` were 1344, every full block of the prompt.
-4. 30 such checks, one a minute, alternating the engines: 30 passed. No `Missed` line for either pod; neither stand-in restarted. The engine's `BlockStored` batch reached the gateway 0.05 to 0.07 s after the direct request in 29 checks, 0.63 s in one (the time until the gateway logged `Processed event batch`, polled every 0.5 s).
+4. 30 such checks, one a minute, alternating the engines: 30 passed. No `Missed` line for either pod; neither stand-in restarted. The engine's `BlockStored` batch was already processed at the first poll of the gateway's log after the direct reply in 29 checks, 0.05 to 0.07 s later, and at the second poll, 0.63 s later, in one. Those times are the polls' own durations, upper bounds on the delay, not the delay itself.
 5. vLLM's process group on `e0` killed: the stand-in's container restarted in place (restart count 0 to 1) and was Ready again; the gateway logged `Unsubscribed from KV events for pod default/modal-e0`, then `Subscribed` for it.
 
 **Found**
@@ -637,11 +683,11 @@ Item 3 of `docs/design.md`, section 5.9 (P4a). A check of the setup, not a resul
 
 **Cost**
 
-- $0.97 on Modal's billing report for the app (L4 $0.87, network egress $0.07, memory $0.02, CPU $0.01). No other GPU use in this project so far.
+- $0.97 on Modal's billing report for the app (L4 $0.87, network egress $0.07, memory $0.02, CPU $0.01).
 
 **Failed attempts**
 
-- A review before the first run found twelve problems in the spike's code, all fixed before it ran. Among them:
+- Twelve problems in the spike's code were found and fixed before it ran. Among them:
   - a kill that reached only vLLM's parent process, which could have left a crash loop on both GPUs;
   - Modal's need for `python` on PATH in a registry image;
   - a stand-in that restarted on one failed probe;
@@ -679,7 +725,7 @@ The reset's stale route of the eviction results (entry below), taken through sec
 - `repro/reset-idle-engine/repro.sh`:
   1. sends a new prompt twice through the gateway, and stops unless the second request reused the first one's prefix on the same pod (A);
   2. resets A's prefix cache with `POST /reset_prefix_cache`, from inside the pod, and stops unless the answer is `{"success":true}`;
-  3. 13 s later, with no request through the gateway in between, sends the prompt again (request 3), and 3 s after that once more (request 4).
+  3. about 13 s later (14 s with `MODE=control`), with no request through the gateway in between, sends the prompt again (request 3), and about 6 s after that once more (request 4). (Corrected: this said 13 s and 3 s; reading request 3's scores takes 2 s before the 3 s pause.)
 - With `MODE=control`, one unrelated request goes straight to A's engine 10 s after the reset. By reading vLLM, it makes A run a scheduler step, which publishes `AllBlocksCleared`; the eviction runs (entry below) saw that event arrive in the batch of the step that followed a reset.
 - It prints, for each request, the pod it went to, `cached_tokens`, and the router's raw prefix-cache and load-balance scores per pod. A run whose reset failed, whose request 2 missed, or whose request 3 has no prefix-cache score for A is reported as inconclusive.
 - Setup: AIBrix `1d3b1b00` (gateway image ID `1e0e4450bb2a`), `cluster/aibrix-kvsync-blend` (default auto-blend, `-vmodule=router=4`); the two vLLM 0.34.0 CPU engines of `cluster/vllm` (SmolLM2-135M-Instruct) with `VLLM_SERVER_DEV_MODE=1` added (`kubectl set env`, removed afterwards). kind `v1.32.0`, one node. No GPU.
@@ -693,7 +739,7 @@ The reset's stale route of the eviction results (entry below), taken through sec
 - Both pods' raw load-balance score was 0 on every request, so on request 3 of the stale runs the prefix-cache score alone decided the route.
 - So at `1d3b1b00` the reproduction of #2287 still routes the first request after a reset of an awake, idle engine to that engine on its old entries. After that request the view is right again (request 4), and one request to the engine beforehand is enough to clear the entries (control).
 - In these runs the other pod never held the prompt, so the stale route cost no extra miss: request 3 had nothing to reuse on either pod. A case where another pod holds the prefix, a mis-route, was not run.
-- An earlier version of the script ran three times in each mode at 22:14Z to 22:17Z with the same outcome (stale: 3 of 3; control: 3 of 3, request 3 routed to the other pod each time). It did not check that the reset succeeded or that request 2 hit, and its control waited 13 s instead of the stale mode's 10 s. A review found these gaps; the script was fixed and run again.
+- An earlier version of the script ran three times in each mode at 22:14Z to 22:17Z with the same outcome (stale: 3 of 3; control: 3 of 3, request 3 routed to the other pod each time). It did not check that the reset succeeded or that request 2 hit, and its control waited 13 s instead of the stale mode's 10 s. The script was fixed for these gaps and run again.
 
 **Not verified**
 
@@ -769,7 +815,7 @@ The code of `docs/design.md`, section 5.10. No result yet: the runs below are sm
 **Found while building**
 
 - vLLM 0.34.0 sends block hashes as integers: the low 64 bits of its `sha256` hash, unless `VLLM_KV_EVENTS_USE_INT_BLOCK_HASHES=0` (`maybe_convert_block_hash`, `vllm/v1/core/kv_cache_utils.py`). Section 5.10 now says so.
-- A review of the code against section 5.10 found twelve problems, all fixed before the smoke runs below:
+- Twelve problems in the code, found by checking it against section 5.10, were fixed before the smoke runs below:
   - The gateway's log was not kept, so no run could be checked again.
   - An exception lost the whole run.
   - The gateway image was checked against the checkout's HEAD instead of the pin.
@@ -788,7 +834,7 @@ The code of `docs/design.md`, section 5.10. No result yet: the runs below are sm
 - All four valid. The subscriber's `h` on the serving pod equalled the engine's `cached_tokens` on every request, the fills' included.
 - `evict` (seeds 90 and 92): the stopping rule was met after 13 and 20 fill prompts of about 310 tokens. The probes fell into all three groups.
 - `evict-reset` (seeds 91 and 93): the reset answered success; `AllBlocksCleared` arrived in the victim's batch 5, published with the first probe routed to it.
-- Seeds 92 and 93 ran with the code as committed; 90 and 91 before the review's fixes.
+- Seeds 92 and 93 ran with the code as committed; 90 and 91 before those fixes.
 
 **Next**
 
@@ -920,7 +966,7 @@ A machine with two GPUs, or two machines with one each, would let the laptop's s
 
 **Failed attempts**
 
-- The first workflow used `astral-sh/setup-uv@v10`. setup-uv publishes no major-version tags since v8, so the reference cannot resolve. It is pinned to `v10.4.2` now. This was found by review before anything was pushed.
+- The first workflow used `astral-sh/setup-uv@v10`. setup-uv publishes no major-version tags since v8, so the reference cannot resolve. It is pinned to `v10.4.2` now. This was found before anything was pushed.
 
 **Not verified**
 
