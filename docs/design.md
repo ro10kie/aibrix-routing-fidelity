@@ -1429,11 +1429,11 @@ Recommendation: (a).
 
 ### 5.14 The half-open subscription: a partition as the trigger
 
-Status: **confirmed on 2026-12-08: P-A (a), P-B (a).** The reproduction of section 7 makes the half-open state with a `REJECT` rule that resets the engine's end inside its own namespace. That is a construction: an issue would be asked how the state arises in a real cluster. This section proposes a trigger that a real cluster has: a network partition between the gateway and an engine that lasts longer than the engine's TCP retransmission timeout, while the engine publishes.
+Status: **confirmed on 2026-12-08: P-A (a), P-B (a). Run on 2026-12-08:** the half-open state arose in 3 of 3 `partition` runs and in the run at the default `tcp_retries2`; 3 of 3 controls recovered (`WORKLOG.md`). The reproduction of section 7 makes the half-open state with a `REJECT` rule that resets the engine's end inside its own namespace. That is a construction: an issue would be asked how the state arises in a real cluster. This section proposes a trigger that a real cluster has: a network partition between the gateway and an engine that lasts longer than the engine's TCP retransmission timeout, while the engine publishes.
 
 **What was read and checked first.** Linux `v7.0` source, against the node's kernel `7.0.14-linuxkit`.
 
-- *When TCP gives up.* An established connection whose retransmissions stay unacknowledged is closed when `retransmits_timed_out` says so (`tcp_write_timeout`, `net/ipv4/tcp_timer.c`). The limit is `tcp_retries2`, turned into a time by `tcp_model_timeout`: N retransmissions from an initial RTO of `TCP_RTO_MIN` (200 ms), doubling up to `TCP_RTO_MAX` (120 s). The default, 15 (`TCP_RETR2`, `include/net/tcp.h`), gives 924.6 s as a lower bound; TCP times out at the first RTO beyond it (`Documentation/networking/ip-sysctl.rst`). A socket option `TCP_USER_TIMEOUT` would override it; vLLM's publisher sets no such option (section 5.13).
+- *When TCP gives up.* An established connection whose retransmissions stay unacknowledged is closed when `retransmits_timed_out` says so (`tcp_write_timeout`, `net/ipv4/tcp_timer.c`). The limit is `tcp_retries2`, turned into a time by `tcp_model_timeout`: N retransmissions from an initial RTO of `TCP_RTO_MIN` (200 ms), doubling up to the socket's maximum RTO (`tcp_rto_max`, from the per-namespace `tcp_rto_max_ms`, 120 s by default). The default, 15 (`TCP_RETR2`, `include/net/tcp.h`), gives 924.6 s as a lower bound; TCP times out at the first RTO beyond it (`Documentation/networking/ip-sysctl.rst`). A socket option `TCP_USER_TIMEOUT` would override it; vLLM's publisher sets no such option (section 5.13).
 - *What giving up sends.* `tcp_write_err` calls `tcp_done_with_error` (`net/ipv4/tcp_input.c`), which purges the write queue and moves the socket to `CLOSE`. No reset is sent; during a partition none would arrive anyway.
 - *Per pod.* `tcp_retries2` is in `ipv4_net_table` (`net/ipv4/sysctl_net_ipv4.c`), so each network namespace has its own value, and the timer reads it from the socket's namespace when it fires. It can be lowered in the engine pod's namespace alone. On the node it is 15.
 - *What the gateway sees.* By section 5.13: the SUB socket sends nothing, and neither end sets heartbeats or keepalive. So after the engine's end closes, nothing tells the gateway's end, and the state is the one the `REJECT` rule made.
@@ -1449,7 +1449,7 @@ Afterwards `tcp_retries2` is set back to the value it had, whatever happens.
 
 The two modes differ only in `tcp_retries2`; the partition, its length and the requests are the same:
 
-- `partition`: `tcp_retries2` 5, `HOLD_S` 60. By `tcp_model_timeout`, the lower bound is 12.6 s, and with the RTO at its 200 ms minimum the retransmissions go at 0.2, 0.6, 1.4, 3.0, 6.2, 12.6 and 25.4 s, so the engine's end closes between about 13 and 26 s into the partition.
+- `partition`: `tcp_retries2` 5, `HOLD_S` 60. By `tcp_model_timeout`, the lower bound is 12.6 s after the first unacknowledged send: with the RTO at its 200 ms minimum the retransmissions go at 0.2, 0.6, 1.4, 3.0, 6.2 and 12.6 s, and the expiry at 12.6 s closes the connection. A larger RTO moves it later.
 - `partition-control`: `tcp_retries2` left at 15, `HOLD_S` 60. The engine keeps retransmitting. Its next retransmission after the lift comes, by the same arithmetic, about 102 s into the partition, so about 42 s after the lift; step 3 waits for it.
 
 **What counts**, per run.
@@ -1508,7 +1508,7 @@ Candidate defects, found by source reading at `5eb34877ee63`. Checkpoint 1 verif
     - observed: at least 2 min 43 s;
     - in the lost-event runs (section 5.13): 12 over-estimates in 24 probes of `halfopen`.
   - Reproduced by `repro/halfopen-subscriber/repro.sh`: in 3 of 3 runs the gateway processed no batch from the engine after the rule, and 3 of 3 controls recovered (`WORKLOG.md`, 2026-12-08).
-  - The half-open state was made by an `iptables` rule. How it arises in real clusters is open.
+  - The half-open state was first made by an `iptables` `REJECT` rule. It also arises from a network partition between the gateway and the engine that outlasts the engine's TCP retransmission timeout while it publishes (section 5.14): 3 of 3 runs with the engine's `tcp_retries2` at 5, 1 of 1 at the default 15 (the engine's end was gone by 954 s), and 3 of 3 controls, at 15 with a 60 s partition, recovered (`WORKLOG.md`, 2026-12-08). How often such partitions happen in real clusters is open.
   - No duplicate found in AIBrix or vLLM. Not filed yet.
 
 - **Status 2026-12-07: a reset of an awake, idle engine's prefix cache leaves its old entries in the KV-sync index until a request reaches the engine.** Found in the eviction results (section 5.10) and reproduced by `repro/reset-idle-engine/repro.sh`: 3 of 3 runs stale, 3 of 3 controls not (`WORKLOG.md`, 2026-12-07). It is the reproduction of the closed #2287, whose fixes cover the event and sleep but not a reset of an awake engine that then stays idle. No duplicate found. Not filed yet; to be filed later, as a new issue that refers to #2287 or as a request to reopen it.

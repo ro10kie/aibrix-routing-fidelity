@@ -2,6 +2,80 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-08 — The half-open subscription arises from a network partition
+
+The reproduction of the entry below made the half-open state with a `REJECT` rule. This entry makes it with a network partition that outlasts the engine's TCP retransmission timeout while the engine publishes (`docs/design.md`, section 5.14).
+
+**What was read first** (Linux `v7.0` source; the node runs `7.0.14-linuxkit`)
+
+- An established connection whose retransmissions stay unacknowledged is closed when `retransmits_timed_out` says so (`tcp_write_timeout`, `net/ipv4/tcp_timer.c`).
+  - The limit is `tcp_retries2`. `tcp_model_timeout` turns it into a time: retransmissions from an initial RTO of 200 ms, doubling up to the maximum RTO (`tcp_rto_max_ms`, 120 s by default; its value in A's namespace was not recorded).
+  - The default, 15, gives 924.6 s, which `Documentation/networking/ip-sysctl.rst` calls a lower bound for the effective timeout.
+- On the timeout, `tcp_write_err` calls `tcp_done_with_error` (`net/ipv4/tcp_input.c`). That purges the write queue and closes the socket; it sends nothing to the peer.
+- `tcp_retries2` is in `ipv4_net_table` (`net/ipv4/sysctl_net_ipv4.c`), so it is set per network namespace. The node and engine pod A had 15; the other engine pod's value was not read.
+
+**Method**
+
+- Script: `repro/halfopen-subscriber/repro.sh` at `baaa57c`, new modes `partition` and `partition-control`.
+- Step 2 of the existing script is replaced by these steps:
+  1. In engine pod A's network namespace: `INPUT -s <gateway> -j DROP` and `OUTPUT -d <gateway> -j DROP`. That cuts all traffic between the gateway pod and A, both ways.
+  2. Prompt 2 goes straight to A's engine (through `kubectl exec`, which the rules do not touch), so A publishes its events while the partition holds.
+  3. After 60 s (the lifts came 60 to 62 s in), both rules come out. The script then waits up to 90 s for the gateway to process a batch from A.
+  4. Steps 3 and 4 run as before.
+- The two modes differ only in A's `tcp_retries2`:
+  - `partition`: 5 while the partition holds, then set back to 15;
+  - `partition-control`: left at 15.
+- A seventh run, `partition` with `RETRIES2=15 HOLD_S=until-closed`, used the default value and held the partition until A's end of the connection closed.
+- New checks stop a run as inconclusive if:
+  - rules are left in A's namespace, or A's `tcp_retries2` differs from the node's;
+  - the gateway logged no processed batch from A in step 1;
+  - A's engine container restarts during the run.
+  - In `partition`, A's end still has the connection at the lift. In `partition-control`, A's end has lost it, or no batch from A is processed in the 90 s.
+- In `partition`, a gateway end that changed from step 0, or a `Missed`, replay or reconnect line for A, makes the result `mixed` instead of "no events received".
+- Setup as in the entry below: kind, one node running Kubernetes `v1.32.0` in Docker Desktop's VM. No GPU.
+  - Engines: `cluster/vllm/vllm.yaml`, vLLM 0.34.0 CPU, SmolLM2-135M-Instruct, two replicas.
+  - Gateway: AIBrix `1d3b1b00` (image ID `1e0e4450bb2a`), on `cluster/aibrix-kvsync-blend-v5`.
+  - The gateway was restarted before each run, and put back on `cluster/aibrix-kvsync` afterwards.
+- Commands: `KCTX=kind-aibrix-rf MODE=<partition|partition-control> repro/halfopen-subscriber/repro.sh`, 3 of each, alternating, 13:42Z to 14:13Z. Then `KCTX=kind-aibrix-rf MODE=partition RETRIES2=15 HOLD_S=until-closed repro/halfopen-subscriber/repro.sh`, 14:13Z to 14:33Z.
+- Output: `runs/20261208T1342*` to `T1413*`, `-repro-halfopen-<partition|partition-control|partition-default>.txt` (not committed).
+- Smoke runs, one of each mode at 13:24Z and 13:30Z, came out the same way. They are not counted.
+- In every run: 0 gateway and 0 engine restarts; A's `tcp_retries2` was 15 afterwards and no rules were left.
+
+| Mode | Runs | A's end at the lift | The gateway's end | Batches from A processed after the partition began | Steps 3 and 4: A's score | Result |
+|---|---|---|---|---|---|---|
+| partition (`tcp_retries2` 5, 60 s) | 3 | gone in 3 of 3 | unchanged from step 0 (same local port) to the end, 3 of 3 | 0 in 3 of 3 | 0 and 0 in 3 of 3 | no events received, 3 of 3 |
+| partition-control (15, 60 s) | 3 | open in 3 of 3 | unchanged, 3 of 3 | 3 in 3 of 3; the first within 51, 51 and 56 s of the lift | 100 and 100 in 3 of 3 | events received, 3 of 3 |
+| partition, default (15, until A's end closed) | 1 | gone by 954 s | unchanged | 0 | 0 and 0 | no events received |
+
+- In every run A's engine held prompts 3 and 4: 896 cached tokens on the second direct request.
+- *Routing.* With A scored 0, requests in steps 3 and 4 went to the other pod and reused nothing (`cached_tokens` 0) in 4 of 6 for the three runs at 5 (the other 2, both in the 13:52Z run, went to A) and in 2 of 2 for the run at the default.
+- No run logged a `Missed`, replay or reconnect line for A.
+
+**Timing against the source**
+
+- *partition-control.* With the RTO at its minimum, the retransmission after the lift is due 102.2 s after the first unacknowledged send. Prompt 2's direct requests had finished 8, 2 and 2 s into the partition and the lifts came at 61, 60 and 60 s, so it was due at the latest 49.2, 44.2 and 44.2 s after the lift. The first batch was seen within 51, 51 and 56 s; the script polls every 5 s, so these are upper bounds. In the third control (the 14:08Z run) it was seen between about 50 and 56 s, later than the 44.2 s the minimum RTO allows. That delay goes the same way as the default run's below.
+- *partition at the default.* The script polls A's end about every 5 s; it was still open at the poll before 954 s and gone at 954 s.
+  - That is above the 924.6 s lower bound, by about 24 to 29 s. With every RTO at its minimum, the expiry at 924.6 s after the first unacknowledged send would close the connection; prompt 2 had finished 1 s into the partition, so that explains at most about 1 s.
+  - The rest of the gap was not traced. A base RTO somewhat above its 200 ms minimum is a candidate; it was not measured.
+- *partition at 5.* Only "closed before the lift at 60 to 62 s" was recorded, not the moment; by the source it is no earlier than 12.6 s after the first unacknowledged send.
+
+**What this shows**
+
+- A partition between the gateway and an engine that outlasts the engine's TCP retransmission timeout, while the engine publishes, leaves the same half-open subscription as the `REJECT` rule. At the default `tcp_retries2` that took a partition of about 16 minutes.
+- The same partition with the engine still retransmitting at the lift recovers by itself.
+- No rule resets or closes the connection. That the engine's own TCP closed its end on the retransmission timeout is inferred from the timing and from the contrast between 5 and 15; the kernel's counter of such aborts (`TcpExtTCPAbortOnTimeout`, incremented by `tcp_write_err`) was not read.
+
+**Not covered**
+
+- Partitions between nodes: the kind cluster has one node, so the partition is between two pods' namespaces on it.
+- How often partitions of this length happen in real clusters.
+- One run at the default `tcp_retries2`, not three.
+- Whether ZMQ heartbeats on the gateway's SUB socket would detect it. Not tried.
+
+**Next**
+
+- Draft the issue, with the partition as the trigger and the `REJECT` rule as the minimal reproduction.
+
 ## 2026-12-08 — The half-open subscription: minimal reproduction and duplicate search
 
 The `halfopen` finding of the lost-event runs (entry below), taken through section 5.3's step: a minimal reproduction with one control, and a duplicate search.
