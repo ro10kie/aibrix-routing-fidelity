@@ -1427,6 +1427,71 @@ Recommendation: (a).
 - Restarting or deleting the gateway pod to lose batches. A new gateway subscribes again and replays from sequence 0, so it loses nothing the replay buffer holds.
 - The relay of section 5.9, P2 (b). It stays the fallback, if a blackout shows something it cannot explain.
 
+### 5.14 The half-open subscription: a partition as the trigger
+
+Status: **confirmed on 2026-12-08: P-A (a), P-B (a).** The reproduction of section 7 makes the half-open state with a `REJECT` rule that resets the engine's end inside its own namespace. That is a construction: an issue would be asked how the state arises in a real cluster. This section proposes a trigger that a real cluster has: a network partition between the gateway and an engine that lasts longer than the engine's TCP retransmission timeout, while the engine publishes.
+
+**What was read and checked first.** Linux `v7.0` source, against the node's kernel `7.0.14-linuxkit`.
+
+- *When TCP gives up.* An established connection whose retransmissions stay unacknowledged is closed when `retransmits_timed_out` says so (`tcp_write_timeout`, `net/ipv4/tcp_timer.c`). The limit is `tcp_retries2`, turned into a time by `tcp_model_timeout`: N retransmissions from an initial RTO of `TCP_RTO_MIN` (200 ms), doubling up to `TCP_RTO_MAX` (120 s). The default, 15 (`TCP_RETR2`, `include/net/tcp.h`), gives 924.6 s as a lower bound; TCP times out at the first RTO beyond it (`Documentation/networking/ip-sysctl.rst`). A socket option `TCP_USER_TIMEOUT` would override it; vLLM's publisher sets no such option (section 5.13).
+- *What giving up sends.* `tcp_write_err` calls `tcp_done_with_error` (`net/ipv4/tcp_input.c`), which purges the write queue and moves the socket to `CLOSE`. No reset is sent; during a partition none would arrive anyway.
+- *Per pod.* `tcp_retries2` is in `ipv4_net_table` (`net/ipv4/sysctl_net_ipv4.c`), so each network namespace has its own value, and the timer reads it from the socket's namespace when it fires. It can be lowered in the engine pod's namespace alone. On the node it is 15.
+- *What the gateway sees.* By section 5.13: the SUB socket sends nothing, and neither end sets heartbeats or keepalive. So after the engine's end closes, nothing tells the gateway's end, and the state is the one the `REJECT` rule made.
+
+**Steps** (new modes of `repro/halfopen-subscriber/repro.sh`; steps 1, 3 and 4 and the checks of the existing modes stay as they are):
+
+1. As now: KV-event sync works, A scores 100.
+2. Set A's `tcp_retries2` (below). Then partition: `DROP` every packet between the gateway pod's IP and A, in both directions, in A's namespace (`INPUT -s <gateway>` and `OUTPUT -d <gateway>`). Send prompt 2 straight to A, so its engine publishes while the partition holds. Hold the partition for `HOLD_S`, then record each end's connections to 5557 and remove both rules.
+3. Wait until the gateway logs a processed batch from A, at most 90 s.
+4. Steps 3 and 4 of the existing script.
+
+Afterwards `tcp_retries2` is set back to the value it had, whatever happens.
+
+The two modes differ only in `tcp_retries2`; the partition, its length and the requests are the same:
+
+- `partition`: `tcp_retries2` 5, `HOLD_S` 60. By `tcp_model_timeout`, the lower bound is 12.6 s, and with the RTO at its 200 ms minimum the retransmissions go at 0.2, 0.6, 1.4, 3.0, 6.2, 12.6 and 25.4 s, so the engine's end closes between about 13 and 26 s into the partition.
+- `partition-control`: `tcp_retries2` left at 15, `HOLD_S` 60. The engine keeps retransmitting. Its next retransmission after the lift comes, by the same arithmetic, about 102 s into the partition, so about 42 s after the lift; step 3 waits for it.
+
+**What counts**, per run.
+
+- *Inconclusive* if any check of the existing script fails, and:
+  - `partition`: A's end still has the connection when the partition is lifted;
+  - `partition-control`: A's end has lost the connection when the partition is lifted, or no batch from A is processed in step 3's 90 s.
+- *Reproduced* (`partition`): A's end has no connection at the lift; the gateway's end keeps the same local port to the end; A scores 0 in steps 3 and 4, while its engine holds the prompts; the gateway processes no batch from A after the partition began and logs no `Missed` or reconnect line for A.
+- *Recovered* (`partition-control`): A scores 100 in steps 3 and 4.
+
+**Runs.** Smoke runs first, one of each mode; they are not results and check the timing above. Then 3 of each mode, alternated, with the gateway restarted before each run, as before. About 6 minutes a run; no GPU.
+
+**P-A. How the engine is made to give up.**
+
+| Option | For | Against |
+|---|---|---|
+| (a) `tcp_retries2` 5 for the 3 + 3 runs, then one more `partition` run at the default 15, the partition held until A's end closes (at most 20 minutes) | The paired runs are quick and differ in one value. The extra run shows the state arises with no tuning at all, from a partition of about 16 minutes, which answers "you lowered a sysctl" | About 25 more minutes. One run at the default, not three |
+| (b) `tcp_retries2` 5 only | Quickest | An issue has to say the timeout was lowered; the default case stays an argument from the kernel source |
+| (c) The default 15 only, for all runs | No tuning anywhere | Each `partition` run holds the partition for about 16 minutes and the control must then be redesigned: about 2 hours |
+
+Recommendation: (a).
+
+**P-B. What the partition cuts.**
+
+| Option | For | Against |
+|---|---|---|
+| (a) All traffic between the gateway pod and A | What a real partition does. The control has the same partition, so any effect on the gateway's other traffic to A (metrics, for instance) shows in both modes | The gateway's HTTP traffic to A also stalls for a minute; if that changes routing, the control shows it but the cause takes reading |
+| (b) Port 5557 only | Touches nothing but the subscription | Less like a real partition: an issue would have to explain why only one port fails |
+
+Recommendation: (a).
+
+**Not covered.**
+
+- Partitions between nodes: the kind cluster has one node, so the partition is made between two pods' namespaces on it.
+- The gateway giving up first: it sends nothing, so its TCP has nothing to retransmit and never times out.
+- How often partitions longer than the engine's timeout happen in real clusters.
+
+**Rejected alternatives.**
+
+- `DROP` without lowering `tcp_retries2` and a short partition: TCP delivers after the lift and nothing is lost (section 4, E2). That is the control.
+- Killing the engine's process: the kernel closes its sockets and sends a reset or FIN, which reaches the gateway, and the restart path is a different defect (#3728).
+
 ## 6. Risks
 
 - The KV-event area is crowded and was recently hardened. Merged fixes include duplicate batches and publisher restarts (#3140), sequence-gap replay (#3203, #3385), late events for evicted indexes (#3114), and stale prefix matches (#3125). Fault-only defects may be rarer than the plan assumed. The decision point at the end of checkpoint 1 (fallback to llm-d-router) covers this.
