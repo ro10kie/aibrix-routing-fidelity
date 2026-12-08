@@ -908,6 +908,8 @@ Decision: the four leads stay on hold, and none is part of checkpoint 2. Their t
 8. P4: the validation on GPU engines, if the spike allows it. 1.5 to 2 days.
 9. P5: the two profiles, and an issue if they show a cost. Half a day. The change and its benchmark come after `triage/accepted`: about a day, at a time this plan does not fix.
 
+*Changed on 2026-12-08:* item 8 is taken before item 5. Its protocol is section 5.12.
+
 In all about 7 to 9 days up to item 9's issue. The draft of item 7 is updated with the numbers of items 8 and 9.
 
 What is confirmed before any number: for P2 to P5, the scenario or benchmark, what is compared, and what counts as a divergence or a result, written in this section or a section of its own first (eviction: section 5.10).
@@ -1157,6 +1159,123 @@ The warm case stands for any request whose prefix one pod holds, a later turn of
 - Resetting the engine's cache before each cold request: it needs development mode, fails while blocks are held, and would also wipe the primed prefixes. The salt needs none of that.
 - Pinning `max_num_batched_tokens` to the longest prompt: it would remove the chunk steps, but the defaults are what a deployment runs.
 - A single warm and cold request per length: one request's time varies; 30 pairs give a median and an interval.
+
+### 5.12 Validation on GPU engines: the protocol
+
+Status: **proposed on 2026-12-08; not confirmed.** Item 8 of section 5.9, taken before item 5 (lost events). The choices V-A to V-C are open. The rest is written for the recommended choices.
+
+**What it answers.** Whether the laptop's results hold when the engines are vLLM on GPUs, reached through the setup of the Modal spike (section 5.9, P4a). A result is either the same classification as on the laptop or a difference, reported with its runs. Nothing is tuned to make the two agree.
+
+**What differs from the laptop, by reading.** vLLM 0.34.0, read in the package of `vllm/vllm-openai-cpu:v0.34.0-arm64`, which carries the same configuration and scheduler code as the CUDA image.
+
+- *Async scheduling.*
+  - The CPU platform turns it off (`vllm/platforms/cpu.py`, line 347). On CUDA it is on unless an option rules it out (`vllm/config/vllm.py`, from line 1610).
+  - With it on, the scheduler plans step N+1 before it processes the output of step N. The KV events are taken when an output is processed (`update_from_output`, `vllm/v1/core/sched/scheduler.py`, line 2690).
+  - Section 5.10 relied on the CPU order: a step's batch is handed to the publisher before that step's outputs. On a GPU, a batch could follow the reply.
+  - Before each request, the subscriber's quiet wait and its replay check still capture such a batch. Gateway lag shows whether the gateway had it. This is the main thing the CPU runs could not test. Not run yet.
+- *KV block size.* 64 tokens on the L4 (`WORKLOG.md`, 2026-12-07, spike), 128 on the CPU engines. The harness reads it from `vllm:cache_config_info`. Every rule that names 128 (sections 5.10 and 4) uses the engine's block size instead.
+- *Attention kernels and CUDA graphs.* Not read. By inference they do not touch the prefix cache's bookkeeping, which is the block pool's.
+- *The restart.* It is the stand-in's approximation (section 5.9, P4a; spike criterion 5).
+
+**V-A. Which scenarios run now.** Lost events (item 5) are not built yet.
+
+| Option | For | Against |
+|---|---|---|
+| (a) Restart, `evict` and `evict-reset` now. Lost events run on GPU engines in a second, short Modal session after item 5 is built | The GPU work that can run now is done now. Each scenario is checked on GPU | Two GPU sessions. The second one has its own setup, about half an hour, and its own cost, estimated at $1 to $2 |
+| (b) The same three now. Lost events run on the laptop only | One GPU session | Lost events, the fault that finding 3 of section 5.9 points to, would not be checked on GPU engines. Narrower than section 2 |
+| (c) Build item 5 first, then run all four on GPU together | One GPU session with every scenario | The GPU work waits for item 5, 1 to 1.5 days |
+
+Recommendation: (a).
+
+**V-B. The engines.**
+
+| Option | For | Against |
+|---|---|---|
+| (a) As on the laptop: SmolLM2-135M-Instruct, `--block-size 128`, `--num-gpu-blocks-override=64` | Only the device differs | Not a GPU default. Whether the L4's attention backend accepts 128-token blocks for this model was not checked. Async scheduling is still on |
+| (b) SmolLM2-135M-Instruct with the GPU's defaults (64-token blocks, async scheduling), `--num-gpu-blocks-override=128`: 8,192 tokens, as on the laptop | What a GPU deployment runs by default. The cache holds as many tokens as on the laptop. A restart takes the time of a small model | The block size differs from the laptop's, so per-block counts are not comparable one for one. The classification is |
+| (c) Qwen2.5-7B-Instruct with the GPU's defaults, as in section 5.11 | A model of a size that is deployed | Each restart reloads 15 GB of weights, minutes per run. Its tokenizer differs, so the prompts change. The question is about the gateway's bookkeeping, which the model's size does not enter |
+
+Recommendation: (b).
+
+**V-C. The cache reset on a public tunnel.**
+
+- `evict-reset` needs `POST /reset_prefix_cache`, which vLLM serves only with `VLLM_SERVER_DEV_MODE=1`.
+- Development mode also serves sleep, server info and a collective RPC router that calls methods on the engine's workers (`register_vllm_dev_api_routers`, `vllm/entrypoints/serve/__init__.py`), and the RL routers (`vllm/entrypoints/launchers/api_server/routers.py`, line 46).
+- On the laptop these stay inside the cluster. On Modal, port 8000 is a public, unencrypted tunnel.
+
+| Option | For | Against |
+|---|---|---|
+| (a) vLLM listens on 127.0.0.1:8001. A small proxy in the same container listens on 8000 and forwards only the paths the gateway and the harness use: `/health`, `/metrics`, `/v1/models`, `/v1/chat/completions` and `/tokenize`. It answers 403 to anything else. The reset is a command through the `modal.Dict`, which the container sends to localhost | Nothing of development mode is reachable from outside | A hop for HTTP that no deployment has. It carries no events: the ZMQ ports stay direct. Some code, with its tests |
+| (b) Development mode on the public tunnel while the runs last | No new code | For about two hours, anyone who finds the host and port can call the RPC router |
+| (c) `evict-reset` is not run on GPU | No exposure, no code | The reset gap, the finding to be filed after #2287, is not checked on GPU engines |
+
+Recommendation: (a).
+
+**Setup.**
+
+- *Engines.*
+  - Two engines on Modal, one per L4 (P4b). Image `vllm/vllm-openai:v0.34.0`, pinned by its digest as in section 5.11.
+  - Model `HuggingFaceTB/SmolLM2-135M-Instruct` at a revision pinned in the code, served as `smollm2-135m`. Maximum model length 2048.
+  - `--enable-prompt-tokens-details`, the KV-event configuration of the spike, and `--num-gpu-blocks-override=128`.
+  - `harness/modal_engines.py` gains the proxy (V-C) and a `reset` command. `kill` and `stop` stay as they are.
+- *Cluster.*
+  - The stand-in pods of the spike. The local CPU engines are scaled to 0 for the runs and back after them.
+  - The gateway runs `cluster/aibrix-kvsync-blend-v5` at the pin `1d3b1b00`, with the image ID check of section 5.10.
+- *Before each run.* Both stand-in pods are deleted. Both engines get `kill`, which restarts vLLM with an empty cache and a publisher that starts again at sequence 0. Once both answer `/health` through their tunnels, the stand-ins are created again. The run starts when both are Ready and the gateway has logged `Subscribed` and `Replayed 0 event batches from seq 0` for both. This replaces "both engine pods recreated" of sections 5.7 and 5.10: the stand-ins are new pods with new UIDs, and the engines' caches are empty.
+
+**Scenario `restart`.** Seeds 0, 1 and 2.
+
+- It is the sequential scenario of section 5.7, V1, with the fault replaced by `kill` of vLLM's process group on the engine behind the pod that served prefix 0.
+- What is compared is unchanged: `G` against `E` (types 1 and 2), what counts as stale, the stale scores, and the log pattern of arm `H` (sections 5.7 and 5.8).
+- Changes:
+  - *The fault check.* The faulted stand-in's `restartCount` rose by exactly one, with the same UID and IP. Its engine's record shows one `killed` and no exit it was not told of. The other stand-in and its engine did not restart.
+  - *The restart boundary.* `startedAt` of the stand-in's restarted container. The "after" phase starts once that container has started and the pod is Ready.
+- Expected, as in arm `H`: `Unsubscribed` when the update with the new `restartCount` arrives; `Subscribed` and `Replayed N event batches from seq 0` once the pod is Ready; no stale request.
+- The laptop's runs to compare with are arm `H` of section 5.7, V1, at `c0aa8a82`. That is `1ec8682d` plus the fix. Between it and the pin, the KV-event code changed only by the fix as merged (section 5.9, P1 (b)).
+
+**Scenarios `evict` and `evict-reset`.** Seeds 0, 1 and 2 each. As in section 5.10, with these changes:
+
+- The engines are as above: 128 blocks of 64 tokens. The validity check "logs show `num_gpu_blocks_override=64`" becomes: `vllm:cache_config_info` gives `num_gpu_blocks` 128 and `block_size` 64.
+- The fill's stopping rule and its cap of 40 prompts stay. The estimate of how many fill prompts it takes is not carried over.
+- The reset is the `reset` command. The reply the container gets from vLLM must be `{"success":true}`, and it is recorded.
+- The subscriber connects through `kubectl port-forward` to ports 5557 and 5558 of the stand-in pods, and so through socat and the tunnels. The run is valid only if it received every batch from sequence 0 with no gap, and every replay it asked for returned only the end marker, as before.
+- "No engine container restarted" becomes: neither stand-in restarted, and neither engine's record shows a restart during the run.
+- The laptop's runs to compare with are those of `WORKLOG.md`, 2026-12-07, "Eviction results", at the same pin.
+
+**What counts as validated.** For each scenario, a table from a script sets the GPU runs' counts next to the laptop's runs, by scenario. What the laptop showed:
+
+- `restart` (arm `H`): no stale request, and the `H` log pattern.
+- `evict`: no divergence of any type and no lag in 24 probes.
+- `evict-reset`: exactly one over-estimate per run, on the first probe routed to the reset pod, corrected by that probe's `AllBlocksCleared`.
+
+A valid GPU run that classifies differently is reported as a difference and looked into before anything is concluded from it. A run that fails a validity check is a failed run, repeated with seed 3, then 4, at most twice per scenario, as before.
+
+**Does the GPU limit the runs (P4b).** In the smoke run, the harness records for each request the engine's time (`--enable-per-request-metrics`, as in section 5.11) and the request's whole time at the harness. If the engine's share is under half, the GPU is not what limits the runs, and they stay on L4.
+
+**Cost and time.**
+
+- Smoke runs, the nine runs, and up to six repeats. Estimated at 2 to 3 hours with both containers up, which is about $3 to $5 at the spike's rate of $0.97 for 45 minutes. An estimate.
+- Spent so far in checkpoint 2: $2.44 of $60.
+- Containers are started only for a session of runs and stopped at its end, as in the spike. The function's timeout bounds them.
+
+**Not covered.**
+
+- Lost events: V-A.
+- An engine container restarting in its pod, as on the laptop. That waits for a GPU machine (section 5.9, P4a).
+- The concurrent scenarios (`burst`, `stream`, `idle`, `load`). What they measure is a window in time, and timings through the tunnels are not usable (section 5.9, P4a).
+- Three or more engines.
+
+**Order.**
+
+1. The engine container's proxy and `reset` command, with tests.
+2. In the harness: engines on Modal behind the scenarios, that is, the restart by `kill`, the reset by command, and the stand-ins' life cycle per run.
+3. A smoke run, which is not a result, including the timing above.
+4. A fresh-context review.
+5. The nine runs, after an explicit go-ahead.
+6. The comparison table script.
+7. The cluster put back as `cluster/vllm/up.sh` leaves it, and the containers stopped.
+
+**Rejected alternatives.** Each is in the tables above. Also rejected: running the GPU validation through the gateway with timings. As in section 5.9, the path crosses the internet.
 
 ## 6. Risks
 
