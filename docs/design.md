@@ -1277,6 +1277,141 @@ A valid GPU run that classifies differently is reported as a difference and look
 
 **Rejected alternatives.** Each is in the tables above. Also rejected: running the GPU validation through the gateway with timings. As in section 5.9, the path crosses the internet.
 
+### 5.13 Lost events: the protocol
+
+Status: **proposed on 2026-12-08; not confirmed.** Item 5 of section 5.9 (P2 (a)). The choice L-A is open. The rest is written for the recommended choice.
+
+**What was read and checked first.** AIBrix at the pin `1d3b1b00`; vLLM 0.34.0, from the package in `vllm/vllm-openai-cpu:v0.34.0-arm64`.
+
+- *How the gateway subscribes.*
+  - One SUB socket per engine pod, connected to `<pod IP>:5557`, and one DEALER socket to 5558 for replays (`Connect`, `pkg/cache/kvcache/zmq_client.go`). The settings are the defaults of `DefaultZMQClientConfig` (`pkg/cache/kvcache/types.go`): poll timeout 100 ms, replay timeout 5 s, reconnect delay 1 s.
+  - The Go client recreates its sockets only when polling or receiving fails (`consumeEventsWithReconnect`). A lost TCP connection does not make polling fail: libzmq reconnects underneath, by itself (section 4).
+- *What a gap does* (`applyEventBatch`, `recoverStalledGap`).
+  - A live batch whose sequence is beyond the last one seen logs `Missed N events`. It is held, and the missing batches are asked for from the engine's replay socket.
+  - If the replay supplies them, the held batches are applied and the view is whole again.
+  - If the replay fails or leaves the gap open, the gateway logs `Sequence gap … could not be replayed`, clears the pod's cached view, and goes on from the oldest held batch.
+  - A gap is noticed only when a later live batch arrives. An engine that publishes nothing after the loss leaves the gap unnoticed.
+- *The engine's buffer.* vLLM keeps the last 10,000 batches for replay (`buffer_steps`, `vllm/config/kv_events.py`). A run publishes far fewer.
+- *Heartbeats.*
+  - Neither end sets ZMQ heartbeats (`ZMQ_HEARTBEAT_*`) or TCP keepalive. Searched for in `pkg/cache/kvcache` (none) and in `vllm/distributed/kv_events.py` (only the high-water marks and IPv6).
+  - The SUB socket sends nothing after its subscription, and it sets no TCP keepalive. So, by reading, a gateway whose connection is dropped at the engine's end without a packet reaching the gateway keeps a dead connection and never reconnects. libzmq's own behaviour here was not checked against its source.
+- *Cutting the connection on the cluster.* Checked on 2026-12-08.
+  - The kind node has `nsenter` and `iptables` (v1.8.9, nf_tables). From the node, `crictl inspectp` gives an engine pod's sandbox PID, and `nsenter -n -t <PID>` enters the pod's network namespace. There `iptables -S` lists no rules, and `ss -tn` shows the gateway's two connections, to 5557 and 5558, from the gateway pod's IP.
+  - The node's kernel (`7.0.14-linuxkit`) has `REJECT` (`CONFIG_IP_NF_TARGET_REJECT=y`). It lacks `CONFIG_INET_DIAG_DESTROY`, so `ss -K` cannot close an established connection.
+  - The harness's subscriber reaches the engine through `kubectl port-forward`. The port-forward connects inside the pod's namespace from 127.0.0.1, so rules that match the gateway pod's IP leave it alone. To confirm in the smoke runs.
+
+**How the blackout is made.** All rules go into the victim engine pod's network namespace and match only the gateway pod's IP.
+
+- *Reset* (scenarios `blackout-idle`, `blackout-reveal`, `blackout-noreplay`).
+  - The rule: `iptables -I INPUT -p tcp -s <gateway IP> --dport 5557 -j REJECT --reject-with tcp-reset`.
+  - Expected by reading:
+    1. The engine's next batch still goes out on the open connection.
+    2. The gateway's acknowledgement of it meets the rule, which answers with a reset. The gateway's connection is closed.
+    3. Whether the gateway reads that batch before the reset arrives is a race. The gateway's log shows which way it went.
+    4. Each reconnection attempt is refused while the rule stays.
+    5. On the engine's side, the old connection gets no answer and keeps the later batches queued until it fails. They do not reach the gateway.
+    6. When the rule is removed, libzmq connects again. The new connection carries only batches published after it.
+- *Half-open* (scenario `halfopen`, L-A).
+  - The rule: `iptables -I OUTPUT -p tcp -d <gateway IP> --sport 5557 -j REJECT --reject-with tcp-reset`.
+  - The engine's next send to the gateway is answered with a reset inside the engine's own namespace, so the publisher drops the subscriber. No packet reaches the gateway.
+  - By the reading above, the gateway keeps the dead connection after the rule is removed and receives nothing more from that engine.
+- After each run, every rule this run added is removed, and `iptables -S` must list none. This also happens when the run fails.
+
+**Engines, gateway, subscriber.** As in section 5.10: `cluster/vllm-evict` (64 blocks of 128 tokens, development mode), `cluster/aibrix-kvsync-blend-v5`, and the subscriber with its quiet wait and replay check before every request. Both engine pods are recreated at the start of every run.
+
+**Scenarios.** Seeds 0, 1 and 2 each. Each starts like `evict` (section 5.10):
+
+1. *Warm.* K = 8 salted prefixes, each twice through the gateway. The victim is the pod that holds the most.
+2. *Blackout.* The rules go in. Then the fill of section 5.10 is sent straight to the victim, one prompt at a time, until its stopping rule holds or 40 prompts have been sent. Its batches carry new blocks (`BlockStored`) and evictions (`BlockRemoved`) that the gateway should lose.
+3. *Lift.* The rules are removed.
+   - Reset scenarios: the harness waits, for at most 30 s, until `ss` in the victim's namespace shows a connection from the gateway's IP to 5557 again.
+   - `halfopen`: the harness waits 30 s and records whether such a connection appears.
+
+Then, by scenario:
+
+| Scenario | After the lift | Expected by reading |
+|---|---|---|
+| `blackout-idle` | 10 s with no request, then the probes of section 5.10 | The gateway does not know of the gap. Its view of the victim misses the fill's stores and evictions: over-estimates on prefixes the fill evicted. The first probe routed to the victim publishes a batch that reveals the gap; the replay repairs it, and later probes match. So over-estimates on the victim until its first routed probe has been served, and no more after it. That is the shape of the reset gap |
+| `blackout-reveal` | One new prompt straight to the victim (the reveal), then the probes | The reveal's batch reveals the gap, the replay repairs it, and the probes match. This is the control: it shows the replay path works |
+| `blackout-noreplay` | As `blackout-reveal`, with a second rule added at the blackout that rejects the gateway's connections to 5558 too. It stays until the probes end | The reveal's batch reveals the gap. The replay fails within its 5 s timeout, and the gateway clears the victim's view. Probes: under-estimates on prefixes the victim still holds, no over-estimates |
+| `halfopen` (L-A) | As `blackout-reveal` | The gateway receives neither the reveal's batch nor any later one from the victim, so no gap is ever noticed. Over-estimates on evicted prefixes, and under-estimates on prefixes the probes store on the victim afterwards. The view stays wrong until the pod is unsubscribed, or until its entries expire 20 minutes after their last write (section 4) |
+
+**What is compared.** For each probe, as in section 5.10:
+
+- types 1 and 2 (`G_P` against `E_P`);
+- view errors on both pods (`G_Q` against `H_Q`);
+- type 3, a mis-route (`H_Q > H_P`).
+
+The probes are grouped by how much of their shared blocks the victim held.
+
+**What the gateway received.** In place of section 5.10's gateway lag, which assumes no loss, each run reports from the gateway's log and the subscriber's record:
+
+- the victim's batches the subscriber received, by sequence number;
+- which of them the gateway logged as processed live, and which it received through a replay (`Replayed N event batches from seq S`);
+- the batches it never received;
+- every `Missed`, `Sequence gap`, `could not be replayed`, `restarted; resetting`, `Attempting to reconnect` and `Replay … failed` line, with the probe it came before.
+
+The table gives the counts per probe: the batches lost so far, and whether a gap was open when the probe was routed.
+
+**A valid run.** Section 5.10's conditions, except those that rule out loss, and with checks of the blackout itself. Changed:
+
+- The gateway may log the lines listed above, but only for the victim. For the other pod none of them may appear.
+- The rules:
+  - Each rule was listed by `iptables -S` after it was added, and none was listed after the run.
+  - The gateway's connection to 5557 changed as the scenario expects. Reset scenarios: closed during the blackout, back after the lift. `halfopen`: what is seen is recorded, not required.
+- The subscriber:
+  - It received every batch of both engines with no gap, and its replay checks fetched nothing.
+  - So it was not cut off, and `H` stays the engine's own record.
+  - `H_P = E_P` on every successful request.
+- The fill: at least one of its batches was sent while the rule held, and at least one carried a `BlockRemoved`. Otherwise the run lost nothing that matters, and is reported as such.
+- The rest of section 5.10 holds: recreated pods, the override line, the warm checks, no prompt whose length is a multiple of 128, the tokenizer counts, the gateway's build and configuration.
+
+A run that fails is kept, and the scenario is repeated with seed 3, then 4, at most twice per scenario.
+
+**Reported per run.** One row per run, from a script:
+
+- the victim and its prefixes, and the number of fill prompts;
+- the batches lost, and whether the race of step 3 delivered the first one;
+- per probe: its group, the routed pod, `G` and `H` of both pods, `E`, and the gap state;
+- the counts of types 1 to 3 and of view errors per pod;
+- the gateway's lines above;
+- failed runs and why.
+
+**L-A. The half-open scenario.**
+
+| Option | For | Against |
+|---|---|---|
+| (a) Run `halfopen` too | It tests the one case that reading cannot settle: a connection that ends at the engine's side without the gateway hearing of it. If the gateway never notices, the wrong view lasts with no later batch to correct it, the case finding 3 of section 5.9 points to. If the run confirms it, that is the strongest candidate for an issue in this project | Wider than section 5.9 planned. The rule constructs the half-open state; how often it happens in a real cluster (a reset that does not reach the gateway) is not known, and an issue would have to say so. About half a day more, with three more runs |
+| (b) The three reset scenarios only | As planned | The case that reading points to as a lasting divergence stays unchecked |
+
+Recommendation: (a).
+
+**On GPU engines** (section 5.12, V-A (a)). The same scenarios, in a second, short Modal session after these runs. There the rules go into the stand-in pod's namespace, in front of socat. Its own protocol details, such as whether socat closes the tunnel when the gateway's connection is reset, are checked in that session's smoke run, and the run needs its own go-ahead.
+
+**Order.**
+
+1. The blackout tools (`nsenter` and `iptables` on the node, `ss` checks), with tests of the pure parts.
+2. The scenarios in the harness, with the report of what the gateway received.
+3. Smoke runs, which are not results. They check that the port-forward is untouched, that the reset closes the gateway's connection, that libzmq reconnects after the lift, and the race of step 3.
+4. A fresh-context review.
+5. The runs, after an explicit go-ahead: 3 scenarios, or 4 with L-A, times 3 seeds. About 3 minutes each, an estimate; no GPU.
+
+**Not covered.**
+
+- A blackout during concurrent requests.
+- Losses of single batches: only whole stretches of time, as section 5.9, P2 (a) says.
+- Duplicated or reordered batches: upstream's unit tests cover them (section 5.9, finding 3).
+- A blackout on the replay socket alone.
+- How often half-open connections happen in real clusters.
+
+**Rejected alternatives.**
+
+- `DROP` instead of `REJECT`. TCP retransmits after the rule is removed, so nothing is lost (section 4, E2).
+- `ss -K` to close the established connection. The node's kernel lacks the option it needs (above).
+- Rules in the gateway pod's namespace. They would touch its connections to every engine unless each rule names the engine's IP. The engine's namespace touches only the victim, and the rules there match only the gateway's IP.
+- Restarting or deleting the gateway pod to lose batches. A new gateway subscribes again and replays from sequence 0, so it loses nothing the replay buffer holds.
+- The relay of section 5.9, P2 (b). It stays the fallback, if a blackout shows something it cannot explain.
+
 ## 6. Risks
 
 - The KV-event area is crowded and was recently hardened. Merged fixes include duplicate batches and publisher restarts (#3140), sequence-gap replay (#3203, #3385), late events for evicted indexes (#3114), and stale prefix matches (#3125). Fault-only defects may be rarer than the plan assumed. The decision point at the end of checkpoint 1 (fallback to llm-d-router) covers this.
