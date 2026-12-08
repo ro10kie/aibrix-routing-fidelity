@@ -1,0 +1,32 @@
+{
+  "pod": "default/vllm-smollm2-569b975d48-2pzch",
+  "selector": "app=vllm-smollm2",
+  "model": "smollm2-135m",
+  "image": "docker.io/vllm/vllm-openai-cpu:v0.34.0-arm64",
+  "image_id": "docker.io/library/import-2026-12-07@sha256:b520027f79d524e7254b7cb652efbf8f8e05fa792df650c3f3e382a708f889f9",
+  "restart_count": 1,
+  "started_at": "2026-12-08T15:39:10Z",
+  "block_size": 128,
+  "started": "2026-12-08T16:40:01+00:00",
+  "salt": "20261208T164000Z",
+  "replay": {
+    "sessions": 12,
+    "prefixes": 3,
+    "turns": 4,
+    "facts": 40,
+    "max_tokens": 16,
+    "seed": 0,
+    "quiet_s": 5.0
+  },
+  "requests": 50,
+  "batches": 17,
+  "bytes": 12059,
+  "events": {
+    "BlockStored": 17
+  },
+  "block_stored_orphans": 0,
+  "seq_first": 0,
+  "seq_last": 16,
+  "sha256": "02b111f26f2d01f01e73b3edb7db7ea0f791ffd9c371e596e70ffbd235ddb1d5",
+  "harness": "b7a2611 (with uncommitted or untracked changes in bench/ or harness/)"
+}
