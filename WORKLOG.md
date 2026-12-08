@@ -43,7 +43,7 @@ Before an issue is drafted: the runs checked again, the mechanism read in AIBrix
 **Not verified**
 
 - How often such a partition, or another loss of the engine's end without a packet to the gateway, happens in real clusters.
-- The libzmq version in vLLM's and SGLang's Python packages, and so whether they answer PINGs (by libzmq's version history, any 4.2 or later does).
+- The libzmq version in vLLM's and SGLang's Python packages, and so whether they answer PINGs. Heartbeats need libzmq 4.2 or later (`pebbe/zmq4` refuses them below it); the PONG was read in 4.3.5 only.
 - That heartbeats end the half-open state with AIBrix's client: no fix was written or run.
 
 **Next**
