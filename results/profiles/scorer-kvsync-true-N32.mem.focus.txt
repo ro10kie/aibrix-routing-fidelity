@@ -1,0 +1,19 @@
+File: prefixcache.test
+Type: alloc_space
+Time: Dec 8, 2026 at 11:47am (EST)
+Active filters:
+   focus=prefixcache\.prefixCacheRouter\.ScoreAll$
+Showing nodes accounting for 1785.37MB, 100% of 1785.87MB total
+Dropped 10 nodes (cum <= 8.93MB)
+      flat  flat%   sum%        cum   cum%
+         0     0%     0%  1785.87MB   100%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/prefixcache.prefixCacheRouter.ScoreAll (inline)
+    0.50MB 0.028% 0.028%  1785.87MB   100%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/prefixcache.prefixCacheRouter.scoreAll
+         0     0% 0.028%  1785.87MB   100%  testing.(*B).runN
+  134.53MB  7.53%  7.56%  1784.87MB 99.94%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/prefixcache.(*kvSyncPrefixCacheRouter).scoreAll
+         0     0%  7.56%  1784.87MB 99.94%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/prefixcache.BenchmarkPrefixCandidateScores.func1
+         0     0%  7.56%  1784.87MB 99.94%  testing.(*B).launch
+         0     0%  7.56%  1650.34MB 92.41%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/prefixcache.(*kvSyncPrefixCacheRouter).matchPrefixList
+         0     0%  7.56%  1650.34MB 92.41%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/prefixcache.(*kvSyncPrefixCacheRouter).matchPrefixList.func1
+         0     0%  7.56%  1650.34MB 92.41%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/prefixcache.matchPrefixWithKeySet
+ 1331.14MB 74.54% 82.10%  1650.34MB 92.41%  github.com/vllm-project/aibrix/pkg/utils/syncprefixcacheindexer.(*SyncPrefixHashTable).MatchPrefix
+  319.19MB 17.87%   100%   319.19MB 17.87%  github.com/vllm-project/aibrix/pkg/utils/syncprefixcacheindexer.(*SyncPrefixHashTable).prefixHashes

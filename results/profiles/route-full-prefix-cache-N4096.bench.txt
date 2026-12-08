@@ -1,0 +1,5 @@
+goos: darwin
+goarch: arm64
+pkg: github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms
+BenchmarkFleetRouting_Full/N=4096/prefix-cache-10         	    6343	   3908084 ns/op	 1616901 B/op	   28791 allocs/op
+PASS

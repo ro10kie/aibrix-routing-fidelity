@@ -1,0 +1,51 @@
+File: kvevent.test
+Type: alloc_space
+Time: Dec 8, 2026 at 11:48am (EST)
+Showing nodes accounting for 36509.51MB, 96.93% of 37665.76MB total
+Dropped 126 nodes (cum <= 188.33MB)
+      flat  flat%   sum%        cum   cum%
+       1MB 0.0027% 0.0027% 37548.68MB 99.69%  github.com/vllm-project/aibrix/pkg/kvevent_test.BenchmarkIngestCapturedBatches.func3
+         0     0% 0.0027% 37548.68MB 99.69%  testing.(*B).launch
+         0     0% 0.0027% 37548.68MB 99.69%  testing.(*B).runN
+         0     0% 0.0027% 36154.54MB 95.99%  github.com/vllm-project/aibrix/pkg/kvevent_test.(*ingestPath).pass
+      56MB  0.15%  0.15% 30242.90MB 80.29%  github.com/vllm-project/aibrix/pkg/cache/kvcache.DecodeEventBatch
+         0     0%  0.15% 20990.34MB 55.73%  github.com/vmihailenco/msgpack/v5.Unmarshal
+         0     0%  0.15% 20856.83MB 55.37%  github.com/vmihailenco/msgpack/v5.(*Decoder).Decode
+ 1213.02MB  3.22%  3.37% 20856.83MB 55.37%  github.com/vmihailenco/msgpack/v5.(*Decoder).DecodeInterface
+         0     0%  3.37% 20856.83MB 55.37%  github.com/vmihailenco/msgpack/v5.(*Decoder).DecodeValue
+         0     0%  3.37% 20856.83MB 55.37%  github.com/vmihailenco/msgpack/v5.(*Decoder).decodeInterfaceCond
+         0     0%  3.37% 20856.83MB 55.37%  github.com/vmihailenco/msgpack/v5.(*Decoder).interfaceValue
+         0     0%  3.37% 20856.83MB 55.37%  github.com/vmihailenco/msgpack/v5.decodeInterfaceValue
+16996.27MB 45.12% 48.50% 20786.83MB 55.19%  github.com/vmihailenco/msgpack/v5.(*Decoder).decodeSlice
+ 2041.53MB  5.42% 53.92% 20496.82MB 54.42%  github.com/vmihailenco/msgpack/v5.(*Decoder).DecodeMap
+         0     0% 53.92% 20496.82MB 54.42%  github.com/vmihailenco/msgpack/v5.(*Decoder).decodeMapDefault
+  258.51MB  0.69% 54.60%  9196.56MB 24.42%  github.com/vllm-project/aibrix/pkg/cache/kvcache.decodeBatchArray
+         0     0% 54.60%  9196.56MB 24.42%  github.com/vllm-project/aibrix/pkg/cache/kvcache.decodeEventArray
+ 4737.76MB 12.58% 67.18%  8938.05MB 23.73%  github.com/vllm-project/aibrix/pkg/cache/kvcache.parseBlockStored
+         0     0% 67.18%  8938.05MB 23.73%  github.com/vllm-project/aibrix/pkg/cache/kvcache.parseEvent
+         0     0% 67.18%  8938.05MB 23.73%  github.com/vllm-project/aibrix/pkg/cache/kvcache.parseEventMap
+         0     0% 67.18%  5911.64MB 15.69%  github.com/vllm-project/aibrix/pkg/kvevent.(*eventHandler).HandleEvent
+     148MB  0.39% 67.57%  5138.53MB 13.64%  github.com/vllm-project/aibrix/pkg/kvevent.(*eventHandler).handleBlockStored
+         0     0% 67.57%     4651MB 12.35%  github.com/vllm-project/aibrix/pkg/cache.(*syncIndexerAdapter).ProcessBlockStored
+  795.85MB  2.11% 69.69%     4651MB 12.35%  github.com/vllm-project/aibrix/pkg/utils/syncprefixcacheindexer.(*SyncPrefixHashTable).ProcessBlockStored
+  193.02MB  0.51% 70.20%  3799.28MB 10.09%  github.com/vllm-project/aibrix/pkg/cache/kvcache.convertTokenIDs
+ 3606.26MB  9.57% 79.77%  3606.26MB  9.57%  github.com/vllm-project/aibrix/pkg/cache/kvcache.tokenIDsToBytes (inline)
+ 2537.22MB  6.74% 86.51%  2537.22MB  6.74%  github.com/vllm-project/aibrix/pkg/utils/syncprefixcacheindexer.(*SyncPrefixHashTable).addPrefixToPodLocked
+  100.01MB  0.27% 86.77%  1319.63MB  3.50%  github.com/vllm-project/aibrix/pkg/utils/syncprefixcacheindexer.NewSyncPrefixHashTable
+ 1109.39MB  2.95% 89.72%  1109.39MB  2.95%  github.com/vllm-project/aibrix/pkg/utils/syncprefixcacheindexer.(*SyncPrefixHashTable).updateBlockIndex
+         0     0% 89.72%   991.06MB  2.63%  math/rand.NewSource (inline)
+  991.06MB  2.63% 92.35%   991.06MB  2.63%  math/rand.newSource (inline)
+         0     0% 92.35%   773.11MB  2.05%  context.WithDeadline (inline)
+  510.54MB  1.36% 93.71%   773.11MB  2.05%  context.WithDeadlineCause
+         0     0% 93.71%   773.11MB  2.05%  context.WithTimeout
+         0     0% 93.71%   606.01MB  1.61%  github.com/vmihailenco/msgpack/v5.(*Decoder).string
+  606.01MB  1.61% 95.32%   606.01MB  1.61%  github.com/vmihailenco/msgpack/v5.(*Decoder).stringWithLen (inline)
+         0     0% 95.32%   525.01MB  1.39%  github.com/vmihailenco/msgpack/v5.(*Decoder).DecodeString
+      24MB 0.064% 95.38%   339.53MB   0.9%  github.com/vllm-project/aibrix/pkg/cache.(*storeProviderAdapter).GetSyncIndexer
+         0     0% 95.38%   334.58MB  0.89%  k8s.io/klog/v2.(*loggingT).infoS
+       7MB 0.019% 95.40%   334.58MB  0.89%  k8s.io/klog/v2.(*loggingT).printS
+         0     0% 95.40%   334.58MB  0.89%  k8s.io/klog/v2.InfoS (inline)
+         0     0% 95.40%   321.52MB  0.85%  github.com/vllm-project/aibrix/pkg/cache/kvcache.setOptionalFields
+  315.53MB  0.84% 96.24%   315.53MB  0.84%  context.(*cancelCtx).Done
+         0     0% 96.24%   264.07MB   0.7%  k8s.io/klog/v2.(*loggingT).printDepth
+  261.52MB  0.69% 96.93%   262.56MB   0.7%  time.AfterFunc

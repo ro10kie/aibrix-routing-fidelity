@@ -1,0 +1,5 @@
+goos: darwin
+goarch: arm64
+pkg: github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/prefixcache
+BenchmarkPrefixCandidateScores/kvSync=false/N=32/full-score-10         	  123010	    198814 ns/op	    5976 B/op	      21 allocs/op
+PASS

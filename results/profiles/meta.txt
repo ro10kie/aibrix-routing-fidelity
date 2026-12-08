@@ -1,0 +1,23 @@
+date: 2026-12-08T16:44:04Z
+aibrix: 1d3b1b005a06f3c548f672aee8a400a1054dbc0d, with bench/fleet-sizes.patch and bench/ingest/ingest_bench_test.go in pkg/kvevent
+harness: 00bcdef
+go: go version go1.22.6 darwin/arm64, -ldflags=-linkmode=external; libzmq 4.3.5
+batches: bench/testdata/vllm-0.34-cpu.bin (sha256 02b111f26f2d01f01e73b3edb7db7ea0f791ffd9c371e596e70ffbd235ddb1d5)
+machine: Apple M4, 10 CPUs, 16 GiB
+os: macOS 27.2.1 (26B131)
+benchtime: 20s
+reach check: 17 batches, 17 BlockStored events, 0 orphans, match map[default/engine-0:100]
+unset AIBRIX_* variables: 
+cluster: aibrix-rf-control-plane stopped at 16:44:07Z
+route-full-least-request-N64: 16:44:17Z, load { 5.15 4.66 4.20 }, power 'AC Power'
+route-full-prefix-cache-N64: 16:44:43Z, load { 4.52 4.55 4.17 }, power 'AC Power'
+route-full-least-request-N4096: 16:45:10Z, load { 4.05 4.43 4.14 }, power 'AC Power'
+route-full-prefix-cache-N4096: 16:45:35Z, load { 4.32 4.46 4.16 }, power 'AC Power'
+route-k64-least-request-N4096: 16:46:01Z, load { 5.42 4.74 4.27 }, power 'AC Power'
+route-k64-prefix-cache-N4096: 16:46:26Z, load { 4.68 4.63 4.24 }, power 'AC Power'
+scorer-kvsync-false-N32: 16:46:53Z, load { 3.90 4.45 4.19 }, power 'AC Power'
+scorer-kvsync-true-N32: 16:47:21Z, load { 3.58 4.31 4.15 }, power 'AC Power'
+ingest-decode: 16:47:46Z, load { 3.85 4.32 4.15 }, power 'AC Power'
+ingest-decode-handle: 16:48:09Z, load { 4.28 4.39 4.18 }, power 'AC Power'
+index-process-block-stored: 16:48:38Z, load { 3.81 4.27 4.15 }, power 'AC Power'
+done: 16:49:21Z

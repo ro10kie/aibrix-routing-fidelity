@@ -1,0 +1,5 @@
+goos: darwin
+goarch: arm64
+pkg: github.com/vllm-project/aibrix/pkg/utils/syncprefixcacheindexer
+BenchmarkProcessBlockStored/1Proc_10Blocks-10         	 1232838	     17690 ns/op	    6627 B/op	      60 allocs/op
+PASS

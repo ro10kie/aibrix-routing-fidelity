@@ -1,0 +1,49 @@
+File: algorithms.test
+Type: alloc_space
+Time: Dec 8, 2026 at 11:46am (EST)
+Active filters:
+   focus=algorithms\.routeFleetCandidatesOnce$
+Showing nodes accounting for 12.68GB, 99.08% of 12.80GB total
+Dropped 25 nodes (cum <= 0.06GB)
+      flat  flat%   sum%        cum   cum%
+         0     0%     0%    12.80GB   100%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms.BenchmarkCandidateSelection_ByK.func3
+    0.02GB  0.13%  0.13%    12.80GB   100%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms.routeFleetCandidatesOnce
+         0     0%  0.13%    12.80GB   100%  testing.(*B).launch
+         0     0%  0.13%    12.80GB   100%  testing.(*B).runN
+         0     0%  0.13%    10.64GB 83.10%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms.selectCandidatesFromPodList
+    0.18GB  1.44%  1.56%    10.64GB 83.10%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms.selectCandidatesWithMetric
+    0.21GB  1.65%  3.21%     9.44GB 73.72%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms.candidateEstimates
+    1.90GB 14.88% 18.10%     5.48GB 42.80%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/least.(*LeastRequestTopKRouter).CandidateScores
+         0     0% 18.10%     3.38GB 26.44%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms.(*loadBalanceRouter).CandidateScores
+    2.53GB 19.79% 37.89%     3.27GB 25.57%  github.com/vllm-project/aibrix/pkg/cache.(*Store).GetPodsRunningRequestsApprox
+         0     0% 37.89%     3.27GB 25.57%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/routeutil.ApproxRunningRequests
+    2.59GB 20.25% 58.14%     2.59GB 20.25%  github.com/vllm-project/aibrix/pkg/utils.GeneratePodKey (inline)
+    0.24GB  1.89% 60.03%     1.83GB 14.26%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms.(*loadBalanceRouter).scoreWithCounts
+    1.35GB 10.53% 70.56%     1.71GB 13.39%  github.com/vllm-project/aibrix/pkg/cache.(*Store).GetPodsReadySince
+         0     0% 70.56%     1.71GB 13.39%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/least.applyRampAdjustment
+         0     0% 70.56%     1.71GB 13.39%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/least.getReadySinceCounts
+         0     0% 70.56%     1.41GB 11.04%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms.ApplyLoadImbalanceGate
+    0.44GB  3.46% 74.03%     1.13GB  8.86%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/routeutil.RequestCounts
+         0     0% 74.03%        1GB  7.84%  github.com/vllm-project/aibrix/pkg/cache.(*Store).GetMetricRecordByPodModel
+         0     0% 74.03%        1GB  7.84%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms.(*loadBalanceRouter).kvFreeFraction
+         0     0% 74.03%        1GB  7.84%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/routeutil.ReadKVUsage
+    0.79GB  6.16% 80.19%     0.79GB  6.16%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms.candidateScout
+         0     0% 80.19%     0.68GB  5.34%  github.com/vllm-project/aibrix/pkg/cache.(*Store).GetPodsRunningRequests
+    0.54GB  4.21% 84.40%     0.68GB  5.34%  github.com/vllm-project/aibrix/pkg/cache.(*Store).runningRequestsWithLocalFallback
+         0     0% 84.40%     0.68GB  5.34%  github.com/vllm-project/aibrix/pkg/types.(*RoutingContext).RunningRequests
+         0     0% 84.40%     0.65GB  5.05%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms.(*multiStrategyRouter).Route
+    0.02GB  0.12% 84.52%     0.64GB  4.99%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms.(*multiStrategyRouter).scoreAndRankSlice
+    0.61GB  4.78% 89.30%     0.61GB  4.78%  github.com/vllm-project/aibrix/pkg/cache.(*Store).getPodModelMetricName (inline)
+    0.21GB  1.62% 90.92%     0.58GB  4.54%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms.(*loadBalanceRouter).capacities
+    0.04GB  0.28% 91.20%     0.49GB  3.83%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms.getTargetPodListOnLoadImbalance
+    0.36GB  2.82% 94.02%     0.46GB  3.56%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/routeutil.PodsByKey (inline)
+         0     0% 94.02%     0.39GB  3.02%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms.normalizeScores (inline)
+    0.39GB  3.02% 97.03%     0.39GB  3.02%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/routeutil.NormalizeScores
+    0.02GB  0.14% 97.17%     0.38GB  2.98%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/least.(*LeastRequestTopKRouter).ScoreAll
+         0     0% 97.17%     0.37GB  2.91%  github.com/vllm-project/aibrix/pkg/cache.(*Store).GetMetricRecordByPod
+         0     0% 97.17%     0.37GB  2.91%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms.(*loadBalanceRouter).capacityEstimate
+    0.03GB  0.24% 97.41%     0.36GB  2.79%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/least.(*LeastRequestTopKRouter).eligibleLeastLoaded
+         0     0% 97.41%     0.22GB  1.69%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms.(*loadBalanceRouter).ScoreAll
+    0.02GB  0.15% 97.56%     0.21GB  1.67%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms.bestIndices
+    0.19GB  1.51% 99.08%     0.19GB  1.51%  math/rand/v2.(*Rand).Perm
+         0     0% 99.08%     0.19GB  1.51%  math/rand/v2.Perm (inline)

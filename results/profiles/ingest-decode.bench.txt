@@ -1,0 +1,5 @@
+goos: darwin
+goarch: arm64
+pkg: github.com/vllm-project/aibrix/pkg/kvevent
+BenchmarkIngestCapturedBatches/decode-10         	  218467	     96487 ns/op	      5676 ns/batch	  160218 B/op	    2498 allocs/op
+PASS

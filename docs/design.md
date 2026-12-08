@@ -1588,7 +1588,7 @@ Recommendation: (a).
 
 ### 5.16 The two profiles: the protocol
 
-Status: **confirmed on 2026-12-08: Q-A (a), Q-B (a).** Item 9 of section 5.9, P5 (c): profile the routing path and the KV-event ingestion path, and file an issue only for a cost the profiles show. P5 prefers the ingestion path when both show one.
+Status: **confirmed on 2026-12-08: Q-A (a), Q-B (a); amendments C1 to C5. Run on 2026-12-08:** three hot spots meet the four rules, decoding of KV events the largest (`results/profiles/`, `WORKLOG.md`); none filed. Item 9 of section 5.9, P5 (c): profile the routing path and the KV-event ingestion path, and file an issue only for a cost the profiles show. P5 prefers the ingestion path when both show one.
 
 **What was read first.** AIBrix at the pin `1d3b1b00`.
 

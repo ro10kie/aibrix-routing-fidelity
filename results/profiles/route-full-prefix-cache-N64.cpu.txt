@@ -1,0 +1,68 @@
+File: algorithms.test
+Type: cpu
+Time: Dec 8, 2026 at 11:44am (EST)
+Duration: 26.24s, Total samples = 25.26s (96.27%)
+Showing nodes accounting for 16.42s, 65.00% of 25.26s total
+Dropped 217 nodes (cum <= 0.13s)
+Showing top 60 nodes out of 141
+      flat  flat%   sum%        cum   cum%
+         0     0%     0%     21.70s 85.91%  testing.(*B).runN
+         0     0%     0%     21.66s 85.75%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms.benchmarkFleetRouting.func1
+         0     0%     0%     21.66s 85.75%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms.routeFleetOnce
+         0     0%     0%     21.66s 85.75%  testing.(*B).launch
+         0     0%     0%     20.09s 79.53%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms.(*multiStrategyRouter).Route
+         0     0%     0%     11.84s 46.87%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms.(*multiStrategyRouter).runPostRouteUpdates
+         0     0%     0%     11.83s 46.83%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/prefixcache.prefixCacheRouter.PostRouteUpdate
+         0     0%     0%      9.78s 38.72%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/prefixcache.matchPrefixWithKeySet
+         0     0%     0%      9.77s 38.68%  github.com/vllm-project/aibrix/pkg/utils/prefixcacheindexer.(*PrefixHashTable).MatchPrefix
+     0.23s  0.91%  0.91%      8.22s 32.54%  github.com/vllm-project/aibrix/pkg/utils/prefixcacheindexer.(*PrefixHashTable).seqSearchPrefix
+     0.04s  0.16%  1.07%      8.20s 32.46%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms.(*multiStrategyRouter).scoreAndRankSlice
+     0.19s  0.75%  1.82%      6.96s 27.55%  github.com/vllm-project/aibrix/pkg/utils/prefixcacheindexer.(*PrefixHashTable).AddPrefix
+         0     0%  1.82%      5.52s 21.85%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/prefixcache.prefixCacheRouter.ScoreAll
+     0.01s  0.04%  1.86%      5.52s 21.85%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/prefixcache.prefixCacheRouter.scoreAll
+         0     0%  1.86%      5.41s 21.42%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/prefixcache.prefixCacheRouter.matchPrefixList
+         0     0%  1.86%      5.06s 20.03%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/prefixcache.prefixCacheRouter.matchPrefixList.func1
+     0.62s  2.45%  4.32%      4.72s 18.69%  github.com/vllm-project/aibrix/pkg/utils/lrustore.(*LRUStore[go.shape.uint64,go.shape.struct { github.com/vllm-project/aibrix/pkg/utils/prefixcacheindexer.modelToPods map[string]map[string]time.Time }]).Get
+         0     0%  4.32%      4.71s 18.65%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/prefixcache.prefixCacheRouter.matchPrefix
+         0     0%  4.32%      4.71s 18.65%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/prefixcache.prefixCacheRouter.matchPrefix.func1
+     0.32s  1.27%  5.58%      4.33s 17.14%  github.com/vllm-project/aibrix/pkg/utils/prefixcacheindexer.matchPods
+     4.02s 15.91% 21.50%      4.12s 16.31%  runtime.mapaccess2_fast64
+     2.78s 11.01% 32.50%         3s 11.88%  runtime.mapiternext
+     0.26s  1.03% 33.53%      2.99s 11.84%  github.com/vllm-project/aibrix/pkg/utils/lrustore.(*LRUStore[go.shape.uint64,go.shape.struct { github.com/vllm-project/aibrix/pkg/utils/prefixcacheindexer.modelToPods map[string]map[string]time.Time }]).Put
+     0.41s  1.62% 35.15%      2.92s 11.56%  runtime.mapiterinit
+         0     0% 35.15%      2.54s 10.06%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms.(*loadBalanceRouter).ScoreAll
+         0     0% 35.15%      2.48s  9.82%  runtime.systemstack
+     0.04s  0.16% 35.31%      2.32s  9.18%  time.Now
+     0.05s   0.2% 35.51%      2.28s  9.03%  time.now
+         0     0% 35.51%      2.13s  8.43%  github.com/vllm-project/aibrix/pkg/utils/prefixcacheindexer.NewPrefixHashTable.func1
+     1.51s  5.98% 41.49%      2.07s  8.19%  runtime.mapassign_faststr
+     0.02s 0.079% 41.57%         2s  7.92%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms.(*loadBalanceRouter).scoreWithCounts
+         0     0% 41.57%      1.57s  6.22%  runtime.gcBgMarkWorker.func2
+     0.12s  0.48% 42.04%      1.57s  6.22%  runtime.gcDrain
+     0.16s  0.63% 42.68%      1.55s  6.14%  github.com/vllm-project/aibrix/pkg/utils/prefixcacheindexer.getPrefixHashes
+         0     0% 42.68%      1.39s  5.50%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms.ApplyLoadImbalanceGate
+         0     0% 42.68%      1.38s  5.46%  runtime.gcBgMarkWorker
+     0.27s  1.07% 43.75%      1.38s  5.46%  runtime.mallocgc
+     0.01s  0.04% 43.78%      1.31s  5.19%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/routeutil.RequestCounts
+     0.06s  0.24% 44.02%      1.29s  5.11%  sync.(*Map).Load
+         0     0% 44.02%      1.26s  4.99%  github.com/vllm-project/aibrix/pkg/cache.(*Store).GetPodsRunningRequests
+     0.06s  0.24% 44.26%      1.26s  4.99%  github.com/vllm-project/aibrix/pkg/cache.(*Store).runningRequestsWithLocalFallback
+         0     0% 44.26%      1.26s  4.99%  github.com/vllm-project/aibrix/pkg/types.(*RoutingContext).RunningRequests
+     1.15s  4.55% 48.81%      1.26s  4.99%  runtime.walltime
+     0.31s  1.23% 50.04%      1.15s  4.55%  runtime.scanobject
+         0     0% 50.04%      1.13s  4.47%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms.(*loadBalanceRouter).kvFreeFraction
+     0.54s  2.14% 52.18%      1.11s  4.39%  runtime.mapaccess2
+         0     0% 52.18%      1.04s  4.12%  runtime.gcDrainMarkWorkerIdle (inline)
+     0.13s  0.51% 52.69%      1.01s  4.00%  runtime.concatstring3
+     0.05s   0.2% 52.89%      0.97s  3.84%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/routeutil.ReadKVUsage
+         0     0% 52.89%      0.97s  3.84%  runtime.nanotime (inline)
+     0.86s  3.40% 56.29%      0.97s  3.84%  runtime.nanotime1
+     0.56s  2.22% 58.51%      0.94s  3.72%  runtime.mapaccess2_faststr
+     0.31s  1.23% 59.74%      0.88s  3.48%  runtime.concatstrings
+     0.02s 0.079% 59.82%      0.85s  3.37%  github.com/vllm-project/aibrix/pkg/utils.(*SyncMap[go.shape.string,go.shape.*uint8]).Load (inline)
+         0     0% 59.82%      0.82s  3.25%  github.com/vllm-project/aibrix/pkg/utils.GeneratePodKey (inline)
+     0.79s  3.13% 62.95%      0.79s  3.13%  runtime.memclrNoHeapPointers
+         0     0% 62.95%      0.78s  3.09%  runtime.(*mheap).alloc.func1
+         0     0% 62.95%      0.78s  3.09%  runtime.(*mheap).allocSpan
+     0.04s  0.16% 63.10%      0.73s  2.89%  github.com/vllm-project/aibrix/pkg/cache.(*Store).GetMetricRecordByPodModel
+     0.48s  1.90% 65.00%      0.73s  2.89%  runtime.mapaccess1_faststr

@@ -1,0 +1,11 @@
+File: syncprefixcacheindexer.test
+Type: alloc_space
+Time: Dec 8, 2026 at 11:49am (EST)
+Active filters:
+   focus=syncprefixcacheindexer\.\(\*SyncPrefixHashTable\)\.ProcessBlockStored$
+Showing nodes accounting for 13.17GB, 100% of 13.17GB total
+      flat  flat%   sum%        cum   cum%
+    2.85GB 21.60% 21.60%    13.17GB   100%  github.com/vllm-project/aibrix/pkg/utils/syncprefixcacheindexer.(*SyncPrefixHashTable).ProcessBlockStored
+         0     0% 21.60%    13.17GB   100%  github.com/vllm-project/aibrix/pkg/utils/syncprefixcacheindexer.BenchmarkProcessBlockStored.func1.1
+    7.34GB 55.70% 77.31%     7.34GB 55.70%  github.com/vllm-project/aibrix/pkg/utils/syncprefixcacheindexer.(*SyncPrefixHashTable).addPrefixToPodLocked
+    2.99GB 22.69%   100%     2.99GB 22.69%  github.com/vllm-project/aibrix/pkg/utils/syncprefixcacheindexer.(*SyncPrefixHashTable).updateBlockIndex

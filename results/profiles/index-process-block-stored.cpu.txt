@@ -1,0 +1,66 @@
+File: syncprefixcacheindexer.test
+Type: cpu
+Time: Dec 8, 2026 at 11:48am (EST)
+Duration: 41.73s, Total samples = 66.51s (159.38%)
+Showing nodes accounting for 63.85s, 96.00% of 66.51s total
+Dropped 150 nodes (cum <= 0.33s)
+      flat  flat%   sum%        cum   cum%
+         0     0%     0%     39.04s 58.70%  runtime.systemstack
+     6.53s  9.82%  9.82%        35s 52.62%  runtime.scanobject
+         0     0%  9.82%     34.04s 51.18%  runtime.gcBgMarkWorker.func2
+     0.41s  0.62% 10.43%     34.04s 51.18%  runtime.gcDrain
+     0.01s 0.015% 10.45%     33.93s 51.01%  runtime.gcBgMarkWorker
+         0     0% 10.45%     28.82s 43.33%  github.com/vllm-project/aibrix/pkg/utils/syncprefixcacheindexer.BenchmarkProcessBlockStored.func1.1
+         0     0% 10.45%     22.98s 34.55%  crypto/rand.(*reader).Read
+         0     0% 10.45%     22.98s 34.55%  crypto/rand.Read
+         0     0% 10.45%     22.98s 34.55%  crypto/rand.init.0.batched.func1
+         0     0% 10.45%     22.98s 34.55%  internal/syscall/unix.GetEntropy
+         0     0% 10.45%     22.98s 34.55%  io.ReadAtLeast
+         0     0% 10.45%     22.98s 34.55%  io.ReadFull (inline)
+    22.97s 34.54% 44.99%     22.98s 34.55%  syscall.syscall
+         0     0% 44.99%     22.70s 34.13%  runtime.gcDrainMarkWorkerIdle (inline)
+     0.31s  0.47% 45.45%     12.84s 19.31%  runtime.(*mspan).typePointersOfUnchecked
+    12.53s 18.84% 64.29%     12.53s 18.84%  runtime.(*mspan).heapBitsSmallForAddr
+         0     0% 64.29%     11.34s 17.05%  runtime.gcDrainMarkWorkerDedicated (inline)
+     6.83s 10.27% 74.56%      8.12s 12.21%  runtime.findObject
+     2.03s  3.05% 77.61%      6.37s  9.58%  runtime.greyobject
+         0     0% 77.61%      5.70s  8.57%  github.com/vllm-project/aibrix/pkg/utils/syncprefixcacheindexer.(*SyncPrefixHashTable).ProcessBlockStored
+     0.07s  0.11% 77.72%      3.83s  5.76%  runtime.mallocgc
+     3.60s  5.41% 83.13%      3.60s  5.41%  runtime.(*mspan).base (inline)
+         0     0% 83.13%      3.09s  4.65%  runtime.(*mheap).alloc.func1
+         0     0% 83.13%      3.09s  4.65%  runtime.(*mheap).allocSpan
+     0.11s  0.17% 83.30%      3.04s  4.57%  runtime.mapassign_fast64
+     3.03s  4.56% 87.85%      3.03s  4.56%  runtime.madvise
+         0     0% 87.85%      2.94s  4.42%  runtime.sysUsed (inline)
+         0     0% 87.85%      2.94s  4.42%  runtime.sysUsedOS (inline)
+     0.01s 0.015% 87.87%      2.49s  3.74%  github.com/vllm-project/aibrix/pkg/utils/syncprefixcacheindexer.(*SyncPrefixHashTable).updateBlockIndex
+         0     0% 87.87%      2.48s  3.73%  github.com/vllm-project/aibrix/pkg/utils/syncprefixcacheindexer.(*SyncPrefixHashTable).addPrefixToPodLocked
+         0     0% 87.87%      1.89s  2.84%  runtime.hashGrow
+         0     0% 87.87%      1.89s  2.84%  runtime.makeBucketArray
+         0     0% 87.87%      1.89s  2.84%  runtime.newarray
+     1.82s  2.74% 90.60%      1.82s  2.74%  runtime.memclrNoHeapPointers
+         0     0% 90.60%      1.70s  2.56%  runtime.deductAssistCredit
+         0     0% 90.60%      1.70s  2.56%  runtime.gcAssistAlloc
+         0     0% 90.60%      1.70s  2.56%  runtime.gcAssistAlloc.func1
+         0     0% 90.60%      1.70s  2.56%  runtime.gcAssistAlloc1
+     0.03s 0.045% 90.65%      1.70s  2.56%  runtime.gcDrainN
+         0     0% 90.65%      1.48s  2.23%  runtime.newobject (partial-inline)
+         0     0% 90.65%      1.41s  2.12%  runtime.(*mcache).nextFree
+         0     0% 90.65%      1.41s  2.12%  runtime.(*mcache).refill
+     0.02s  0.03% 90.68%      1.41s  2.12%  runtime.(*mcentral).cacheSpan
+         0     0% 90.68%      1.37s  2.06%  runtime.(*mcentral).grow
+         0     0% 90.68%      1.22s  1.83%  runtime.(*mspan).initHeapBits
+     0.94s  1.41% 92.09%      0.96s  1.44%  runtime.evacuate_fast64
+         0     0% 92.09%      0.96s  1.44%  runtime.growWork_fast64
+         0     0% 92.09%      0.83s  1.25%  runtime.mapassign_faststr
+         0     0% 92.09%      0.69s  1.04%  runtime.(*mSpanStateBox).get (inline)
+     0.69s  1.04% 93.13%      0.69s  1.04%  runtime/internal/atomic.(*Uint8).Load (inline)
+     0.61s  0.92% 94.05%      0.61s  0.92%  runtime.typePointers.nextFast (inline)
+         0     0% 94.05%      0.51s  0.77%  runtime.makemap_small
+     0.22s  0.33% 94.38%      0.43s  0.65%  runtime.mapaccess2_fast64
+     0.39s  0.59% 94.96%      0.39s  0.59%  runtime.(*gcBits).bytep (inline)
+     0.28s  0.42% 95.38%      0.38s  0.57%  runtime.mapaccess1_fast64
+     0.38s  0.57% 95.96%      0.38s  0.57%  runtime.spanOfUnchecked (inline)
+     0.03s 0.045% 96.00%      0.37s  0.56%  runtime.(*mspan).markBitsForIndex (inline)
+         0     0% 96.00%      0.36s  0.54%  runtime.mcall
+         0     0% 96.00%      0.34s  0.51%  runtime.(*gcBits).bitp (inline)

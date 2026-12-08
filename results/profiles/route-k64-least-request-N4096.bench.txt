@@ -1,0 +1,5 @@
+goos: darwin
+goarch: arm64
+pkg: github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms
+BenchmarkCandidateSelection_ByK/e2e/K=64/N=4096/least-request-10         	   86052	    257062 ns/op	  143642 B/op	    2203 allocs/op
+PASS

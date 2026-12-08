@@ -1,0 +1,67 @@
+File: algorithms.test
+Type: alloc_space
+Time: Dec 8, 2026 at 11:45am (EST)
+Showing nodes accounting for 4954.97MB, 96.59% of 5129.68MB total
+Dropped 145 nodes (cum <= 25.65MB)
+Showing top 60 nodes out of 67
+      flat  flat%   sum%        cum   cum%
+         0     0%     0%  5090.84MB 99.24%  testing.(*B).runN
+         0     0%     0%  5049.18MB 98.43%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms.benchmarkFleetRouting.func1
+   23.50MB  0.46%  0.46%  5049.18MB 98.43%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms.routeFleetOnce
+         0     0%  0.46%  5048.68MB 98.42%  testing.(*B).launch
+         0     0%  0.46%  3773.16MB 73.56%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms.(*multiStrategyRouter).Route
+  120.04MB  2.34%  2.80%  2878.08MB 56.11%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms.(*multiStrategyRouter).scoreAndRankSlice
+         0     0%  2.80%  1522.19MB 29.67%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/prefixcache.prefixCacheRouter.ScoreAll
+   64.03MB  1.25%  4.05%  1522.19MB 29.67%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/prefixcache.prefixCacheRouter.scoreAll
+      18MB  0.35%  4.40%  1454.34MB 28.35%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/prefixcache.matchPrefixWithKeySet
+         0     0%  4.40%  1434.84MB 27.97%  github.com/vllm-project/aibrix/pkg/utils/prefixcacheindexer.(*PrefixHashTable).MatchPrefix
+ 1340.83MB 26.14% 30.54%  1340.83MB 26.14%  github.com/vllm-project/aibrix/pkg/utils/prefixcacheindexer.getPrefixHashes
+         0     0% 30.54%  1149.51MB 22.41%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms.ApplyLoadImbalanceGate
+  456.74MB  8.90% 39.44%  1149.51MB 22.41%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/routeutil.RequestCounts
+         0     0% 39.44%  1135.72MB 22.14%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/prefixcache.prefixCacheRouter.matchPrefixList
+         0     0% 39.44%  1125.49MB 21.94%  github.com/vllm-project/aibrix/pkg/cache.(*Store).GetPodsRunningRequests
+  907.98MB 17.70% 57.14%  1125.49MB 21.94%  github.com/vllm-project/aibrix/pkg/cache.(*Store).runningRequestsWithLocalFallback
+         0     0% 57.14%  1125.49MB 21.94%  github.com/vllm-project/aibrix/pkg/types.(*RoutingContext).RunningRequests
+         0     0% 57.14%  1111.79MB 21.67%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms.(*loadBalanceRouter).ScoreAll
+         0     0% 57.14%   888.58MB 17.32%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms.(*multiStrategyRouter).runPostRouteUpdates
+   13.50MB  0.26% 57.40%   888.58MB 17.32%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/prefixcache.prefixCacheRouter.PostRouteUpdate
+         0     0% 57.40%   732.99MB 14.29%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/prefixcache.prefixCacheRouter.matchPrefixList.func1
+         0     0% 57.40%   721.35MB 14.06%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/prefixcache.prefixCacheRouter.matchPrefix
+  705.01MB 13.74% 71.15%   705.01MB 13.74%  github.com/vllm-project/aibrix/pkg/utils.GeneratePodKey (inline)
+         0     0% 71.15%   701.85MB 13.68%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/prefixcache.prefixCacheRouter.matchPrefix.func1
+   74.53MB  1.45% 72.60%   558.07MB 10.88%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms.(*loadBalanceRouter).scoreWithCounts
+         0     0% 72.60%   407.73MB  7.95%  sync.(*Once).Do (inline)
+         0     0% 72.60%   407.73MB  7.95%  sync.(*Once).doSlow
+         0     0% 72.60%   402.72MB  7.85%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/prefixcache.keySetFromPodList
+         0     0% 72.60%   402.72MB  7.85%  github.com/vllm-project/aibrix/pkg/utils.(*PodArray).KeySet
+         0     0% 72.60%   402.72MB  7.85%  github.com/vllm-project/aibrix/pkg/utils.(*PodArray).KeySet.func1
+  290.22MB  5.66% 78.26%   402.72MB  7.85%  github.com/vllm-project/aibrix/pkg/utils.(*PodArray).initKeySet (inline)
+         0     0% 78.26%   322.44MB  6.29%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/prefixcache.(*prefixCacheRouter).tokenize
+         0     0% 78.26%   322.44MB  6.29%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/prefixcache.(*prefixCacheRouter).tokenize.func1
+         0     0% 78.26%   322.44MB  6.29%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/prefixcache.cachedPrefixTokens
+         0     0% 78.26%   322.44MB  6.29%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/prefixcache.tokenizeInputText
+  322.44MB  6.29% 84.54%   322.44MB  6.29%  github.com/vllm-project/aibrix/pkg/utils/tokenizer.(*characterTokenizer).TokenizeInputText
+         0     0% 84.54%   301.01MB  5.87%  github.com/vllm-project/aibrix/pkg/cache.(*Store).GetMetricRecordByPodModel
+         0     0% 84.54%   301.01MB  5.87%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms.(*loadBalanceRouter).kvFreeFraction
+         0     0% 84.54%   301.01MB  5.87%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/routeutil.ReadKVUsage
+   61.03MB  1.19% 85.73%   182.53MB  3.56%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms.(*loadBalanceRouter).capacities
+     173MB  3.37% 89.11%      173MB  3.37%  github.com/vllm-project/aibrix/pkg/cache.(*Store).getPodModelMetricName (inline)
+         0     0% 89.11%   124.06MB  2.42%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms.(*multiStrategyRouter).normalizeScoresArray (inline)
+         0     0% 89.11%   124.06MB  2.42%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms.normalizeScores (inline)
+  124.06MB  2.42% 91.52%   124.06MB  2.42%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/routeutil.NormalizeScores
+         0     0% 91.52%   121.50MB  2.37%  github.com/vllm-project/aibrix/pkg/cache.(*Store).GetMetricRecordByPod
+         0     0% 91.52%   121.50MB  2.37%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms.(*loadBalanceRouter).capacityEstimate
+   94.52MB  1.84% 93.37%   108.72MB  2.12%  github.com/vllm-project/aibrix/pkg/utils/prefixcacheindexer.(*PrefixHashTable).AddPrefix
+    9.50MB  0.19% 93.55%    94.01MB  1.83%  github.com/vllm-project/aibrix/pkg/utils/prefixcacheindexer.(*PrefixHashTable).seqSearchPrefix
+       8MB  0.16% 93.71%    84.51MB  1.65%  github.com/vllm-project/aibrix/pkg/utils/prefixcacheindexer.matchPods
+   76.51MB  1.49% 95.20%    76.51MB  1.49%  github.com/vllm-project/aibrix/pkg/utils/prefixcacheindexer.matchPods.func1 (inline)
+      26MB  0.51% 95.71%    71.01MB  1.38%  github.com/vllm-project/aibrix/pkg/types.(*RoutingContext).reset
+         0     0% 95.71%    71.01MB  1.38%  github.com/vllm-project/aibrix/pkg/types.NewRoutingContext
+         0     0% 95.71%    43.01MB  0.84%  k8s.io/klog/v2.(*loggingT).infoS
+       1MB 0.019% 95.73%    43.01MB  0.84%  k8s.io/klog/v2.(*loggingT).printS
+         0     0% 95.73%    43.01MB  0.84%  k8s.io/klog/v2.InfoS (inline)
+         0     0% 95.73%    42.17MB  0.82%  testing.(*B).run1.func1
+         0     0% 95.73%    41.66MB  0.81%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms.BenchmarkFleetRouting_Full
+         0     0% 95.73%    41.66MB  0.81%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms.benchmarkFleetRouting
+    4.50MB 0.088% 95.81%    41.66MB  0.81%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms.newFleetBenchCache
+      40MB  0.78% 96.59%       40MB  0.78%  github.com/vllm-project/aibrix/pkg/types.newPDLegState (inline)

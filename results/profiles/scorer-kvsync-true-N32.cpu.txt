@@ -1,0 +1,68 @@
+File: prefixcache.test
+Type: cpu
+Time: Dec 8, 2026 at 11:47am (EST)
+Duration: 25.02s, Total samples = 23.41s (93.58%)
+Showing nodes accounting for 20.92s, 89.36% of 23.41s total
+Dropped 144 nodes (cum <= 0.12s)
+Showing top 60 nodes out of 81
+      flat  flat%   sum%        cum   cum%
+         0     0%     0%     20.75s 88.64%  testing.(*B).runN
+         0     0%     0%     20.74s 88.59%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/prefixcache.BenchmarkPrefixCandidateScores.func1
+         0     0%     0%     20.74s 88.59%  testing.(*B).launch
+         0     0%     0%     20.16s 86.12%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/prefixcache.prefixCacheRouter.ScoreAll (inline)
+     0.01s 0.043% 0.043%     20.16s 86.12%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/prefixcache.prefixCacheRouter.scoreAll
+     0.01s 0.043% 0.085%     20.15s 86.07%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/prefixcache.(*kvSyncPrefixCacheRouter).scoreAll
+         0     0% 0.085%     19.75s 84.37%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/prefixcache.(*kvSyncPrefixCacheRouter).matchPrefixList
+         0     0% 0.085%     19.75s 84.37%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/prefixcache.matchPrefixWithKeySet
+         0     0% 0.085%     19.72s 84.24%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/prefixcache.(*kvSyncPrefixCacheRouter).matchPrefixList.func1
+     1.12s  4.78%  4.87%     19.72s 84.24%  github.com/vllm-project/aibrix/pkg/utils/syncprefixcacheindexer.(*SyncPrefixHashTable).MatchPrefix
+     6.95s 29.69% 34.56%      8.35s 35.67%  runtime.mapaccess1_faststr
+     2.87s 12.26% 46.82%      4.72s 20.16%  runtime.mapassign_faststr
+     3.76s 16.06% 62.88%      4.29s 18.33%  runtime.mapiternext
+     2.23s  9.53% 72.40%      2.23s  9.53%  aeshashbody
+         0     0% 72.40%      1.61s  6.88%  runtime.systemstack
+         0     0% 72.40%      0.78s  3.33%  runtime.(*mheap).alloc.func1
+         0     0% 72.40%      0.78s  3.33%  runtime.(*mheap).allocSpan
+     0.15s  0.64% 73.05%      0.76s  3.25%  runtime.mallocgc
+         0     0% 73.05%      0.75s  3.20%  runtime.notewakeup
+     0.75s  3.20% 76.25%      0.75s  3.20%  runtime.pthread_cond_signal
+         0     0% 76.25%      0.75s  3.20%  runtime.semawakeup
+         0     0% 76.25%      0.75s  3.20%  runtime.startm
+         0     0% 76.25%      0.75s  3.20%  runtime.wakep
+     0.71s  3.03% 79.28%      0.71s  3.03%  runtime.madvise
+         0     0% 79.28%      0.71s  3.03%  runtime.sysUsed (inline)
+         0     0% 79.28%      0.71s  3.03%  runtime.sysUsedOS (inline)
+         0     0% 79.28%      0.70s  2.99%  runtime.gcBgMarkWorker.func2
+     0.02s 0.085% 79.37%      0.70s  2.99%  runtime.gcDrain
+         0     0% 79.37%      0.69s  2.95%  runtime.gopreempt_m (inline)
+         0     0% 79.37%      0.69s  2.95%  runtime.goschedImpl
+         0     0% 79.37%      0.69s  2.95%  runtime.morestack
+         0     0% 79.37%      0.69s  2.95%  runtime.newstack
+     0.07s   0.3% 79.67%      0.56s  2.39%  runtime.mapiterinit
+     0.46s  1.96% 81.63%      0.55s  2.35%  runtime.mapaccess2_fast64
+         0     0% 81.63%      0.50s  2.14%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/prefixcache.newSeededMatchContext (inline)
+     0.01s 0.043% 81.67%      0.50s  2.14%  github.com/vllm-project/aibrix/pkg/types.(*RoutingContext).reset
+         0     0% 81.67%      0.50s  2.14%  github.com/vllm-project/aibrix/pkg/types.NewRoutingContext
+     0.04s  0.17% 81.85%      0.50s  2.14%  github.com/vllm-project/aibrix/pkg/utils/syncprefixcacheindexer.(*SyncPrefixHashTable).prefixHashes
+     0.13s  0.56% 82.40%      0.48s  2.05%  runtime.scanobject
+         0     0% 82.40%      0.46s  1.96%  runtime.gcBgMarkWorker
+         0     0% 82.40%      0.43s  1.84%  runtime.gcDrainMarkWorkerIdle (inline)
+     0.42s  1.79% 84.19%      0.42s  1.79%  runtime.strhash
+     0.41s  1.75% 85.95%      0.41s  1.75%  runtime.memclrNoHeapPointers
+     0.01s 0.043% 85.99%      0.38s  1.62%  runtime.schedule
+         0     0% 85.99%      0.37s  1.58%  runtime.mcall
+         0     0% 85.99%      0.37s  1.58%  runtime.park_m
+     0.33s  1.41% 87.40%      0.33s  1.41%  runtime.(*bmap).overflow (inline)
+         0     0% 87.40%      0.29s  1.24%  runtime.findRunnable
+         0     0% 87.40%      0.27s  1.15%  runtime.gcDrainMarkWorkerDedicated (inline)
+         0     0% 87.40%      0.26s  1.11%  runtime.makeBucketArray
+         0     0% 87.40%      0.26s  1.11%  runtime.newarray
+         0     0% 87.40%      0.24s  1.03%  runtime.(*gcControllerState).enlistWorker
+         0     0% 87.40%      0.24s  1.03%  runtime.preemptM
+         0     0% 87.40%      0.24s  1.03%  runtime.preemptone
+     0.24s  1.03% 88.42%      0.24s  1.03%  runtime.pthread_kill
+         0     0% 88.42%      0.24s  1.03%  runtime.signalM (inline)
+         0     0% 88.42%      0.23s  0.98%  github.com/vllm-project/aibrix/pkg/types.newTrackerKey (inline)
+     0.14s   0.6% 89.02%      0.20s  0.85%  github.com/cespare/xxhash/v2.(*Digest).Write
+         0     0% 89.02%      0.20s  0.85%  runtime.(*gcWork).balance
+     0.08s  0.34% 89.36%      0.19s  0.81%  runtime.greyobject

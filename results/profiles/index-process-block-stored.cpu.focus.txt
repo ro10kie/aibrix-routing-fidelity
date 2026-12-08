@@ -1,0 +1,62 @@
+File: syncprefixcacheindexer.test
+Type: cpu
+Time: Dec 8, 2026 at 11:48am (EST)
+Duration: 41.73s, Total samples = 5.70s (13.66%)
+Active filters:
+   focus=syncprefixcacheindexer\.\(\*SyncPrefixHashTable\)\.ProcessBlockStored$
+Showing nodes accounting for 5.53s, 97.02% of 5.70s total
+Dropped 33 nodes (cum <= 0.03s)
+      flat  flat%   sum%        cum   cum%
+         0     0%     0%      5.70s   100%  github.com/vllm-project/aibrix/pkg/utils/syncprefixcacheindexer.(*SyncPrefixHashTable).ProcessBlockStored
+         0     0%     0%      5.70s   100%  github.com/vllm-project/aibrix/pkg/utils/syncprefixcacheindexer.BenchmarkProcessBlockStored.func1.1
+     0.04s   0.7%   0.7%      3.69s 64.74%  runtime.mallocgc
+     0.11s  1.93%  2.63%      3.04s 53.33%  runtime.mapassign_fast64
+     0.01s  0.18%  2.81%      2.49s 43.68%  github.com/vllm-project/aibrix/pkg/utils/syncprefixcacheindexer.(*SyncPrefixHashTable).updateBlockIndex
+         0     0%  2.81%      2.48s 43.51%  github.com/vllm-project/aibrix/pkg/utils/syncprefixcacheindexer.(*SyncPrefixHashTable).addPrefixToPodLocked
+         0     0%  2.81%      1.89s 33.16%  runtime.hashGrow
+         0     0%  2.81%      1.89s 33.16%  runtime.makeBucketArray
+         0     0%  2.81%      1.89s 33.16%  runtime.newarray
+         0     0%  2.81%      1.86s 32.63%  runtime.systemstack
+     1.74s 30.53% 33.33%      1.74s 30.53%  runtime.memclrNoHeapPointers
+         0     0% 33.33%      1.70s 29.82%  runtime.deductAssistCredit
+         0     0% 33.33%      1.70s 29.82%  runtime.gcAssistAlloc
+         0     0% 33.33%      1.70s 29.82%  runtime.gcAssistAlloc.func1
+         0     0% 33.33%      1.70s 29.82%  runtime.gcAssistAlloc1
+     0.03s  0.53% 33.86%      1.70s 29.82%  runtime.gcDrainN
+     0.37s  6.49% 40.35%      1.67s 29.30%  runtime.scanobject
+         0     0% 40.35%      1.48s 25.96%  runtime.newobject (partial-inline)
+         0     0% 40.35%      1.36s 23.86%  runtime.(*mcache).nextFree
+         0     0% 40.35%      1.36s 23.86%  runtime.(*mcache).refill
+     0.02s  0.35% 40.70%      1.36s 23.86%  runtime.(*mcentral).cacheSpan
+         0     0% 40.70%      1.32s 23.16%  runtime.(*mcentral).grow
+         0     0% 40.70%      1.19s 20.88%  runtime.(*mspan).initHeapBits
+     0.94s 16.49% 57.19%      0.96s 16.84%  runtime.evacuate_fast64
+         0     0% 57.19%      0.96s 16.84%  runtime.growWork_fast64
+         0     0% 57.19%      0.83s 14.56%  runtime.mapassign_faststr
+     0.01s  0.18% 57.37%      0.73s 12.81%  runtime.(*mspan).typePointersOfUnchecked
+     0.72s 12.63% 70.00%      0.72s 12.63%  runtime.(*mspan).heapBitsSmallForAddr
+         0     0% 70.00%      0.51s  8.95%  runtime.makemap_small
+     0.22s  3.86% 73.86%      0.43s  7.54%  runtime.mapaccess2_fast64
+     0.28s  4.91% 78.77%      0.38s  6.67%  runtime.mapaccess1_fast64
+         0     0% 78.77%      0.33s  5.79%  runtime.growslice
+     0.30s  5.26% 84.04%      0.30s  5.26%  runtime.evacuated (inline)
+     0.23s  4.04% 88.07%      0.30s  5.26%  runtime.findObject
+     0.04s   0.7% 88.77%      0.22s  3.86%  runtime.greyobject
+     0.19s  3.33% 92.11%      0.19s  3.33%  runtime.(*mspan).base (inline)
+         0     0% 92.11%      0.15s  2.63%  runtime.(*mheap).alloc
+         0     0% 92.11%      0.15s  2.63%  runtime.(*mheap).alloc.func1
+         0     0% 92.11%      0.13s  2.28%  runtime.(*mheap).allocSpan
+     0.01s  0.18% 92.28%      0.08s  1.40%  runtime.(*hmap).newoverflow
+         0     0% 92.28%      0.07s  1.23%  runtime.(*mheap).initSpan
+     0.05s  0.88% 93.16%      0.06s  1.05%  runtime.(*fixalloc).alloc
+         0     0% 93.16%      0.06s  1.05%  runtime.(*mheap).allocMSpanLocked
+     0.05s  0.88% 94.04%      0.05s  0.88%  runtime.(*mspan).init
+         0     0% 94.04%      0.05s  0.88%  runtime.memclrNoHeapPointersChunked
+     0.04s   0.7% 94.74%      0.04s   0.7%  runtime.(*bmap).overflow (inline)
+     0.01s  0.18% 94.91%      0.04s   0.7%  time.Now
+     0.03s  0.53% 95.44%      0.03s  0.53%  runtime.(*gcBits).bytep (inline)
+         0     0% 95.44%      0.03s  0.53%  runtime.(*mSpanStateBox).get (inline)
+     0.03s  0.53% 95.96%      0.03s  0.53%  runtime.typePointers.nextFast (inline)
+     0.03s  0.53% 96.49%      0.03s  0.53%  runtime.walltime
+     0.03s  0.53% 97.02%      0.03s  0.53%  runtime/internal/atomic.(*Uint8).Load (inline)
+         0     0% 97.02%      0.03s  0.53%  time.now

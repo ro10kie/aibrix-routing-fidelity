@@ -2,6 +2,72 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-08 — The two profiles: three costs meet the four rules; decoding KV events is the largest
+
+Item 9 of `docs/design.md` section 5.9, by the protocol of section 5.16 (Q-A (a), Q-B (a), amendments C1 to C5).
+
+**The captured batches**
+
+- Command: `uv run python -m bench.capture_kv_batches --context kind-aibrix-rf --out bench/testdata/vllm-0.34-cpu`, 16:40Z.
+- Engine: one vLLM 0.34.0 CPU engine of the kind cluster (`vllm-smollm2-…-2pzch`, SmolLM2-135M-Instruct, block size 128).
+- Requests: 48 replay requests (12 sessions × 4 turns, 3 shared prefixes, salted with the start time) and 2 sentinels, sent straight to the engine.
+- Result: 17 batches of one `BlockStored` each, 12 KB, sequence 0 to 16 with no gap.
+  - 4 chains start from an empty prefix: the sentinels of 4 blocks, and the 3 shared prefixes of 6 blocks.
+  - 12 events add one block each, from later turns.
+  - Blocks the engine did not fill publish nothing, hence the few batches.
+- Checks: no `BlockStored` has a parent outside the capture. `TestIngestCapturedBatches` takes all 17 events, and the index then matches a stored chain with a score of 100.
+- Stored as `bench/testdata/vllm-0.34-cpu.bin`, with `.json` (sha256 `02b111f2…`).
+
+**Method**
+
+- Command: `bench/run-profiles.sh` at `00bcdef`, 16:44Z to 16:49Z.
+- Toolchain and setup:
+  - go1.22.6, external linking, `-trimpath`;
+  - the kind node stopped, AC power, a browser open;
+  - 1-minute load average 3.6 to 5.4.
+- 11 cases, 20 s each. Every CPU profile held more than 10 s of samples.
+- Shares are relative to the samples under each case's timed function (C1, `-focus … -relative_percentages`).
+- Output: `results/profiles/`, with the profiles, the `-top` reports over all samples and under the focus, and `meta.txt`.
+
+**Hot spots that meet all four rules** (rule 1: at least 10 %)
+
+| Path | Hot spot | Share (CPU / allocated bytes) | Rule 3, by reading the code at the pin | Rule 4 |
+|---|---|---|---|---|
+| Ingestion | `DecodeEventBatch` unmarshals each batch into `interface{}` (`msgpack.Unmarshal`, `msgpack_decoder.go`), then walks it. Token IDs become a `[]interface{}`, then a `[]uint32`, then bytes (`parseBlockStored`, `convertTokenIDs`) | 71.8 % / 69.3 % of decoding; 54.8 % / 58.1 % of the whole ingestion pass, where decoding is 74.2 % / 83.7 % | A generic decode where the event shapes are known (rule 3's own example). A typed decode would have to keep the map and array forms and SGLang's token pairs | `msgpack_decoder.go` unchanged on main since the pin (10 commits). No issue or pull request on decoding cost. Searched: `DecodeEventBatch`, `msgpack decode allocation`, `msgpack interface decode`, `KV event decode performance` |
+| Routing | `utils.GeneratePodKey` (`namespace + "/" + name`) is built again for every pod in every place that looks a pod up in one decision: `runningRequestsWithLocalFallback`, `RequestCounts`, the metric reads | 14.3 to 19.7 % / 20.3 to 24.7 % in five of the six routing cases; 3.8 % / 14.0 % in full prefix-cache at 64 pods | The key depends only on the pod, yet it is concatenated and allocated many times per pod per decision | `pod.go`, `cache_impl.go` and `request_count.go` unchanged since the pin. #3623 (merged) moved pod-key formatting out of a lock in the PD router only. #3545 (closed, done) removed other per-request allocations on the candidate stage, not this one. RFC #3188 and #3620 are open in the same area |
+| Routing, prefix-cache without KV-event sync | `PostRouteUpdate` matches the prompt again (`matchPrefix`, hashing included) after `ScoreAll` matched it for every pod, the target included | 21.7 % of the decision at 64 pods (`FleetRouting_Full`); 2.5 % at 4,096 | Repeated work for the one pod already scored | `router.go` changed since the pin only in how the routing text is built (#3783). Nothing found on the repeated match |
+
+- Absolute costs on this laptop:
+  - decoding, 5,676 ns per batch;
+  - the whole ingestion pass, 7,807 ns per batch;
+  - one decision, 55 µs (least-request, 64 pods) to 5.4 ms (least-request, 4,096 pods, every pod scored).
+- Saving: no change was written. Each saving is bounded by its share.
+
+**Hot spots that do not qualify, or were not judged**
+
+- `ProcessBlockStored` (upstream's benchmark): 64.7 % of its samples are allocation and GC assist from map growth (`hashGrow`), because the benchmark's index grows without bound. Rule 2: benchmark scaffolding.
+- `sync.Map` loads and map access in the routing cases (`mapaccess2` up to 32 %): the lookups each pod needs. Rule 3 not shown.
+- The prefix-cache scorer alone (`PrefixCandidateScores`, 32 pods): map work in `matchPods` (without sync) and in the sync index's `MatchPrefix` (with it) takes most samples. `getPrefixHashes` takes 50.8 % of bytes without sync, and the sync index's `MatchPrefix` 74.5 % of bytes with it. Not read far enough to judge rule 3.
+
+**Failed attempts**
+
+- The first capture failed at once: the start sentinel, 400 salted words, exceeded the engines' 2,048-token context. It was shortened to 25 words.
+- The capture wrote `vllm-0.bin`: `Path.with_suffix` took `.34-cpu` of `vllm-0.34-cpu` for a suffix. The files were renamed to the names intended; their sha256 matches the one recorded. The script now appends the suffix.
+- The profile run's final check stopped on local paths. All 22 profiles named the test binary under a per-user temporary directory, in their mappings; `meta.txt` named the batches file by its absolute path.
+  - The mappings were rewritten to `<tmp>/…` with `harness/pprofscrub.py`, and `meta.txt`'s path was made relative.
+  - `pprof -top` gives the same report before and after the rewrite, for every profile and sample type.
+  - The runner now does both itself.
+
+**Not covered**
+
+- Lock contention and concurrency, the ZMQ receive, and the gateway's ext_proc and HTTP path.
+- Batches of other engines or workloads: 17 batches of one CPU engine, one event each.
+- How much a change would save: no change is written before an issue is accepted.
+
+**Next**
+
+- Choose which of the three to draft as an issue. Section 5.9, P5, prefers the ingestion path.
+
 ## 2026-12-08 — Routing cost against fleet size: upstream's in-process benchmarks at the pin
 
 Item 6 of `docs/design.md` section 5.9, by the protocol of section 5.15 (F-A (a), F-B (b), F-C (a), amendment B1).

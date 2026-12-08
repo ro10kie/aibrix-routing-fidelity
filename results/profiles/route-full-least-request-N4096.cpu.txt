@@ -1,0 +1,68 @@
+File: algorithms.test
+Type: cpu
+Time: Dec 8, 2026 at 11:45am (EST)
+Duration: 25.23s, Total samples = 28.10s (111.36%)
+Showing nodes accounting for 18.08s, 64.34% of 28.10s total
+Dropped 201 nodes (cum <= 0.14s)
+Showing top 60 nodes out of 119
+      flat  flat%   sum%        cum   cum%
+         0     0%     0%     21.06s 74.95%  testing.(*B).runN
+         0     0%     0%     21.04s 74.88%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms.benchmarkFleetRouting.func1
+         0     0%     0%     21.04s 74.88%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms.routeFleetOnce
+         0     0%     0%     21.04s 74.88%  testing.(*B).launch
+         0     0%     0%     18.29s 65.09%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms.(*multiStrategyRouter).Route
+     0.02s 0.071% 0.071%     18.18s 64.70%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms.(*multiStrategyRouter).scoreAndRankSlice
+         0     0% 0.071%     11.91s 42.38%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms.(*loadBalanceRouter).ScoreAll
+     0.24s  0.85%  0.93%     10.48s 37.30%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms.(*loadBalanceRouter).scoreWithCounts
+     0.31s  1.10%  2.03%      7.36s 26.19%  sync.(*Map).Load
+     3.73s 13.27% 15.30%      6.73s 23.95%  runtime.mapaccess2
+     0.07s  0.25% 15.55%      5.59s 19.89%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/least.(*LeastRequestTopKRouter).ScoreAll
+         0     0% 15.55%      5.18s 18.43%  runtime.systemstack
+     0.10s  0.36% 15.91%      5.04s 17.94%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/routeutil.RequestCounts
+     0.04s  0.14% 16.05%      4.94s 17.58%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms.(*loadBalanceRouter).kvFreeFraction
+     0.03s  0.11% 16.16%      4.86s 17.30%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/least.(*LeastRequestTopKRouter).eligibleLeastLoaded
+     0.37s  1.32% 17.47%      4.57s 16.26%  runtime.concatstring3
+         0     0% 17.47%      4.54s 16.16%  runtime.gcBgMarkWorker.func2
+     0.18s  0.64% 18.11%      4.54s 16.16%  runtime.gcDrain
+     0.09s  0.32% 18.43%      4.28s 15.23%  github.com/vllm-project/aibrix/pkg/utils.(*SyncMap[go.shape.string,go.shape.*uint8]).Load (inline)
+     1.31s  4.66% 23.10%      4.20s 14.95%  runtime.concatstrings
+     0.06s  0.21% 23.31%      4.18s 14.88%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/routeutil.ReadKVUsage
+         0     0% 23.31%      4.17s 14.84%  github.com/vllm-project/aibrix/pkg/cache.(*Store).GetPodsRunningRequests
+     0.35s  1.25% 24.56%      4.17s 14.84%  github.com/vllm-project/aibrix/pkg/cache.(*Store).runningRequestsWithLocalFallback
+         0     0% 24.56%      4.17s 14.84%  github.com/vllm-project/aibrix/pkg/types.(*RoutingContext).RunningRequests
+     0.01s 0.036% 24.59%      4.15s 14.77%  github.com/vllm-project/aibrix/pkg/utils.GeneratePodKey (inline)
+     0.08s  0.28% 24.88%      3.96s 14.09%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms.(*loadBalanceRouter).capacities
+     0.18s  0.64% 25.52%      3.87s 13.77%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms.(*loadBalanceRouter).capacityEstimate
+     0.11s  0.39% 25.91%      3.59s 12.78%  github.com/vllm-project/aibrix/pkg/cache.(*Store).getPodMetricImpl
+     0.31s  1.10% 27.01%      3.48s 12.38%  github.com/vllm-project/aibrix/pkg/utils.(*SyncMap[go.shape.string,go.shape.struct { Value github.com/vllm-project/aibrix/pkg/metrics.MetricValue; Timestamp time.Time }]).Load (inline)
+     0.10s  0.36% 27.37%      3.44s 12.24%  github.com/vllm-project/aibrix/pkg/cache.(*Store).GetMetricRecordByPod
+     0.01s 0.036% 27.40%      3.43s 12.21%  runtime.gcBgMarkWorker
+     0.04s  0.14% 27.54%      3.33s 11.85%  github.com/vllm-project/aibrix/pkg/cache.(*Store).GetMetricRecordByPodModel
+     0.60s  2.14% 29.68%      3.15s 11.21%  runtime.scanobject
+         0     0% 29.68%      2.85s 10.14%  runtime.gcDrainMarkWorkerIdle (inline)
+         0     0% 29.68%      2.61s  9.29%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms.ApplyLoadImbalanceGate
+     1.87s  6.65% 36.33%      2.43s  8.65%  runtime.mapaccess1_faststr
+     0.20s  0.71% 37.05%      2.21s  7.86%  runtime.nilinterequal
+     0.16s  0.57% 37.62%      2.01s  7.15%  runtime.efaceeq
+     1.12s  3.99% 41.60%      1.83s  6.51%  runtime.strequal
+         0     0% 41.60%      1.69s  6.01%  runtime.gcDrainMarkWorkerDedicated (inline)
+     0.22s  0.78% 42.38%      1.66s  5.91%  runtime.rawstringtmp
+        1s  3.56% 45.94%      1.61s  5.73%  runtime.mallocgc
+         0     0% 45.94%      1.59s  5.66%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/least.applyRampAdjustment
+     1.30s  4.63% 50.57%      1.50s  5.34%  runtime.mapassign_faststr
+     0.03s  0.11% 50.68%      1.44s  5.12%  runtime.rawstring (inline)
+         0     0% 50.68%      1.36s  4.84%  runtime.schedule
+         0     0% 50.68%      1.34s  4.77%  runtime.mcall
+         0     0% 50.68%      1.34s  4.77%  runtime.park_m
+     0.44s  1.57% 52.24%      1.25s  4.45%  runtime.greyobject
+     1.23s  4.38% 56.62%      1.23s  4.38%  runtime.memmove
+     0.06s  0.21% 56.83%      1.19s  4.23%  github.com/vllm-project/aibrix/pkg/cache.(*Store).GetPodsReadySince
+         0     0% 56.83%      1.19s  4.23%  github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/least.getReadySinceCounts
+         0     0% 56.83%      1.19s  4.23%  runtime.findRunnable
+         0     0% 56.83%      1.13s  4.02%  runtime.(*gcControllerState).enlistWorker
+         0     0% 56.83%      1.13s  4.02%  runtime.(*gcWork).balance
+         0     0% 56.83%      1.13s  4.02%  runtime.preemptM
+         0     0% 56.83%      1.13s  4.02%  runtime.preemptone
+     1.13s  4.02% 60.85%      1.13s  4.02%  runtime.pthread_kill
+         0     0% 60.85%      1.13s  4.02%  runtime.signalM (inline)
+     0.98s  3.49% 64.34%      0.98s  3.49%  memeqbody

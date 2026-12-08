@@ -1,0 +1,5 @@
+goos: darwin
+goarch: arm64
+pkg: github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms
+BenchmarkFleetRouting_Full/N=64/least-request-10         	  438350	     55261 ns/op	   40619 B/op	     639 allocs/op
+PASS

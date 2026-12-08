@@ -1,0 +1,70 @@
+File: kvevent.test
+Type: cpu
+Time: Dec 8, 2026 at 11:47am (EST)
+Duration: 22.36s, Total samples = 14.48s (64.75%)
+Active filters:
+   focus=kvcache\.DecodeEventBatch$
+Showing nodes accounting for 12.32s, 85.08% of 14.48s total
+Dropped 96 nodes (cum <= 0.07s)
+Showing top 60 nodes out of 88
+      flat  flat%   sum%        cum   cum%
+         0     0%     0%     14.48s   100%  github.com/vllm-project/aibrix/pkg/cache/kvcache.DecodeEventBatch
+         0     0%     0%     14.48s   100%  github.com/vllm-project/aibrix/pkg/kvevent_test.BenchmarkIngestCapturedBatches.func2
+         0     0%     0%     14.48s   100%  testing.(*B).launch
+         0     0%     0%     14.48s   100%  testing.(*B).runN
+         0     0%     0%     10.39s 71.75%  github.com/vmihailenco/msgpack/v5.Unmarshal
+     0.01s 0.069% 0.069%     10.30s 71.13%  github.com/vmihailenco/msgpack/v5.(*Decoder).Decode
+         0     0% 0.069%     10.28s 70.99%  github.com/vmihailenco/msgpack/v5.(*Decoder).DecodeValue
+     0.01s 0.069%  0.14%     10.23s 70.65%  github.com/vmihailenco/msgpack/v5.(*Decoder).interfaceValue
+         0     0%  0.14%     10.23s 70.65%  github.com/vmihailenco/msgpack/v5.decodeInterfaceValue
+     0.81s  5.59%  5.73%     10.16s 70.17%  github.com/vmihailenco/msgpack/v5.(*Decoder).DecodeInterface
+     0.39s  2.69%  8.43%     10.16s 70.17%  github.com/vmihailenco/msgpack/v5.(*Decoder).decodeInterfaceCond
+     0.76s  5.25% 13.67%     10.16s 70.17%  github.com/vmihailenco/msgpack/v5.(*Decoder).decodeSlice
+     0.04s  0.28% 13.95%      9.78s 67.54%  github.com/vmihailenco/msgpack/v5.(*Decoder).DecodeMap
+         0     0% 13.95%      9.78s 67.54%  github.com/vmihailenco/msgpack/v5.(*Decoder).decodeMapDefault
+     0.03s  0.21% 14.16%      4.05s 27.97%  github.com/vllm-project/aibrix/pkg/cache/kvcache.decodeBatchArray
+         0     0% 14.16%      4.05s 27.97%  github.com/vllm-project/aibrix/pkg/cache/kvcache.decodeEventArray
+         0     0% 14.16%      3.85s 26.59%  github.com/vllm-project/aibrix/pkg/cache/kvcache.parseEventMap
+     0.44s  3.04% 17.20%      3.83s 26.45%  github.com/vllm-project/aibrix/pkg/cache/kvcache.parseBlockStored
+         0     0% 17.20%      3.83s 26.45%  github.com/vllm-project/aibrix/pkg/cache/kvcache.parseEvent
+     1.57s 10.84% 28.04%      3.64s 25.14%  runtime.mallocgc
+     0.53s  3.66% 31.70%      2.06s 14.23%  github.com/vmihailenco/msgpack/v5.(*Decoder).readN
+     0.57s  3.94% 35.64%      1.91s 13.19%  github.com/vmihailenco/msgpack/v5.(*Decoder).readCode
+     0.11s  0.76% 36.40%      1.85s 12.78%  github.com/vmihailenco/msgpack/v5.(*Decoder).uint16
+     0.28s  1.93% 38.33%      1.49s 10.29%  github.com/vmihailenco/msgpack/v5.readNGrow
+     0.45s  3.11% 41.44%      1.40s  9.67%  runtime.convT16
+     1.32s  9.12% 50.55%      1.34s  9.25%  bytes.(*Reader).ReadByte
+     1.27s  8.77% 59.32%      1.27s  8.77%  github.com/vllm-project/aibrix/pkg/cache/kvcache.parseUint32
+     0.49s  3.38% 62.71%      1.21s  8.36%  io.ReadAtLeast
+         0     0% 62.71%      1.21s  8.36%  io.ReadFull (inline)
+     0.01s 0.069% 62.78%      1.05s  7.25%  runtime.makeslice
+     0.05s  0.35% 63.12%      0.89s  6.15%  runtime.newobject
+     0.52s  3.59% 66.71%      0.72s  4.97%  bytes.(*Reader).Read
+     0.01s 0.069% 66.78%      0.70s  4.83%  github.com/vmihailenco/msgpack/v5.(*Decoder).string
+         0     0% 66.78%      0.66s  4.56%  github.com/vmihailenco/msgpack/v5.(*Decoder).stringWithLen (inline)
+     0.05s  0.35% 67.13%      0.64s  4.42%  github.com/vllm-project/aibrix/pkg/cache/kvcache.convertTokenIDs
+     0.01s 0.069% 67.20%      0.63s  4.35%  github.com/vllm-project/aibrix/pkg/cache/kvcache.setOptionalFields
+     0.02s  0.14% 67.33%      0.60s  4.14%  github.com/vmihailenco/msgpack/v5.(*Decoder).DecodeString
+     0.31s  2.14% 69.48%      0.49s  3.38%  github.com/vllm-project/aibrix/pkg/cache/kvcache.tokenIDsToBytes (inline)
+     0.40s  2.76% 72.24%      0.48s  3.31%  runtime.mapassign_faststr
+         0     0% 72.24%      0.47s  3.25%  runtime.systemstack
+     0.03s  0.21% 72.44%      0.45s  3.11%  github.com/vllm-project/aibrix/pkg/cache/kvcache.parseEventMap.mapFields.func1
+     0.30s  2.07% 74.52%      0.43s  2.97%  runtime.mapaccess2_faststr
+     0.05s  0.35% 74.86%      0.42s  2.90%  runtime.slicebytetostring
+     0.40s  2.76% 77.62%      0.40s  2.76%  runtime.memclrNoHeapPointers
+     0.03s  0.21% 77.83%      0.38s  2.62%  runtime.heapSetType
+     0.17s  1.17% 79.01%      0.35s  2.42%  runtime.(*mspan).writeHeapBitsSmall
+     0.06s  0.41% 79.42%      0.29s  2.00%  github.com/vmihailenco/msgpack/v5.(*Decoder).uint8 (inline)
+     0.01s 0.069% 79.49%      0.27s  1.86%  runtime.(*mcache).nextFree
+     0.06s  0.41% 79.90%      0.26s  1.80%  runtime.convTslice
+     0.26s  1.80% 81.70%      0.26s  1.80%  runtime.memmove
+         0     0% 81.70%      0.25s  1.73%  gcWriteBarrier
+         0     0% 81.70%      0.25s  1.73%  runtime.wbBufFlush
+         0     0% 81.70%      0.25s  1.73%  runtime.wbBufFlush.func1
+     0.06s  0.41% 82.11%      0.25s  1.73%  runtime.wbBufFlush1
+     0.02s  0.14% 82.25%      0.24s  1.66%  runtime.(*mcache).refill
+     0.01s 0.069% 82.32%      0.20s  1.38%  runtime.(*mcentral).cacheSpan
+     0.17s  1.17% 83.49%      0.19s  1.31%  runtime.findObject
+     0.19s  1.31% 84.81%      0.19s  1.31%  runtime.releasem (inline)
+     0.03s  0.21% 85.01%      0.17s  1.17%  runtime.(*mspan).heapBits
+     0.01s 0.069% 85.08%      0.16s  1.10%  github.com/vllm-project/aibrix/pkg/cache/kvcache.toStringPtr

@@ -1,0 +1,68 @@
+File: kvevent.test
+Type: cpu
+Time: Dec 8, 2026 at 11:47am (EST)
+Duration: 22.36s, Total samples = 32.70s (146.23%)
+Showing nodes accounting for 19.71s, 60.28% of 32.70s total
+Dropped 195 nodes (cum <= 0.16s)
+Showing top 60 nodes out of 111
+      flat  flat%   sum%        cum   cum%
+     0.02s 0.061% 0.061%     14.50s 44.34%  github.com/vllm-project/aibrix/pkg/kvevent_test.BenchmarkIngestCapturedBatches.func2
+         0     0% 0.061%     14.50s 44.34%  testing.(*B).launch
+         0     0% 0.061%     14.50s 44.34%  testing.(*B).runN
+         0     0% 0.061%     14.48s 44.28%  github.com/vllm-project/aibrix/pkg/cache/kvcache.DecodeEventBatch
+     0.04s  0.12%  0.18%     12.55s 38.38%  runtime.systemstack
+         0     0%  0.18%     10.39s 31.77%  github.com/vmihailenco/msgpack/v5.Unmarshal
+     0.01s 0.031%  0.21%     10.30s 31.50%  github.com/vmihailenco/msgpack/v5.(*Decoder).Decode
+         0     0%  0.21%     10.28s 31.44%  github.com/vmihailenco/msgpack/v5.(*Decoder).DecodeValue
+     0.01s 0.031%  0.24%     10.23s 31.28%  github.com/vmihailenco/msgpack/v5.(*Decoder).interfaceValue
+         0     0%  0.24%     10.23s 31.28%  github.com/vmihailenco/msgpack/v5.decodeInterfaceValue
+     0.81s  2.48%  2.72%     10.16s 31.07%  github.com/vmihailenco/msgpack/v5.(*Decoder).DecodeInterface
+     0.39s  1.19%  3.91%     10.16s 31.07%  github.com/vmihailenco/msgpack/v5.(*Decoder).decodeInterfaceCond
+     0.76s  2.32%  6.24%     10.16s 31.07%  github.com/vmihailenco/msgpack/v5.(*Decoder).decodeSlice
+     0.04s  0.12%  6.36%      9.78s 29.91%  github.com/vmihailenco/msgpack/v5.(*Decoder).DecodeMap
+         0     0%  6.36%      9.78s 29.91%  github.com/vmihailenco/msgpack/v5.(*Decoder).decodeMapDefault
+         0     0%  6.36%      8.38s 25.63%  runtime.gcBgMarkWorker.func2
+     0.01s 0.031%  6.39%      8.38s 25.63%  runtime.gcDrain
+         0     0%  6.39%      5.61s 17.16%  runtime.gcDrainMarkWorkerDedicated (inline)
+     0.01s 0.031%  6.42%      4.82s 14.74%  runtime.gcBgMarkWorker
+     0.98s  3.00%  9.42%      4.67s 14.28%  runtime.scanobject
+     0.03s 0.092%  9.51%      4.05s 12.39%  github.com/vllm-project/aibrix/pkg/cache/kvcache.decodeBatchArray
+         0     0%  9.51%      4.05s 12.39%  github.com/vllm-project/aibrix/pkg/cache/kvcache.decodeEventArray
+     0.01s 0.031%  9.54%      3.94s 12.05%  runtime.schedule
+         0     0%  9.54%      3.91s 11.96%  runtime.mcall
+         0     0%  9.54%      3.91s 11.96%  runtime.park_m
+         0     0%  9.54%      3.85s 11.77%  github.com/vllm-project/aibrix/pkg/cache/kvcache.parseEventMap
+     0.44s  1.35% 10.89%      3.83s 11.71%  github.com/vllm-project/aibrix/pkg/cache/kvcache.parseBlockStored
+         0     0% 10.89%      3.83s 11.71%  github.com/vllm-project/aibrix/pkg/cache/kvcache.parseEvent
+         0     0% 10.89%      3.67s 11.22%  runtime.preemptM
+         0     0% 10.89%      3.66s 11.19%  runtime.preemptone
+     3.66s 11.19% 22.08%      3.66s 11.19%  runtime.pthread_kill
+         0     0% 22.08%      3.66s 11.19%  runtime.signalM (inline)
+     0.01s 0.031% 22.11%      3.64s 11.13%  runtime.(*gcWork).balance
+     1.57s  4.80% 26.91%      3.64s 11.13%  runtime.mallocgc
+         0     0% 26.91%      3.55s 10.86%  runtime.(*gcControllerState).enlistWorker
+         0     0% 26.91%      3.38s 10.34%  runtime.findRunnable
+         0     0% 26.91%      3.12s  9.54%  runtime.startTheWorldWithSema
+     3.11s  9.51% 36.42%      3.11s  9.51%  runtime.kevent
+         0     0% 36.42%      3.11s  9.51%  runtime.netpoll
+         0     0% 36.42%      3.10s  9.48%  runtime.gcStart.func3
+         0     0% 36.42%      3.08s  9.42%  runtime.stopm
+         0     0% 36.42%      3.04s  9.30%  runtime.semasleep
+         0     0% 36.42%         3s  9.17%  runtime.mPark (inline)
+         0     0% 36.42%         3s  9.17%  runtime.notesleep
+        3s  9.17% 45.60%         3s  9.17%  runtime.pthread_cond_wait
+         0     0% 45.60%      2.77s  8.47%  runtime.gcDrainMarkWorkerIdle (inline)
+         0     0% 45.60%      2.26s  6.91%  runtime.wakep
+     1.17s  3.58% 49.17%      2.19s  6.70%  runtime.greyobject
+         0     0% 49.17%      2.15s  6.57%  runtime.semawakeup
+         0     0% 49.17%      2.14s  6.54%  runtime.notewakeup
+     2.13s  6.51% 55.69%      2.14s  6.54%  runtime.pthread_cond_signal
+         0     0% 55.69%      2.14s  6.54%  runtime.startm
+     0.53s  1.62% 57.31%      2.06s  6.30%  github.com/vmihailenco/msgpack/v5.(*Decoder).readN
+     0.01s 0.031% 57.34%      2.06s  6.30%  runtime.newstack
+         0     0% 57.34%      2.05s  6.27%  runtime.gopreempt_m (inline)
+         0     0% 57.34%      2.05s  6.27%  runtime.goschedImpl
+         0     0% 57.34%      2.04s  6.24%  runtime.morestack
+     0.57s  1.74% 59.08%      1.91s  5.84%  github.com/vmihailenco/msgpack/v5.(*Decoder).readCode
+     0.11s  0.34% 59.42%      1.85s  5.66%  github.com/vmihailenco/msgpack/v5.(*Decoder).uint16
+     0.28s  0.86% 60.28%      1.49s  4.56%  github.com/vmihailenco/msgpack/v5.readNGrow
