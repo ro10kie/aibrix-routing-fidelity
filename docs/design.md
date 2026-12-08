@@ -927,7 +927,7 @@ What is confirmed before any number: for P2 to P5, the scenario or benchmark, wh
 - *Event replay* (sections 2, 5.1, 5.2 and 5.5, which speak of a fake publisher or of replayed events): lost batches and the gateway's gap replay only. No duplicated or reordered batches, and no fake publisher (P2).
 - *Fleet size* (section 2): in-process benchmarks with synthetic pods. No running gateway with mock instances (P3).
 - *GPU engines* (section 2): on Modal the restart is an approximation, and the validation depends on the spike (P4a). The in-place container restart on GPU engines waits for a GPU machine.
-- *Optimisations* (section 2): none, if the profiles show no cost worth an issue. One whose issue is accepted is implemented after that, possibly after the rest of the checkpoint (P5). *Decided on 2026-12-08:* none of the three hot spots of section 5.16 is filed, so checkpoint 2 has no measured optimisation. The decoding one overlaps two open pull requests (#3766, #3788); the routing ones save microseconds a request, in an area upstream is optimising.
+- *Optimisations* (section 2): none, if the profiles show no cost worth an issue. One whose issue is accepted is implemented after that, possibly after the rest of the checkpoint (P5). *Decided on 2026-12-08:* the optimisation item stays. Which of the three hot spots of section 5.16 to file is open. The decoding one overlaps two open pull requests (#3766, #3788); the routing ones save microseconds a request, in an area upstream is optimising. (Corrected: an earlier note of the same day said none would be filed and dropped the item; that was not decided.)
 
 **Wider than planned.**
 
@@ -1723,7 +1723,7 @@ Candidate defects. The first ones were found by source reading at `5eb34877ee63`
   - The decoding of KV events: a generic `msgpack` decode into `interface{}`. The open #3766 changes the same file, `msgpack_decoder.go`, for other reasons.
   - `GeneratePodKey`, and the cache lookup (`metaPods.Load`) that follows each key: both repeated per pod per routing decision.
   - The repeated prefix match in `PostRouteUpdate`: only on the full path (64 pods or fewer, or the candidate stage off), because #3343 reuses the match on the candidate stage.
-  - *Decided on 2026-12-08:* none is filed (section 5.9, "Narrower than planned").
+  - Which to file, for the optimisation item that stays in checkpoint 2, is open (section 5.9, "Narrower than planned").
 
 - **Status 2026-12-07: engine restart inside the same pod: filed as #3728, accepted on 2026-12-04, fixed by #3774, merged on 2026-12-07** (section 5.6).
 

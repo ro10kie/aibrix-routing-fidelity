@@ -2,18 +2,20 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
-## 2026-12-08 — No further issue in this project
+## 2026-12-08 — No further defect issue in this project
 
 Decided after the checks of the two entries below; recorded in `docs/design.md`, sections 5.9 and 7.
 
-- Not filed: the half-open subscription, the reset gap, leads 1, 3 and 4, and the three hot spots of the profiles. Checkpoint 2 therefore has no measured optimisation.
+- Not filed: the half-open subscription, the reset gap, and leads 1, 3 and 4.
+- The three hot spots of the profiles stay candidates for the optimisation item of checkpoint 2; which to file is open. (Corrected: this said they were not filed and that checkpoint 2 had no measured optimisation; that was not decided.)
 - Recorded as worth filing outside this project: lead 2, StormService's `InPlaceIfPossible` falling back to a recreate when a probe leaves out a defaulted field or a `fieldRef` has no `apiVersion`. It concerns the controller, not the gateway's view.
-- The upstream record of this project stays #3728 (accepted) and #3774 (merged).
+- For defects, the upstream record of this project stays #3728 (accepted) and #3774 (merged).
 
 **Next**
 
 1. Item 7 of section 5.9: the README's result table, from a script, and the blog post draft.
 2. The lost-event scenarios on GPU engines (section 5.12, V-A (a)), with the engines' async-scheduling setting.
+3. Which hot spot to file for the optimisation item; its issue, then the change and its benchmark after `triage/accepted`.
 
 ## 2026-12-08 — The other issue candidates, checked again on main
 
