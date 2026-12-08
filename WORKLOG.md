@@ -2,6 +2,116 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-08 — Lost events: blackouts are repaired once noticed; a half-open subscription is never noticed
+
+The runs of `docs/design.md`, section 5.13 (item 5 of section 5.9), with amendments A1 to A4.
+
+**Setup**
+
+- Engines: `cluster/vllm-evict` (from its manifests: vLLM 0.34.0 CPU, `vllm/vllm-openai-cpu:v0.34.0-arm64`, SmolLM2-135M-Instruct, 64 KV blocks of 128 tokens, development mode), two replicas, recreated for every run.
+- Gateway: AIBrix `1d3b1b00` (local `:nightly`, the pinned build), `cluster/aibrix-kvsync-blend-v5`.
+- Cluster: kind, one node running Kubernetes `v1.32.0`, Docker Desktop VM, node kernel `7.0.14-linuxkit`. No GPU.
+- Harness commit `4e7a0e8`, unchanged during the runs.
+- Blackouts: `iptables` (v1.8.9, nf_tables) rules in the victim engine pod's network namespace, entered with `nsenter` from the kind node (`harness/blackout.py`). They match only the gateway pod's IP.
+- Commands:
+  - smoke: `uv run python -m harness.lost <scenario> --seed 0 --out runs/lost-smoke`, one run per scenario, 03:28Z to 03:39Z;
+  - runs: the same with seeds 0, 1 and 2 and `--out runs/lost`, 03:54Z to 04:27Z.
+  - Before each session `cluster/vllm-evict` and `cluster/aibrix-kvsync-blend-v5` were applied; after it `cluster/vllm/vllm.yaml` and `cluster/aibrix-kvsync`.
+- Output in `runs/lost-smoke/` and `runs/lost/`, not committed.
+
+**Results**
+
+All twelve runs were valid; no spare seed was used. Table from `uv run python -m harness.lost table runs/lost/*.jsonl`:
+
+| file | kind | seed | valid | victim prefixes | fills (stop) | batches during (with removal) | first delivered | lost | replayed | types 1-2 | view, victim pod | view, control pod | mis-routes | routed with batches lost so far | routed with a gap open | reveal received | victim groups | gateway lines | connection during/after | problems |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 20261208T035418Z-blackout-idle.jsonl | blackout-idle | 0 | True | 4 | 22 (True) | 22 (4) | True | [] | [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25] | {'match': 8} | {'match': 8} | {'match': 8} | 0 | 2 | 0 | {} | {'all:match': 1, 'none:match': 3} | {'replayed': 2, 'missed': 1} | none / ESTAB |  |
+| 20261208T035654Z-blackout-idle.jsonl | blackout-idle | 1 | True | 6 | 16 (True) | 16 (4) | True | [] | [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21] | {'over': 1, 'match': 7} | {'over': 1, 'match': 7} | {'match': 8} | 0 | 1 | 0 | {} | {'none:over': 1, 'all:match': 3, 'none:match': 1, 'some:match': 1} | {'replayed': 2, 'missed': 1} | none / ESTAB |  |
+| 20261208T035921Z-blackout-idle.jsonl | blackout-idle | 2 | True | 4 | 23 (True) | 23 (4) | True | [] | [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26] | {'match': 7, 'over': 1} | {'match': 7, 'over': 1} | {'match': 8} | 0 | 5 | 0 | {} | {'all:match': 1, 'none:over': 1, 'none:match': 1, 'some:match': 1} | {'replayed': 2, 'missed': 1} | none / ESTAB |  |
+| 20261208T040201Z-blackout-reveal.jsonl | blackout-reveal | 0 | True | 5 | 20 (True) | 20 (4) | True | [] | [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24] | {'match': 8} | {'match': 8} | {'match': 8} | 0 | 0 | 0 | {'25': 'live'} | {'all:match': 2, 'none:match': 2, 'some:match': 1} | {'replayed': 2, 'missed': 1} | none / ESTAB |  |
+| 20261208T040426Z-blackout-reveal.jsonl | blackout-reveal | 1 | True | 5 | 19 (True) | 19 (4) | True | [] | [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23] | {'match': 8} | {'match': 8} | {'match': 8} | 0 | 0 | 0 | {'24': 'live'} | {'all:match': 2, 'none:match': 3} | {'replayed': 2, 'missed': 1} | none / ESTAB |  |
+| 20261208T040653Z-blackout-reveal.jsonl | blackout-reveal | 2 | True | 4 | 23 (True) | 23 (5) | True | [] | [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26] | {'match': 8} | {'match': 8} | {'match': 8} | 0 | 0 | 0 | {'27': 'live'} | {'some:match': 2, 'none:match': 2} | {'replayed': 2, 'missed': 1} | none / ESTAB |  |
+| 20261208T040925Z-blackout-noreplay.jsonl | blackout-noreplay | 0 | True | 5 | 20 (True) | 20 (4) | True | [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24] | [] | {'match': 7, 'under': 1} | {'under': 3, 'match': 5} | {'match': 8} | 2 | 8 | 0 | {'25': 'live'} | {'all:match': 2, 'none:match': 2, 'some:under': 1} | {'replayed': 1, 'missed': 1, 'replay_failed': 1, 'gap_unreplayable': 1} | none / ESTAB |  |
+| 20261208T041230Z-blackout-noreplay.jsonl | blackout-noreplay | 1 | True | 5 | 19 (True) | 19 (4) | True | [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23] | [] | {'match': 6, 'under': 2} | {'match': 4, 'under': 4} | {'match': 8} | 2 | 8 | 0 | {'24': 'live'} | {'all:match': 2, 'some:under': 1, 'none:match': 1, 'all:under': 1} | {'replayed': 1, 'missed': 1, 'replay_failed': 1, 'gap_unreplayable': 1} | none / ESTAB |  |
+| 20261208T041506Z-blackout-noreplay.jsonl | blackout-noreplay | 2 | True | 7 | 14 (True) | 14 (5) | True | [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20] | [] | {'match': 5, 'under': 3} | {'match': 2, 'under': 6} | {'match': 8} | 3 | 8 | 0 | {'21': 'live'} | {'some:under': 1, 'all:under': 2, 'none:match': 1, 'some:match': 1, 'all:match': 2} | {'replayed': 1, 'missed': 1, 'replay_failed': 1, 'gap_unreplayable': 1} | none / ESTAB |  |
+| 20261208T041737Z-halfopen.jsonl | halfopen | 0 | True | 4 | 22 (True) | 22 (4) | False | [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29] | [] | {'match': 6, 'over': 2} | {'match': 6, 'over': 2} | {'match': 8} | 0 | 8 | 0 | {'26': 'lost'} | {'all:match': 2, 'none:over': 2} | {'replayed': 1} | ESTAB / ESTAB |  |
+| 20261208T042030Z-halfopen.jsonl | halfopen | 1 | True | 5 | 19 (True) | 19 (4) | False | [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29] | [] | {'over': 5, 'match': 3} | {'over': 5, 'match': 3} | {'match': 8} | 0 | 8 | 0 | {'24': 'lost'} | {'none:over': 2, 'some:over': 3} | {'replayed': 1} | ESTAB / ESTAB |  |
+| 20261208T042322Z-halfopen.jsonl | halfopen | 2 | True | 6 | 17 (True) | 17 (5) | False | [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28] | [] | {'match': 3, 'over': 5} | {'match': 3, 'over': 5} | {'match': 8} | 0 | 8 | 0 | {'23': 'lost'} | {'all:match': 1, 'none:over': 4, 'some:over': 1} | {'replayed': 1} | ESTAB / ESTAB |  |
+
+- *The mechanism, in every run.*
+  - The subscriber, through its port-forward, received every batch of both engines, so `H` stayed the engine's own record in all twelve runs.
+  - *Reset scenarios* (nine runs):
+    - During the blackout the gateway's side had no connection to the victim's 5557, while the engine's side kept the old one.
+    - After the lift the gateway connected again within 0.04 to 0.62 s, on a new local port.
+    - The first batch of the blackout reached the gateway in all nine runs. The race of section 5.13, step 3, went the same way each time.
+    - The batches after it, 13 to 22 per run, did not reach it live.
+  - *`halfopen`* (three runs):
+    - The engine's side had no connection to the gateway from the blackout on.
+    - The gateway's side kept the connection it had before the blackout, on the same local port, at its last reading, 30 s after the lift. The gateway logged no reconnect to the end of the run.
+    - No batch of the victim reached the gateway after the blackout began, the first one included: 23 to 26 per run.
+- *`blackout-idle`.*
+  - The gateway did not notice the loss until a probe routed to the victim made it publish a batch. Then it logged `Missed`, replayed the gap from the engine's buffer, and later probes matched.
+  - Over-estimates: 0, 1 and 1 per run. Each was on a prefix the fill had evicted, routed to the victim before the repair.
+  - A probe routed to the victim does not always publish: a prompt whose new tokens fit in its last, partial block stores no block. In seed 2 one such probe went to the victim without revealing the gap, and the next probe routed there was the over-estimate.
+- *`blackout-reveal`.* The reveal reached the gateway live in all three runs. The gap was replayed before the probes, and 24 of 24 probes matched.
+- *`blackout-noreplay`.*
+  - The replay timed out (`Replay from seq … failed`), and the gateway logged `Sequence gap … could not be replayed` and cleared the victim's view.
+  - The probes:
+    - type 1 and 2: under-estimates 1, 2 and 3 per run, and no over-estimate;
+    - view under-estimates on the victim: 3, 4 and 6;
+    - mis-routes (type 3): 2, 2 and 3. The cleared view sent prefixes the victim held to the other pod.
+- *`halfopen`.*
+  - The gateway never noticed the loss: no `Missed` line, no reconnect, and no replay other than the one when it subscribed (`Replayed 0 event batches from seq 0`, which the table's `replayed` count includes).
+  - Over-estimates: 2, 5 and 5 of 8 probes, 12 of 24. Every one was on the victim, for prefixes the fill had evicted in whole or in part.
+  - Probes routed to the victim did not end it, because their batches did not reach the gateway either.
+  - Over-estimates were still seen 49, 56 and 55 s after the lift: the last over-estimate of each run. The run ended there.
+  - The protocol also expected under-estimates on prefixes stored on the victim after the blackout. None could show, because each prefix is probed only once.
+  - How long it would last beyond that was not measured. By reading, until the pod is unsubscribed or its entries expire (section 5.13).
+- *The other pod* matched in every probe of every run (`view, control pod`).
+
+**Found**
+
+- *Loss with a later batch.* A blackout that the gateway's connection notices (a reset) is repaired once the victim publishes again. Until then, the gateway routes on the old view: one over-estimate in two of three idle runs, none once the gap is revealed.
+- *Loss with no replay.* If the replay fails, the gateway clears the view. That gives under-estimates and mis-routes, and no over-estimate.
+- *A half-open subscription.* A connection that ends at the engine's side without the gateway being told is never noticed. The gateway receives nothing more from that engine, and its view of the engine stays as it was, over-estimates included.
+  - By reading (section 5.13), neither the gateway nor vLLM sets ZMQ heartbeats or TCP keepalive.
+  - The half-open state was constructed by an `iptables` rule. Whether and how often it arises in real clusters was not studied.
+  - This is a lead for an issue. Section 5.3's step comes first: a minimal reproduction with a control, and a duplicate search.
+
+**Smoke runs** (not results)
+
+- Four runs, all valid, the same pattern as the runs.
+- They found nothing to change in the code.
+- Before them, these code fixes were made, in commit `66fcd14`:
+  - the gateway's IPv4-mapped addresses were not parsed, which would have made every run invalid;
+  - open gaps were not reported apart from lost batches;
+  - only one end of the connection was recorded;
+  - nothing checked that the reveal reached the gateway;
+  - the `crictl` name filter was not anchored;
+  - two loss lines that section 5.13 did not list were allowed.
+- Amendments A1, A3 and A4 of section 5.13 follow from the fixes. A2, the wait after the reveal, follows from the 5 s replay timeout.
+
+**After the run**
+
+- The engines are back on `cluster/vllm/vllm.yaml` (no block override, no development mode) and the gateway on `cluster/aibrix-kvsync`.
+- Every rule was removed. Each run's validity requires that the victim's namespace list no rule afterwards.
+
+**Not covered** (section 5.13)
+
+- Blackouts during concurrent requests.
+- Losses of single batches.
+- Duplicated or reordered batches.
+- A blackout on the replay socket alone.
+- How often half-open connections happen.
+- GPU engines: a short Modal session (section 5.12, V-A (a)).
+- How long the half-open view lasts beyond a run.
+
+**Next**
+
+- The half-open lead, through section 5.3: a minimal reproduction with a control, and a duplicate search.
+- The same scenarios on GPU engines.
+- Items 6, 7 and 9 of section 5.9.
+
 ## 2026-12-08 — Validation on GPU engines: the laptop's results hold on two L4s
 
 The validation of `docs/design.md`, section 5.12 (item 8 of section 5.9, taken before item 5).
