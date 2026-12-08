@@ -87,7 +87,7 @@ def expected_restarts(fault: dict) -> dict[tuple[str, str], int] | None:
     """How many times the fault restarts each (pod, container); containers not
     listed must not restart. None for delete_pod, which replaces the pod."""
     kind = fault.get("fault")
-    if kind in ("restart_container", "crash_engine"):
+    if kind in ("restart_container", "crash_engine", "modal_kill"):
         return {(fault["pod"], fault.get("container", ENGINE_CONTAINER)): 1}
     if kind == "pause_engine":
         return {}
@@ -110,7 +110,7 @@ def boundaries(fault: dict) -> dict[str, str]:
     for records without a start time."""
     kind = fault.get("fault")
     container = fault.get("container", ENGINE_CONTAINER)
-    if kind in ("restart_container", "crash_engine"):
+    if kind in ("restart_container", "crash_engine", "modal_kill"):
         return {fault["pod"]: _engine_start(fault.get("container_started_utc"), container) or fault["injected_utc"]}
     if kind == "pause_engine":
         return {fault["pod"]: fault["injected_utc"]}

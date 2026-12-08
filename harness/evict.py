@@ -131,6 +131,20 @@ class Runner:
             time.sleep(2)
         raise RuntimeError("engine pods were not recreated and Ready in time")
 
+    def engine_setup_lines(self) -> dict[str, list[str]]:
+        """Per engine pod, the evidence that its KV cache has the run's size:
+        the override line of its log. Empty for a pod without it."""
+        return {p: [l for l in self.kube.run("logs", p, "-c", "vllm").splitlines() if OVERRIDE in l][:1]
+                for p in self.pods}
+
+    def reset_engine(self, pod: str, port: int) -> tuple[bool, str | None]:
+        """Reset the pod's engine's prefix cache through its forwarded port 8000.
+        Returns whether vLLM answered success, and the error if any."""
+        try:
+            return bool(_post(port, "/reset_prefix_cache", None).get("success")), None
+        except Exception as e:  # recorded; the run is then invalid
+            return False, f"{type(e).__name__}: {e}"
+
     def wait_subscribed(self, since: str, pods: list[str], timeout_s: float = 120) -> None:
         deadline = time.monotonic() + timeout_s
         while time.monotonic() < deadline:
@@ -182,8 +196,7 @@ class Runner:
             uids_before = self.recreate_engines()
             engines = self.kube.pods(a.engine_selector)
             self.pods = [p.name for p in engines]
-            override_lines = {p: [l for l in self.kube.run("logs", p, "-c", "vllm").splitlines()
-                                  if OVERRIDE in l][:1] for p in self.pods}
+            override_lines = self.engine_setup_lines()
             self.wait_subscribed(since, self.pods)
             run = run_meta(self.kube, engines, a, started, a.kind)
             run.update(pinned_commit=PINNED_COMMIT, engine_uids_before=uids_before,
@@ -246,11 +259,9 @@ class Runner:
             else:
                 subs.settle(self.last_reply, a.quiet_s)
                 run["reset_utc"] = _now()
-                try:
-                    ok = bool(_post(eng[victim], "/reset_prefix_cache", None).get("success"))
-                except Exception as e:  # recorded; the run is then invalid
-                    ok = False
-                    run["reset_error"] = f"{type(e).__name__}: {e}"
+                ok, error = self.reset_engine(victim, eng[victim])
+                if error:
+                    run["reset_error"] = error
                 if ok:
                     subs.by_pod[victim].clear("reset by the harness")
                 run["reset_ok"] = ok
@@ -296,6 +307,7 @@ class Runner:
             problems.append(f"checks failed: {type(e).__name__}: {e}")
         rows.append({"type": "verification", "valid": not problems, "problems": problems, "snapshot_end": end})
         path = write_run(a.out, started, a.kind, rows)
+        self.path = path
         log_path = path.with_suffix(".gateway.log")
         log_path.write_text("\n".join(lines) + "\n")
         counts = next((r["counts"] for r in rows if r.get("type") == "evict_result"), None)
@@ -330,7 +342,7 @@ def table(paths: list[Path]) -> str:
     return "\n".join(rows)
 
 
-def main(argv: list[str] | None = None) -> int:
+def parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("kind", choices=["evict", "evict-reset", "table"])
     ap.add_argument("files", nargs="*", type=Path, help="table: run files")
@@ -346,7 +358,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--engine-selector", default="app=vllm-smollm2")
     ap.add_argument("--context", default="kind-aibrix-rf")
     ap.add_argument("--out", type=Path, default=REPO / "runs" / "evict")
-    args = ap.parse_args(argv)
+    return ap
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parser().parse_args(argv)
     if args.kind == "table":
         print(table(args.files))
         return 0

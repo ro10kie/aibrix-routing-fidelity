@@ -165,7 +165,7 @@ def validity(run: dict, records: list[dict], subs: list[dict], lines: list[str],
         problems.append("an engine pod was not recreated for this run")
     for p in pods:
         if not (run.get("engine_override_lines") or {}).get(p):
-            problems.append(f"{p}: no num_gpu_blocks_override=64 line in its log")
+            problems.append(f"{p}: no evidence of the run's KV cache size (engine_override_lines)")
     end_engines = end.get("engines") or {}
     for p in pods:
         a, b = run["snapshot_start"]["engines"].get(p), end_engines.get(p)

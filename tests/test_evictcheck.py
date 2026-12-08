@@ -217,7 +217,7 @@ def test_validity_missing_startup_lines_and_override():
     run["engine_override_lines"]["vllm-b"] = []
     lines = [l for l in lines if "Replayed" not in l and "vllm-b (model" not in l]
     problems = " | ".join(ec.validity(run, records, subs, lines, end, S, PODS))
-    assert "no num_gpu_blocks_override=64 line" in problems
+    assert "no evidence of the run's KV cache size" in problems
     assert "no Subscribed line for vllm-b" in problems
     assert "no 'Replayed 0 event batches from seq 0' for vllm-a" in problems
 

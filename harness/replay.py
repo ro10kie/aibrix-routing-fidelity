@@ -70,6 +70,9 @@ def send_chat(port: int, model: str, messages: list[dict], max_tokens: int, time
         **usage_fields(data),
         "reply": reply,
         "error": None if status == 200 else data,
+        # The engine's own timing, when it runs with --enable-per-request-metrics
+        # (docs/design.md, section 5.12); None otherwise.
+        "engine_metrics": data.get("metrics") if status == 200 else None,
     }
 
 
