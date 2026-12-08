@@ -94,3 +94,30 @@ def test_rules_in_records_a_failed_delete():
     with b.rules_in(ns, [b.reset_rule(GW, 5557)], log):
         pass
     assert log[-1]["step"] == "delete failed"
+
+
+def test_rules_in_deletes_a_rule_whose_insert_failed_after_taking_effect():
+    class TimesOut(FakeNetns):
+        def add(self, rule):  # the rule is inserted, then the command times out
+            super().add(rule)
+            raise TimeoutError("docker exec timed out")
+
+    ns, log = TimesOut(), []
+    with pytest.raises(TimeoutError):
+        with b.rules_in(ns, [b.reset_rule(GW, 5557)], log):
+            pass
+    assert ns.listed == []
+    assert log[-1]["step"] == "delete"
+
+
+def test_sigterm_becomes_systemexit_so_cleanup_runs():
+    import os
+    import signal
+    old = signal.getsignal(signal.SIGTERM)
+    try:
+        b.exit_on_sigterm()
+        with pytest.raises(SystemExit) as e:
+            os.kill(os.getpid(), signal.SIGTERM)
+        assert e.value.code == 128 + signal.SIGTERM
+    finally:
+        signal.signal(signal.SIGTERM, old)

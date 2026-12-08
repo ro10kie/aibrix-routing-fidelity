@@ -30,7 +30,7 @@ import time
 from contextlib import ExitStack
 from pathlib import Path
 
-from harness import evict, evictcheck, lostcheck
+from harness import blackout, evict, evictcheck, lostcheck
 from harness.blackout import PUB_PORT, Netns, delete_rule, rules_for, rules_in
 from harness.replay import REPO
 
@@ -134,6 +134,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.kind == "table":
         print(table(args.files))
         return 0
+    blackout.exit_on_sigterm()
     return Runner(args).run()
 
 

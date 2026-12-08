@@ -36,7 +36,7 @@ from contextlib import ExitStack
 from datetime import datetime, timezone
 from pathlib import Path
 
-from harness import evictcheck
+from harness import blackout, evictcheck
 from harness.cluster import Kube, local_image_id
 from harness.replay import REPO, attach_gateway_views, gateway_port, run_meta, send_chat, write_run
 from harness.scenario import pick_victim
@@ -402,6 +402,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.kind == "table":
         print(table(args.files))
         return 0
+    blackout.exit_on_sigterm()
     return Runner(args).run()
 
 

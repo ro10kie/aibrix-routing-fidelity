@@ -17,6 +17,7 @@ namespace: the engine's side can keep a dead connection while it retransmits.
 
 from __future__ import annotations
 
+import signal
 import subprocess
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -137,8 +138,10 @@ def rules_in(netns: Netns, rules: list[list[str]], log: list[dict]):
     added: list[list[str]] = []
     try:
         for rule in rules:
-            netns.add(rule)
+            # Recorded before the insert: an insert that times out may still
+            # have taken effect, and the cleanup must then delete it.
             added.append(rule)
+            netns.add(rule)
             log.append({"utc": _now(), "step": "add", "rule": rule, "listed": netns.rules()})
         yield added
     finally:  # a rule lifted early (delete_rule) is no longer in `added`
@@ -155,3 +158,11 @@ def delete_rule(netns: Netns, rule: list[str], log: list[dict], added: list[list
     netns.delete(rule)
     added.remove(rule)
     log.append({"utc": _now(), "step": "delete", "rule": rule, "listed": netns.rules()})
+
+
+def exit_on_sigterm() -> None:
+    """Turn SIGTERM into SystemExit, so that a terminated run still leaves
+    through its `finally` blocks and deletes its rules."""
+    def stop(signum, frame):
+        raise SystemExit(128 + signum)
+    signal.signal(signal.SIGTERM, stop)

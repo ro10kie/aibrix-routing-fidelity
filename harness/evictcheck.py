@@ -26,10 +26,13 @@ _REPLAYED = re.compile(r"Replayed (\d+) event batches from seq (-?\d+) for (\S+)
 _ROUTE_HEAD = re.compile(r"Multi-strategy routing decision for request \[([^\]]*)\]")
 BAD_LINES = ("Missed ", "Sequence gap", "restarted; resetting", "Attempting to reconnect",
              "Reconnection failed", "Event consumption error", "Failed to handle event from",
-             "Failed to apply buffered event batch", "Replay from seq", "Unsubscribed from KV events")
+             "Failed to apply buffered event batch", "Replay from seq", "Unsubscribed from KV events",
+             "Failed to recreate replay socket", "Failed to clear the cached view")
 TOKENIZED = "tokenized using chat template"
 # The lines a lost-event run expects for its victim (section 5.13), allowed
 # there by validity(loss_pods=...). Every other line of BAD_LINES stays bad.
+# Not "Replay retry ... failed": the startup replay's first attempt usually
+# fails on a new pod and is retried (zmq_client.go, Start, retryReplayAsync).
 LOSS_LINES = ("Missed ", "Sequence gap", "restarted; resetting", "Attempting to reconnect", "Replay from seq")
 
 

@@ -269,3 +269,13 @@ def test_validity_allows_loss_lines_for_the_loss_pods_only():
     assert "Missed 2 events for default/vllm-b" in problems
     problems = " | ".join(ec.validity(run, records, subs, lines + [unsub_a], end, S, PODS, loss_pods=("vllm-a",)))
     assert "Unsubscribed" in problems
+
+
+def test_socket_and_clear_failures_are_bad_but_startup_replay_retries_are_not():
+    retry = 'W1207 20:00:03.000000 1 zmq_client.go:686] Replay retry 1/3 from seq 5 failed for default/vllm-a: timeout'
+    socket = 'E1207 20:00:03.000000 1 zmq_client.go:830] Failed to recreate replay socket for default/vllm-a: x'
+    clear = 'E1207 20:00:03.000000 1 zmq_client.go:532] Failed to clear the cached view of default/vllm-a: x'
+    reopened = 'I1207 20:00:03.000000 1 zmq_client.go:645] Reopened the replay socket for default/vllm-a'
+    f = ec.log_facts([retry, socket, clear, reopened], PODS)
+    assert [b["line"][:5] for b in f["bad_lines"]] == ["E1207", "E1207"]
+    assert not any(b["loss"] for b in f["bad_lines"])
