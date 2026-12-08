@@ -1279,7 +1279,7 @@ A valid GPU run that classifies differently is reported as a difference and look
 
 ### 5.13 Lost events: the protocol
 
-Status: **confirmed on 2026-12-08: L-A (a).** Item 5 of section 5.9 (P2 (a)). Four amendments, A1 to A4, came out of the review of the code on 2026-12-08. They are marked "Amended" below and are not confirmed yet.
+Status: **confirmed on 2026-12-08: L-A (a).** Item 5 of section 5.9 (P2 (a)). Four amendments, A1 to A4, came out of the review of the code on 2026-12-08, and were confirmed the same day. They are marked "Amended" below.
 
 **What was read and checked first.** AIBrix at the pin `1d3b1b00`; vLLM 0.34.0, from the package in `vllm/vllm-openai-cpu:v0.34.0-arm64`.
 
