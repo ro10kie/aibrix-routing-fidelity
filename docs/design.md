@@ -1492,6 +1492,90 @@ Recommendation: (a).
 - `DROP` without lowering `tcp_retries2` and a short partition: TCP delivers after the lift and nothing is lost (section 4, E2). That is the control.
 - Killing the engine's process: the kernel closes its sockets and sends a reset or FIN, which reaches the gateway, and the restart path is a different defect (#3728).
 
+### 5.15 Routing cost against fleet size: the protocol
+
+Status: **confirmed on 2026-12-08: F-A (a), F-B (b), F-C (a).** Item 6 of section 5.9, P3 (a): upstream's in-process benchmarks at the pin, `-count=10`, `benchstat`, and the cost plotted against fleet size by a script here.
+
+**What was read first.** AIBrix at the pin `1d3b1b00`.
+
+- *`pkg/plugins/gateway/algorithms/fleet_routing_benchmark_test.go`.*
+  - Each iteration runs the part of the gateway's `selectTargetPod` that follows the cheap pod filters: the load-imbalance gate, the shuffle, the router's selection (with the load-balance auto-blend) and `Route`.
+  - The pods are synthetic: a cache built in memory (`cache.NewWithPodsMetricsForTest`), with spread metrics so that scores do not tie, and 64 rotating prompts of about 2,800 characters.
+  - No network, no Redis, no ext_proc, no tokenizer service.
+  - `BenchmarkFleetRouting_Full` scores every ready pod: least-request, load-balance and prefix-cache at N = 50, 500 and 2,000.
+  - `BenchmarkCandidateSelection_ByK` runs the candidate stage at K = 16, 32 and 64, and the full path, at N = 300, 500 and 2,000, for least-request and prefix-cache.
+    - Its `e2e` case (`routeFleetCandidatesOnce`) includes choosing the candidates and then the gate, the shuffle and `Route` over them.
+    - It fails when N < K, because the stage then returns fewer than K pods.
+- *The shipped default.* `AIBRIX_ROUTING_CANDIDATE_K` defaults to 64 (`defaultRoutingCandidateK`, `algorithms/candidates.go:50`; `ENV_VARS.md`). Models with 64 or fewer routable pods bypass the stage. So the default path is the full path up to 64 pods and the `e2e` K=64 path above.
+- *`prefixcache/seeded_match_benchmark_test.go`, `BenchmarkPrefixCandidateScores`.* The prefix-cache scorer alone, with KV-event sync off (the gateway's own prefix table) and on (the sync index), at N = 50, 500 and 2,000.
+  - 16 pods are seeded with one prompt; tokens are cached, so tokenization is not timed.
+  - Three modes: `estimate`, `estimate-and-score` (32 candidates), and `full-score`.
+  - It needs N ≥ 32.
+- *`candidatesim/RESULTS.md`* has upstream's own `ByK` numbers: `darwin/arm64`, the median of 3, `-benchtime=500ms`. They serve as a sanity check of this run's shape at 300, 500 and 2,000, not as a result.
+- *Go version.* `go.mod` says `go 1.22.5` and `toolchain go1.22.6`. The gateway image is built with `golang:1.22` (`build/container/Dockerfile.gateway`). The laptop has `go1.27.4`.
+
+**Method.**
+
+1. A script here exports the pin with `git -C ../aibrix archive 1d3b1b00` into a temporary directory. The fork's checkout is not touched.
+2. Under F-B (b) below, it applies a patch, kept here, that changes only the size lists.
+3. It runs `go test -run='^$' -bench=<the benchmarks of F-A> -benchmem` in 10 rounds of `-count=1`, so that every case is spread over the whole run and drift from heat or background load is shared out. Under (a) of both F-A and F-B, the selection is `^BenchmarkFleetRouting_Full$`, `^BenchmarkCandidateSelection_ByK$/e2e/K=64/`, and `^BenchmarkPrefixCandidateScores$`.
+4. Default `-benchtime` (1 s) and default `GOMAXPROCS` (10 on this machine). The benchmarks route on one goroutine.
+5. The raw output of every round, with a header, goes into one file. The header holds the commit, the Go version, `go env GOOS GOARCH`, the machine (`sysctl machdep.cpu.brand_string hw.ncpu hw.memsize`), the power source (`pmset -g batt`) and the load average before each round.
+6. `benchstat` reads that file and writes the medians with 95 % confidence intervals, n = 10.
+7. A script here makes the table and the figure from `benchstat`'s CSV:
+   - time per routing decision against N, log-log;
+   - the full path for each strategy, and the default path (full up to 64, `e2e` K=64 above);
+   - allocations per decision in the table.
+8. The machine:
+   - plugged in, so the script stops if `pmset` reports battery power;
+   - the kind cluster stopped (`docker stop aibrix-rf-control-plane`), and started again afterwards;
+   - other applications closed. That one is not checked; the load average is recorded.
+9. The raw file and the `benchstat` output are committed under `results/fleet-bench/`, so that the table and the figure can be made again from them.
+
+**What is reported.**
+
+- For each benchmark case: time, bytes and allocations per operation, as `benchstat`'s median ± its interval, n = 10.
+- The figure, and the ratio of time per decision between sizes.
+- No end-to-end latency: these are in-process costs of the routing step only.
+- Nothing is called a defect or an optimisation here; item 9's profiles are the place for that.
+
+**F-A. Which benchmarks.**
+
+| Option | For | Against |
+|---|---|---|
+| (a) `FleetRouting_Full` (3 strategies), `ByK` restricted to `e2e/K=64` (the shipped default), and `PrefixCandidateScores` (KV-event sync off and on) | The full path, the path the gateway takes by default, and the only benchmark with the sync index. About 30 minutes | The other K values and the shuffle variants are left out |
+| (b) Every benchmark in the two files that varies N, the shuffle variants and K=16 and 32 included | Everything upstream measures | About twice as long. Most of the extra cases are upstream's history (`crypto/rand` shuffle) or K values that are not shipped |
+
+Recommendation: (a).
+
+**F-B. Fleet sizes.**
+
+| Option | For | Against |
+|---|---|---|
+| (a) Upstream's sizes as written: 50, 500, 2,000; 300, 500, 2,000 for `ByK` | No change to upstream's code | Three points per curve, and two sets of sizes. The step at 64, where the default path changes, and the `8K ≥ N` scout threshold at 512 fall between points |
+| (b) A patch that changes only the size lists, to powers of two: 16 to 4,096 for `FleetRouting_Full`, 128 to 4,096 for `ByK` (it needs N > K), 32 to 4,096 for `PrefixCandidateScores` (it needs N ≥ 32) | A curve with 8 or 9 points. It shows the change of path at 64 and the threshold at 512, and goes past upstream's largest size | A change to upstream's benchmark file, kept here as a patch and named in the post. About 1.5 times as long as (a) |
+
+Recommendation: (b).
+
+**F-C. Go toolchain.**
+
+| Option | For | Against |
+|---|---|---|
+| (a) `go1.22.6`, by `GOTOOLCHAIN=go1.22.6` | The module's own toolchain line, and the major version of the shipped image's builder | A download, by the `go` command from `proxy.golang.org` (about 70 MB, the official toolchain module) |
+| (b) The laptop's `go1.27.4` | No download | Newer runtime and compiler than the gateway that ships. Map and GC changes since 1.22 can move these numbers, so they would describe a gateway nobody runs |
+
+Recommendation: (a).
+
+`benchstat` comes from `golang.org/x/perf`, run as `go run golang.org/x/perf/cmd/benchstat@<a pinned version>`. That is a second download, of a few MB.
+
+**Which side of section 4's rule the code is on.** The scripts that run and plot the benchmarks, and the size patch, measure upstream's code. They are taken as scaffolding, not as "the optimisations and their Go benchmarks", so their commits carry the trailer. Any benchmark this project writes for an optimisation of its own stays a core module.
+
+**Not covered.**
+
+- A running gateway: ext_proc, the HTTP and gRPC hops, Redis, the tokenizer service.
+- The cost of applying KV events. Item 9's profiles cover it.
+- Other machines. Every number is for one Apple M4 laptop.
+
 ## 6. Risks
 
 - The KV-event area is crowded and was recently hardened. Merged fixes include duplicate batches and publisher restarts (#3140), sequence-gap replay (#3203, #3385), late events for evicted indexes (#3114), and stale prefix matches (#3125). Fault-only defects may be rarer than the plan assumed. The decision point at the end of checkpoint 1 (fallback to llm-d-router) covers this.
