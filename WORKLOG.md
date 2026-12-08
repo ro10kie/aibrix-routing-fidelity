@@ -2,6 +2,37 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-08 — The other issue candidates, checked again on main
+
+The half-open subscription is not filed (`docs/design.md`, section 7: the real-cluster scenarios behind that decision). The other candidates were read again at upstream main `bcc744ec` (2026-12-08 15:29Z). Nothing was run.
+
+**Still present on main, by reading**
+
+- *Lead 1, KV-event sync off with the guide's settings.*
+  - The guide's Quick Start still sets `AIBRIX_PREFIX_CACHE_USE_REMOTE_TOKENIZER=true` and `AIBRIX_PREFIX_CACHE_KV_EVENT_SYNC_ENABLED=true` only (`kv-event-sync.rst`), and the gateway manifest still sets `AIBRIX_PREFIX_CACHE_TOKENIZER_TYPE` to `character` (`config/gateway/gateway-plugin/gateway-plugin.yaml`).
+  - The cache still requires `remote` (`validateKVEventConfiguration`, `pkg/cache/kv_event_manager_zmq.go`), logs `Failed to initialize KV event sync` once and goes on (`cache_init.go`).
+  - The router does not look at that outcome: with the two flags set it runs in KV-sync mode on the shared sync index (`prefixcache/router.go`, from line 300), and adds each routed prefix to it (`PostRouteUpdate`). So, by reading, it routes on the prefixes it routed itself and never learns an engine's removals or the stores of requests that did not pass through it, while its log says `kv_sync_enabled=true`.
+  - `ENV_VARS.md` still names the third variable; the guide does not.
+- *Lead 3, the guide's vLLM flags.* `--enable-kv-cache-events` and `--kv-events-publisher=zmq` are still in `kv-event-sync.rst` (two places).
+- *Lead 2, StormService in-place fallback.* `normalizePodSpecRuntimeFields` (`pkg/controller/roleset/inplace_update.go`) still strips no probe defaults and no `fieldRef.apiVersion`.
+- *Lead 4, the mock's `/tokenize`.* It still answers `'prompt' is a required parameter` to an empty prompt (`development/app/app.py`).
+
+**New upstream work that overlaps**
+
+- #3788 (opened 2026-12-08, open, 38 files): tokenization, offload tiers, cache salt and restart detection for KV-event sync. It changes `kv-event-sync.rst`, `zmq_client.go` (a socket monitor that watches for publisher restarts), `msgpack_decoder.go` and `pkg/kvevent/manager.go`.
+  - So the decoding hot spot overlaps both #3766 and #3788, and an engine restart inside its container, left open in #3728, is being handled there.
+  - Its changes to the guide do not touch the lines of leads 1 and 3 (searched in its patch).
+- #3772 (open feature): subscribe to every data-parallel rank.
+- Duplicate searches repeated for leads 1 to 4 (`TOKENIZER_TYPE remote`, `kv event sync tokenizer type`, `enable-kv-cache-events`, `kv-events-config guide`, `InPlaceFallback`, `in-place probe`, `tokenize empty prompt mock`): nothing on them.
+
+**Not verified**
+
+- None of the four reproductions was run again at the pin; their runs are from `5eb34877` (2026-12-03 and 2026-12-04).
+
+**Next**
+
+- Choose which candidates to file. For each, the reproduction runs again at the pin and the duplicate search is repeated just before the draft.
+
 ## 2026-12-08 — The half-open subscription: evidence re-checked, impact and a fix direction by reading
 
 Before an issue is drafted: the runs checked again, the mechanism read in AIBrix, vLLM and libzmq, and the duplicate search repeated.
