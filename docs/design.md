@@ -1279,7 +1279,7 @@ A valid GPU run that classifies differently is reported as a difference and look
 
 ### 5.13 Lost events: the protocol
 
-Status: **confirmed on 2026-12-08: L-A (a).** Item 5 of section 5.9 (P2 (a)).
+Status: **confirmed on 2026-12-08: L-A (a).** Item 5 of section 5.9 (P2 (a)). Four amendments, A1 to A4, came out of the review of the code on 2026-12-08. They are marked "Amended" below and are not confirmed yet.
 
 **What was read and checked first.** AIBrix at the pin `1d3b1b00`; vLLM 0.34.0, from the package in `vllm/vllm-openai-cpu:v0.34.0-arm64`.
 
@@ -1323,16 +1323,21 @@ Status: **confirmed on 2026-12-08: L-A (a).** Item 5 of section 5.9 (P2 (a)).
 
 1. *Warm.* K = 8 salted prefixes, each twice through the gateway. The victim is the pod that holds the most.
 2. *Blackout.* The rules go in. Then the fill of section 5.10 is sent straight to the victim, one prompt at a time, until its stopping rule holds or 40 prompts have been sent. Its batches carry new blocks (`BlockStored`) and evictions (`BlockRemoved`) that the gateway should lose.
-3. *Lift.* The rules are removed.
-   - Reset scenarios: the harness waits, for at most 30 s, until `ss` in the victim's namespace shows a connection from the gateway's IP to 5557 again.
-   - `halfopen`: the harness waits 30 s and records whether such a connection appears.
+3. *Lift.* The rule on 5557 is removed.
+   - Reset scenarios: the harness waits, for at most 30 s, until the gateway has a connection to the victim's 5557 again.
+   - `halfopen`: the harness waits 30 s and records what it sees.
+   - *Amended (A1).* The connection is read with `ss` in the gateway pod's namespace, not the victim's.
+     - In the reset scenarios, the engine keeps its end of the dead connection while it retransmits, so the engine's side would show it open.
+     - In `halfopen`, the engine's side shows the half-open state: its end is gone while the gateway's stays.
+     - Both sides are recorded at each step (before the blackout, at the end of the fill, after the lift). The checks read the gateway's side.
+     - The gateway's sockets are IPv6 with IPv4-mapped addresses, which the parsing allows for.
 
 Then, by scenario:
 
 | Scenario | After the lift | Expected by reading |
 |---|---|---|
 | `blackout-idle` | 10 s with no request, then the probes of section 5.10 | The gateway does not know of the gap. Its view of the victim misses the fill's stores and evictions: over-estimates on prefixes the fill evicted. The first probe routed to the victim publishes a batch that reveals the gap; the replay repairs it, and later probes match. So over-estimates on the victim until its first routed probe has been served, and no more after it. That is the shape of the reset gap |
-| `blackout-reveal` | One new prompt straight to the victim (the reveal), then the probes | The reveal's batch reveals the gap, the replay repairs it, and the probes match. This is the control: it shows the replay path works |
+| `blackout-reveal` | One new prompt straight to the victim (the reveal), then 10 s with no request (*Amended, A2*), then the probes | The reveal's batch reveals the gap, the replay repairs it, and the probes match. This is the control: it shows the replay path works |
 | `blackout-noreplay` | As `blackout-reveal`, with a second rule added at the blackout that rejects the gateway's connections to 5558 too. It stays until the probes end | The reveal's batch reveals the gap. The replay fails within its 5 s timeout, and the gateway clears the victim's view. Probes: under-estimates on prefixes the victim still holds, no over-estimates |
 | `halfopen` (L-A) | As `blackout-reveal` | The gateway receives neither the reveal's batch nor any later one from the victim, so no gap is ever noticed. Over-estimates on evicted prefixes, and under-estimates on prefixes the probes store on the victim afterwards. The view stays wrong until the pod is unsubscribed, or until its entries expire 20 minutes after their last write (section 4) |
 
@@ -1344,6 +1349,8 @@ Then, by scenario:
 
 The probes are grouped by how much of their shared blocks the victim held.
 
+*Amended (A2).* The 10 s wait after the reveal holds in every scenario with a reveal. In `blackout-noreplay` the failed replay takes the replay timeout, 5 s, before the gateway clears the view. Without the wait, the first probe could be routed while the gap was still open.
+
 **What the gateway received.** In place of section 5.10's gateway lag, which assumes no loss, each run reports from the gateway's log and the subscriber's record:
 
 - the victim's batches the subscriber received, by sequence number;
@@ -1352,6 +1359,11 @@ The probes are grouped by how much of their shared blocks the victim held.
 - every `Missed`, `Sequence gap`, `could not be replayed`, `restarted; resetting`, `Attempting to reconnect` and `Replay … failed` line, with the probe it came before.
 
 The table gives the counts per probe: the batches lost so far, and whether a gap was open when the probe was routed.
+
+*Amended (A3).* The two are reported apart:
+
+- *Lost so far*: batches the engine had sent before the probe that the gateway had not received by its routing line. After a cleared view these stay lost, so this count can be non-zero while the view is merely empty.
+- *A gap open*: a `Missed` line for the victim before the routing line, with no `Replayed` line and no clear of the view in between.
 
 **A valid run.** Section 5.10's conditions, except those that rule out loss, and with checks of the blackout itself. Changed:
 
@@ -1364,6 +1376,9 @@ The table gives the counts per probe: the batches lost so far, and whether a gap
   - So it was not cut off, and `H` stays the engine's own record.
   - `H_P = E_P` on every successful request.
 - The fill: at least one of its batches was sent while the rule held, and at least one carried a `BlockRemoved`. Otherwise the run lost nothing that matters, and is reported as such.
+- *Amended (A4).* `blackout-reveal` and `blackout-noreplay`: at least one batch of the reveal reached the gateway live.
+  - The gateway's connection can be open before its subscription has reached the engine. A reveal published in that moment would be lost too, and the run would in effect be `blackout-idle`.
+  - In `halfopen` the reveal is expected not to arrive, so this condition does not apply; what arrived is reported.
 - The rest of section 5.10 holds: recreated pods, the override line, the warm checks, no prompt whose length is a multiple of 128, the tokenizer counts, the gateway's build and configuration.
 
 A run that fails is kept, and the scenario is repeated with seed 3, then 4, at most twice per scenario.
