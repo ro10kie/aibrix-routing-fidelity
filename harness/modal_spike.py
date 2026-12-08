@@ -98,9 +98,10 @@ def check_record(record: dict | None, target: str, pods: list[str], cached: int 
     return {"ok": ok, "target": record.get("target_pod"), "raw": raw, "cached_tokens": cached, "expected_cached": full}
 
 
-def kubectl(context: str, *args: str, stdin: str | None = None) -> str:
+def kubectl(context: str, *args: str, stdin: str | None = None, timeout_s: float = 900) -> str:
+    """kubectl, bounded in time; the longest waits it is given are 10 minutes."""
     return subprocess.run(["kubectl", "--context", context, *args], input=stdin, check=True,
-                          capture_output=True, text=True).stdout
+                          capture_output=True, text=True, timeout=timeout_s).stdout
 
 
 def engine_url(tunnels: dict) -> str:

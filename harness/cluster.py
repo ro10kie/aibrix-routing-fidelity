@@ -29,8 +29,13 @@ class Kube:
         self.namespace = namespace
 
     def run(self, *args: str, namespace: str | None = None) -> str:
-        cmd = ["kubectl", "--context", self.context, "-n", namespace or self.namespace, *args]
-        out = subprocess.run(cmd, check=True, capture_output=True, text=True)
+        # A bound on reads: engine metrics go through the API server's pod proxy,
+        # and on Modal through a tunnel that could stall (docs/design.md, section
+        # 5.12). Commands that wait on purpose (rollout status, delete --wait) are not bounded.
+        bounded = args[:1] == ("get",)
+        cmd = ["kubectl", "--context", self.context, *(["--request-timeout=120s"] if bounded else []),
+               "-n", namespace or self.namespace, *args]
+        out = subprocess.run(cmd, check=True, capture_output=True, text=True, timeout=180 if bounded else None)
         return out.stdout
 
     def pods(self, selector: str) -> list[Pod]:
