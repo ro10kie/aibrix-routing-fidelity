@@ -1695,7 +1695,7 @@ Recommendation: (a).
 
 ### 5.17 The optimisation item: the metric scrape path, and its protocol
 
-Status: **confirmed on 2026-12-09: S-A (c) for M1 and (b) for M2 and M4; S-B (b); S-C (b); S-D (a); S-E (c), changed to (b) the same day (amendment E1); S-F (b); amendment E2, confirmed the same day; amendment E3 proposed, not confirmed.** The item "one or two measured optimisations" of section 2. M3 is decided after M2's result, and its protocol is confirmed on its own. Nothing has run.
+Status: **confirmed on 2026-12-09: S-A (c) for M1 and (b) for M2 and M4; S-B (b); S-C (b); S-D (a); S-E (c), changed to (b) the same day (amendment E1); S-F (b); amendments E2 and E3, confirmed the same day.** The item "one or two measured optimisations" of section 2. M3 is decided after M2's result, and its protocol is confirmed on its own. Nothing has run.
 
 **The choice of path.** *Decided on 2026-12-09:* the optimisation is looked for on the gateway's metric scrape path, and it gets an issue of its own. The candidates were read at the pin `1d3b1b00` and searched for in upstream's issues and pull requests on 2026-12-09.
 
@@ -1892,14 +1892,14 @@ Recommendation: (b).
 
 Decided with the code, as implementation and not method: go1.22.6, the toolchain line of both commits' `go.mod` (`go 1.22.5`, `toolchain go1.22.6`), is installed on the machine from go.dev and checked against its published sha256; `benchstat`, pprof's text and line reports and the tables are made on the laptop from the archive; M2's test runs on CPUs 2 and 3 and the fake engine on 0 and 1, for both `GOMAXPROCS` values; the fake engine's encoding is a switch (the gzip copy of the method above, or plain), and which one quoted numbers use is decided after M4, since vLLM 0.34 may not compress `/metrics` (by reading).
 
-*Amendment E3, proposed on 2026-12-09, not confirmed: stacks cut by the profiler.* go1.22.6 keeps at most 64 frames of a CPU sample (`maxCPUProfStack`, `runtime/cpuprof.go:22`) and 32 of an allocation (`maxStack`, `runtime/mprof.go:46`), counted with inlined calls expanded, and drops the outermost callers of a longer stack. A cut stack can lose the worker's frame and fall outside the focus without a sign; pprof sees the same stacks, so the cross-check cannot catch it.
+*Amendment E3, confirmed on 2026-12-09: stacks cut by the profiler.* go1.22.6 keeps at most 64 frames of a CPU sample (`maxCPUProfStack`, `runtime/cpuprof.go:22`) and 32 of an allocation (`maxStack`, `runtime/mprof.go:46`), counted with inlined calls expanded, and drops the outermost callers of a longer stack. A cut stack can lose the worker's frame and fall outside the focus without a sign; pprof sees the same stacks, so the cross-check cannot catch it.
 - *Possibly cut*: a sample whose depth is at least 64 in the CPU profile, or at least 27 in the heap profile. 27 is 32 less a margin of 5 for the leading `runtime.*` frames that pprof hides from heap stacks after the runtime counted them; the margin is an allowance, not a proof.
 - Only possibly cut samples that do not show the worker count. A sample that shows the worker's frame keeps every frame between it and the leaf, so its groups are complete.
 - *c* is the value of those samples, per profile. No share of the worker can be off by more than c over the focus's total: if they belonged to the worker and to a group, a share k/n would be (k+c)/(n+c); if to the worker and to no group, k/(n+c).
 - The import stops (exit 4) if c is more than one thousandth of the focus's total in either profile (exactly: 1000·c > n), a tenth of a percentage point, the table's resolution. Otherwise it goes on; `shares-check.txt` and `shares.json` record the count, c and the bound, and the table prints one line under the shares with them.
 - A verdict (an item's 5 %, the 20 % together) that comes out differently with c added to the item and to the focus, or to the focus alone, is marked "not robust to cut stacks" in its cell. The run does not stop for that.
 - For "together", the listed set is judged again in each case too, since c can add an item to it or take one away; c is added to the union only if some item is listed.
-- Not yet covered: M4's verdicts that use M1's shares (item 3's estimate, and the listed items together with it) are not judged again for cut stacks.
+- M4's verdicts that use M1's shares (item 3's estimate, and the listed items together with it) are not judged again for cut stacks: the estimate moves with the engine's load by far more than a tenth of a point. M4's table prints M1's bound next to the parse share it takes from M1, and says so.
 - The alternatives were to stop on any sample at the limit, which rejects runs for init-time stacks outside the worker (one of 17 heap profiles of the laptop smokes had a 32-frame `regexp/syntax` stack, 0.03 % of the focus's bytes; with a 27-frame `yaml` stack, c was 0.06 %), and to stop when c could change any printed figure, which a shift of a few hundredths of a point does with a chance near 0.3 per figure.
 
 **What is reported.**
