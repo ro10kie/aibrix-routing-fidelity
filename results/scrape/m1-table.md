@@ -41,6 +41,18 @@ Profile at GOMAXPROCS 1, under the focus `/pkg/cache\.\(\*Store\)\.worker$`: 7,3
 | the rest of the worker | 8.3 | 6.9 | 8.4 | 8.4 |  |
 | listed items together (item 1, item 2, item 4) | 24.5 | | 30.2 | | 20 % together: yes (CPU, bytes) |
 
+Single functions, under the same focus. A sample counts once for a function however often the function is on its stack. The last row is the union of the five functions the proposed changes act on (`GetPercentile`, `histogramCollector.Set`, `buildMetricLabels`, `orderedGaugeLabelValues`, `mergeEngineSeries`): a sample under more than one of them counts once. No threshold is judged on these rows.
+
+| Function | worker CPU % | all CPU % | worker bytes % | all bytes % |
+|---|---:|---:|---:|---:|
+| `GetPercentile` | 7.4 | 6.2 | 7.7 | 7.7 |
+| `histogramCollector.Set` | 2.6 | 2.2 | 1.8 | 1.8 |
+| `buildMetricLabels` | 3.9 | 3.2 | 5.2 | 5.2 |
+| `orderedGaugeLabelValues` | 2.4 | 2.0 | 5.0 | 5.0 |
+| `mergeEngineSeries` | 2.8 | 2.3 | 5.8 | 5.8 |
+| `GetHistogramValue` | 5.4 | 4.5 | 4.6 | 4.5 |
+| the 5 functions the proposed changes act on, together | 19.1 | 15.9 | 25.6 | 25.5 |
+
 Cut stacks (go1.22.6 keeps 64 frames of a CPU sample, 32 of an allocation): outside the focus, 0 CPU sample(s) at 64 frames or more, c = 0 of the focus's 7,333 samples; 0 heap sample(s) at 27 frames or more, c = 0 of the focus's 29,448,314,303 bytes. No share above can be off by more than c/n: 0.0 percentage points on CPU (0/7333), 0.0 on bytes (0/29448314303), rounded up. A verdict that comes out differently with c added to the item and the focus, or to the focus only, is marked "not robust to cut stacks".
 
 Samples in more than one group: 0 CPU samples (0.0 %), 0.0 MiB allocated (0.0 %).
@@ -86,6 +98,18 @@ Profile at GOMAXPROCS 1, under the focus `/pkg/cache\.\(\*Store\)\.worker$`: 7,6
 | the fetch (fetchMetricsFromURL less parseFamilies and the two merges) | 0.7 | 0.6 | 0.3 | 0.3 |  |
 | the rest of the worker | 9.0 | 7.5 | 8.7 | 8.7 |  |
 | listed items together (item 1, item 2, item 4) | 24.3 | | 29.1 | | 20 % together: yes (CPU, bytes) |
+
+Single functions, under the same focus. A sample counts once for a function however often the function is on its stack. The last row is the union of the five functions the proposed changes act on (`GetPercentile`, `histogramCollector.Set`, `buildMetricLabels`, `orderedGaugeLabelValues`, `mergeEngineSeries`): a sample under more than one of them counts once. No threshold is judged on these rows.
+
+| Function | worker CPU % | all CPU % | worker bytes % | all bytes % |
+|---|---:|---:|---:|---:|
+| `GetPercentile` | 7.8 | 6.5 | 7.4 | 7.3 |
+| `histogramCollector.Set` | 2.2 | 1.9 | 1.8 | 1.8 |
+| `buildMetricLabels` | 3.9 | 3.2 | 4.8 | 4.8 |
+| `orderedGaugeLabelValues` | 2.0 | 1.7 | 4.6 | 4.6 |
+| `mergeEngineSeries` | 3.1 | 2.6 | 5.9 | 5.9 |
+| `GetHistogramValue` | 5.3 | 4.4 | 4.7 | 4.6 |
+| the 5 functions the proposed changes act on, together | 19.0 | 15.9 | 24.5 | 24.3 |
 
 Cut stacks (go1.22.6 keeps 64 frames of a CPU sample, 32 of an allocation): outside the focus, 0 CPU sample(s) at 64 frames or more, c = 0 of the focus's 7,666 samples; 0 heap sample(s) at 27 frames or more, c = 0 of the focus's 30,513,840,939 bytes. No share above can be off by more than c/n: 0.0 percentage points on CPU (0/7666), 0.0 on bytes (0/30513840939), rounded up. A verdict that comes out differently with c added to the item and the focus, or to the focus only, is marked "not robust to cut stacks".
 

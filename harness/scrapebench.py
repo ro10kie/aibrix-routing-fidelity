@@ -40,6 +40,11 @@ on a sample's stack are the functions of every line of every location.
   sample instead.
 - "rest" is every sample under the focus that is in no other group. A sample
   in two groups is counted in both; their value is reported as the overlap.
+- Under each run's group table, the table also gives single functions
+  (FUNCTIONS) by the same rule, a sample counting once per function, and the
+  union of the five the proposed changes act on (PROPOSED), a sample counting
+  once however many of them it lies under (`function_counts`). No threshold
+  is judged on these rows.
 
 The rules of amendment E2, item 4 (docs/design.md 5.17), confirmed 2026-12-09:
 
@@ -261,6 +266,22 @@ GROUP_FUNCTIONS = tuple(p for g in GROUPS for p in g.patterns)
 # Single functions whose share is checked against pprof's own cumulative
 # column: the eight, and the second merge, which is in the rest.
 CROSS_CHECK = GROUP_FUNCTIONS + (_M + r"mergeSGLangDPSeries$",)
+
+# Single functions with a row of their own under each run's group table:
+# (name as the table prints it, pattern). The patterns are the groups' own,
+# so each row is the same count that cross_check compares with pprof's cum%.
+FUNCTIONS = (
+    ("GetPercentile", _M + r"\(\*HistogramMetricValue\)\.GetPercentile$"),
+    ("histogramCollector.Set", _M + r"\(\*histogramCollector\)\.Set$"),
+    ("buildMetricLabels", _M + r"buildMetricLabels$"),
+    ("orderedGaugeLabelValues", _M + r"orderedGaugeLabelValues$"),
+    ("mergeEngineSeries", _M + r"mergeEngineSeries$"),
+    ("GetHistogramValue", _M + r"GetHistogramValue$"),
+)
+# The five functions the proposed changes act on. GetHistogramValue has a row
+# but is not one of them. Their union is the samples under any of the five.
+PROPOSED = ("GetPercentile", "histogramCollector.Set", "buildMetricLabels",
+            "orderedGaugeLabelValues", "mergeEngineSeries")
 
 
 # --- Reading a profile ------------------------------------------------------
@@ -572,6 +593,35 @@ def parsing_and_listed(profile: Profile, sample_type: str, keys, focus: str = FO
                if in_group(parsing, names) and any(in_group(g, names) for g in chosen))
 
 
+def function_counts(profile: Profile, sample_type: str, focus: str = FOCUS) -> dict:
+    """For one sample type, as integer counts: the profile's total, the
+    focus's total, the value under the focus of each function of FUNCTIONS,
+    and of the union of the PROPOSED functions:
+
+        {"total": ..., "focus_total": ...,
+         "functions": {name: value, ...}, "proposed": value}
+
+    A sample counts once for a function however often the function is on its
+    stack (recursion, or inlined into more than one frame), as pprof's cum
+    column counts it: a sample's functions are a set (Sample.names). A sample
+    counts once in "proposed" however many of the five lie on its stack.
+    Shares are made from these by share(), as for the groups."""
+    k = profile.index(sample_type)
+    total = sum(s.values[k] for s in profile.samples)
+    under = _under_focus(profile, sample_type, focus)
+    patterns = dict(FUNCTIONS)
+    values = {name: 0 for name in patterns}
+    proposed = 0
+    for names, v in under:
+        on_stack = [name for name, p in patterns.items() if _any((p,), names)]
+        for name in on_stack:
+            values[name] += v
+        if any(name in PROPOSED for name in on_stack):
+            proposed += v
+    return {"total": total, "focus_total": sum(v for _, v in under),
+            "functions": values, "proposed": proposed}
+
+
 def function_pct(profile: Profile, sample_type: str, pattern: str, focus: str = FOCUS) -> float | None:
     """One function's cumulative share of the focus, as pprof's cum% under
     -focus with -relative_percentages; None if no sample with a non-zero value
@@ -826,6 +876,15 @@ def write_shares(run: Path) -> int:
             measure: cut[measure] | {"bound": f"{cut[measure]['value']}/{cut[measure]['focus_total']}"}
             for measure in ("cpu", "alloc_space")
         } | {"together": together_if_cut(cpu_profile, mem_profile, cpu, mem, cut)},
+        # Single functions and the union of the five the proposed changes act
+        # on (FUNCTIONS, PROPOSED), as integer counts per measure; for the
+        # table's per-function rows. No verdict is judged on them.
+        "functions": {
+            "patterns": dict(FUNCTIONS),
+            "proposed": list(PROPOSED),
+            "cpu": function_counts(cpu_profile, "samples"),
+            "alloc_space": function_counts(mem_profile, "alloc_space"),
+        },
     }
     out.write_text(json.dumps(result, indent=2) + "\n")
     print(f"wrote {out}: {n} CPU samples under the focus; the cross-checks agree")
@@ -979,6 +1038,37 @@ def _cut_line(cut: dict) -> str:
             f"\"{NOT_ROBUST}\".")
 
 
+def function_rows(s: dict) -> list[str]:
+    """The per-function table under a run's group table, from shares.json's
+    "functions": one row per function of FUNCTIONS, then the union of the
+    PROPOSED five. The same four columns as the group table, each an exact
+    share of integer counts printed by pct_text (half up). No verdict.
+
+    A shares.json written before these rows existed has no "functions";
+    re-run `shares` on its run directory."""
+    if "functions" not in s:
+        raise ValueError("shares.json predates the per-function rows (no \"functions\"); "
+                         "re-run `uv run python -m harness.scrapebench shares <run directory>`")
+    f = s["functions"]
+    cpu, mem = f["cpu"], f["alloc_space"]
+
+    def row(label: str, c: int, b: int) -> str:
+        return (f"| {label} | {pct_text(share(c, cpu['focus_total']))} | {pct_text(share(c, cpu['total']))} | "
+                f"{pct_text(share(b, mem['focus_total']))} | {pct_text(share(b, mem['total']))} |")
+
+    lines = ["Single functions, under the same focus. A sample counts once for a function however often "
+             "the function is on its stack. The last row is the union of the five functions the proposed "
+             "changes act on (" + ", ".join(f"`{n}`" for n in f["proposed"]) + "): a sample under more "
+             "than one of them counts once. No threshold is judged on these rows.", "",
+             "| Function | worker CPU % | all CPU % | worker bytes % | all bytes % |",
+             "|---|---:|---:|---:|---:|"]
+    for name in f["patterns"]:
+        lines.append(row(f"`{name}`", cpu["functions"][name], mem["functions"][name]))
+    lines.append(row(f"the {len(f['proposed'])} functions the proposed changes act on, together",
+                     cpu["proposed"], mem["proposed"]))
+    return lines
+
+
 def run_table(run: Path) -> list[str]:
     """The section of one run directory."""
     for name in ("meta.txt", "raw.txt", "benchstat.csv", "shares.json"):
@@ -1030,7 +1120,11 @@ def run_table(run: Path) -> list[str]:
     tb = share(s["together"]["alloc_space"]["value"], mem["focus_total"])
     names = ", ".join(ITEM_NAMES[k] for k in listed) or f"none reaches {ITEM_THRESHOLD:g} %"
     lines += [f"| listed items together ({names}) | {pct_text(tc)} | | {pct_text(tb)} | | {_together_cell(s)} |",
-              "", _cut_line(s["cut_stacks"]), "",
+              ""]
+    # The per-function rows (write_shares writes "functions"; an older
+    # shares.json is refused with a message by function_rows).
+    lines += function_rows(s) + [""]
+    lines += [_cut_line(s["cut_stacks"]), "",
               f"Samples in more than one group: {cpu['overlap']['value']:,} CPU samples "
               f"({pct_text(share(cpu['overlap']['value'], cpu['focus_total']))} %), "
               f"{mem['overlap']['value'] / 2**20:,.1f} MiB allocated "

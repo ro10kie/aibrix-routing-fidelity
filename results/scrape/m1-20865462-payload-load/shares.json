@@ -177,5 +177,48 @@
         }
       }
     }
+  },
+  "functions": {
+    "patterns": {
+      "GetPercentile": "/pkg/metrics\\.\\(\\*HistogramMetricValue\\)\\.GetPercentile$",
+      "histogramCollector.Set": "/pkg/metrics\\.\\(\\*histogramCollector\\)\\.Set$",
+      "buildMetricLabels": "/pkg/metrics\\.buildMetricLabels$",
+      "orderedGaugeLabelValues": "/pkg/metrics\\.orderedGaugeLabelValues$",
+      "mergeEngineSeries": "/pkg/metrics\\.mergeEngineSeries$",
+      "GetHistogramValue": "/pkg/metrics\\.GetHistogramValue$"
+    },
+    "proposed": [
+      "GetPercentile",
+      "histogramCollector.Set",
+      "buildMetricLabels",
+      "orderedGaugeLabelValues",
+      "mergeEngineSeries"
+    ],
+    "cpu": {
+      "total": 9304,
+      "focus_total": 7682,
+      "functions": {
+        "GetPercentile": 558,
+        "histogramCollector.Set": 168,
+        "buildMetricLabels": 277,
+        "orderedGaugeLabelValues": 159,
+        "mergeEngineSeries": 203,
+        "GetHistogramValue": 462
+      },
+      "proposed": 1365
+    },
+    "alloc_space": {
+      "total": 30556499640,
+      "focus_total": 30378849394,
+      "functions": {
+        "GetPercentile": 2281080992,
+        "histogramCollector.Set": 476213379,
+        "buildMetricLabels": 1255584575,
+        "orderedGaugeLabelValues": 1403109843,
+        "mergeEngineSeries": 1810629745,
+        "GetHistogramValue": 1322821877
+      },
+      "proposed": 7226618534
+    }
   }
 }

@@ -413,6 +413,45 @@ def test_function_pct_ignores_samples_whose_value_is_zero():
     assert sb.function_pct(p, "samples", M + "mergeEngineSeries$") is None
 
 
+# --- Single functions and the union of the five the proposed changes act on --------
+
+def test_function_rows_use_the_groups_patterns_and_name_five_of_them():
+    patterns = dict(sb.FUNCTIONS)
+    assert set(patterns.values()) <= set(sb.GROUP_FUNCTIONS)
+    assert set(sb.PROPOSED) <= set(patterns) and len(sb.PROPOSED) == 5
+    assert "GetHistogramValue" in patterns and "GetHistogramValue" not in sb.PROPOSED
+
+
+def test_function_counts_count_a_sample_once_per_function_and_once_in_the_union():
+    gp = M + "(*HistogramMetricValue).GetPercentile"
+    samples = [
+        # GetPercentile in two frames of one sample: counted once (3, not 6).
+        (emit(gp, "sort.Float64s", gp), [3]),
+        # The same, with the second frame inlined into the first's location.
+        # (stacks are stored leaf first, so the leaf location comes first).
+        ([[gp, gp]] + stack(WORKER, M + "EmitMetricToPrometheus"), [4]),
+        # Two of the five on one stack: once for each function, once in the union.
+        (emit(M + "buildMetricLabels", M + "orderedGaugeLabelValues"), [2]),
+        # GetHistogramValue has a row but is not in the union.
+        (emit(M + "GetHistogramValue"), [7]),
+        # mergeEngineSeries outside the focus: counted in the total only.
+        (stack("main.other", M + "mergeEngineSeries"), [11]),
+        (stack(WORKER), [5]),
+    ]
+    p = sb.parse_profile(encode(["samples"], samples))
+    got = sb.function_counts(p, "samples")
+    assert got["total"] == 32 and got["focus_total"] == 21
+    assert got["functions"] == {"GetPercentile": 7, "histogramCollector.Set": 0, "buildMetricLabels": 2,
+                                "orderedGaugeLabelValues": 2, "mergeEngineSeries": 0, "GetHistogramValue": 7}
+    # 3 + 4 + 2: the sample under two of the five counts once.
+    assert got["proposed"] == 9
+    # The single counts agree with function_pct, the count cross_check
+    # compares with pprof's cum%.
+    for name, pattern in sb.FUNCTIONS:
+        pct = sb.function_pct(p, "samples", pattern)
+        assert (pct or 0.0) == pytest.approx(100.0 * got["functions"][name] / 21)
+
+
 # --- write_shares: the floor, the checks, and shares.json only when valid ----------
 
 def _run_dir(parent: Path, cpu_rows, name="m1-1d3b1b00", floor=None, cpu_text=None, mem_text=None,
@@ -912,8 +951,9 @@ done: 2026-12-09T12:00:00Z
 """
 
 
-def _table_dir(parent: Path, commit: str, rounds_in_raw: int = 10, short_at_4: int = 0, rows=None) -> Path:
-    run = _run_dir(parent, scaled(100) if rows is None else rows, name=f"m1-{commit[:8]}")
+def _table_dir(parent: Path, commit: str, rounds_in_raw: int = 10, short_at_4: int = 0, rows=None,
+               **run_dir_kwargs) -> Path:
+    run = _run_dir(parent, scaled(100) if rows is None else rows, name=f"m1-{commit[:8]}", **run_dir_kwargs)
     assert sb.write_shares(run) == 0
     (run / "benchstat.csv").write_text(BENCHSTAT_CSV)
     (run / "raw.txt").write_text(_raw(rounds_in_raw, short_at_4))
@@ -961,6 +1001,91 @@ def test_table_prints_the_overlap_and_the_samples_under_parsing_and_a_listed_ite
     # Items 1 (2,600 / 9,500 = 27.4 %) and 2 (700 / 9,500 = 7.4 %) are listed, so
     # the sample lies under parseFamilies and a listed item.
     assert "Under both `parseFamilies` and a listed item: 1,500 CPU samples, 1,500,000 bytes allocated." in text
+
+
+def test_table_prints_the_function_rows_half_up_under_the_group_table(tmp_path):
+    # scaled(25): 2,000 CPU samples under the focus (the floor), 2,500 in all;
+    # bytes are 1,000 per CPU sample, so each bytes share equals its CPU share.
+    rows = scaled(25)
+    gp = M + "(*HistogramMetricValue).GetPercentile"
+    i = next(i for i, (s, _) in enumerate(rows) if [gp] in s)
+    rows[i] = (rows[i][0], [5, 50])                       # GetPercentile: 150 -> 5
+    rows[-1] = (rows[-1][0], [370, 3700])                 # worker.func1: 250 -> 370
+    # A sample under two of the five: once for each, once in the union.
+    rows.append((emit(M + "buildMetricLabels", M + "orderedGaugeLabelValues"), [25, 250]))
+    run = _table_dir(tmp_path, sb.MAIN, rows=rows)
+    s = json.loads((run / "shares.json").read_text())
+    f = s["functions"]
+    assert f["proposed"] == list(sb.PROPOSED) and f["patterns"] == dict(sb.FUNCTIONS)
+    assert f["cpu"]["focus_total"] == 2000 and f["cpu"]["total"] == 2500
+    assert f["cpu"]["functions"] == {"GetPercentile": 5, "histogramCollector.Set": 50, "buildMetricLabels": 150,
+                                     "orderedGaugeLabelValues": 75, "mergeEngineSeries": 100,
+                                     "GetHistogramValue": 75}
+    # 5 + 50 + 150 + 75 + 100 = 380, less the 25 under two of them.
+    assert f["cpu"]["proposed"] == 355 and f["alloc_space"]["proposed"] == 355_000
+    text = sb.table([run])
+    # Half up: 5/2000 = 0.25 % -> 0.3; 75/2000 = 3.75 % -> 3.8; 355/2000 =
+    # 17.75 % -> 17.8, all three exact ties. Ties to even (Python's round())
+    # would print the first as 0.2. Of all samples: 5/2500 = 0.2 %,
+    # 75/2500 = 3.0 %, 355/2500 = 14.2 %.
+    expected = ["| Function | worker CPU % | all CPU % | worker bytes % | all bytes % |",
+                "|---|---:|---:|---:|---:|",
+                "| `GetPercentile` | 0.3 | 0.2 | 0.3 | 0.2 |",
+                "| `histogramCollector.Set` | 2.5 | 2.0 | 2.5 | 2.0 |",
+                "| `buildMetricLabels` | 7.5 | 6.0 | 7.5 | 6.0 |",
+                "| `orderedGaugeLabelValues` | 3.8 | 3.0 | 3.8 | 3.0 |",
+                "| `mergeEngineSeries` | 5.0 | 4.0 | 5.0 | 4.0 |",
+                "| `GetHistogramValue` | 3.8 | 3.0 | 3.8 | 3.0 |",
+                "| the 5 functions the proposed changes act on, together | 17.8 | 14.2 | 17.8 | 14.2 |"]
+    lines = text.splitlines()
+    start = lines.index(expected[0])
+    assert lines[start:start + len(expected)] == expected
+    # Under the group table (after its last row), before the cut-stacks line.
+    together = next(n for n, l in enumerate(lines) if l.startswith("| listed items together"))
+    cut = next(n for n, l in enumerate(lines) if l.startswith("Cut stacks"))
+    assert together < start < cut
+
+
+def test_table_function_rows_take_bytes_from_the_mem_profile(tmp_path):
+    # In _run_dir the bytes are 1,000 per CPU sample, so a bytes share made
+    # from CPU counts would print the same. Here one sample is in the mem
+    # profile only, under the focus and under mergeEngineSeries, so the bytes
+    # shares differ from the CPU shares. pprof's mem report is made from the
+    # mem profile itself, so that write_shares' cross-check still holds.
+    rows = scaled(25)                                     # 2,000 CPU samples under the focus, 2,500 in all
+    extra = [(emit(M + "mergeEngineSeries"), [1, 400_000, 0, 0])]
+    mem_rows = [(s, [v[0], v[0] * 1000, 0, 0]) for s, v in rows] + extra
+    mp = sb.parse_profile(encode(["alloc_objects", "alloc_space", "inuse_objects", "inuse_space"], mem_rows))
+    cum = {name: sb.function_pct(mp, "alloc_space", re.escape(name) + "$") for name in CUM}
+    mem_text = top_text({k: v for k, v in cum.items() if v is not None}, kind="alloc_space")
+    run = _table_dir(tmp_path, sb.MAIN, rows=rows, mem_extra=extra, mem_text=mem_text)
+    f = json.loads((run / "shares.json").read_text())["functions"]
+    assert f["cpu"]["focus_total"] == 2000 and f["cpu"]["total"] == 2500
+    assert f["alloc_space"]["focus_total"] == 2_400_000 and f["alloc_space"]["total"] == 2_900_000
+    assert f["cpu"]["functions"]["mergeEngineSeries"] == 100
+    assert f["alloc_space"]["functions"]["mergeEngineSeries"] == 500_000
+    # The five share no sample here: 150 + 50 + 125 + 50 + 100 = 475 CPU
+    # samples; bytes 475,000 + the extra 400,000.
+    assert f["cpu"]["proposed"] == 475 and f["alloc_space"]["proposed"] == 875_000
+    lines = sb.table([run]).splitlines()
+    # CPU: 100/2,000 = 5.0, 100/2,500 = 4.0; bytes: 500,000/2,400,000 =
+    # 20.83 -> 20.8, 500,000/2,900,000 = 17.24 -> 17.2.
+    assert "| `mergeEngineSeries` | 5.0 | 4.0 | 20.8 | 17.2 |" in lines
+    # CPU: 475/2,000 = 23.75 -> 23.8 (half up), 475/2,500 = 19.0; bytes:
+    # 875,000/2,400,000 = 36.46 -> 36.5, 875,000/2,900,000 = 30.17 -> 30.2.
+    assert "| the 5 functions the proposed changes act on, together | 23.8 | 19.0 | 36.5 | 30.2 |" in lines
+    # A function the extra sample is not under: bytes shares over the larger
+    # bytes totals (150,000/2,400,000 = 6.25 -> 6.3; /2,900,000 = 5.17 -> 5.2).
+    assert "| `GetPercentile` | 7.5 | 6.0 | 6.3 | 5.2 |" in lines
+
+
+def test_table_refuses_a_shares_json_without_the_function_rows(tmp_path):
+    run = _table_dir(tmp_path, sb.MAIN)
+    s = json.loads((run / "shares.json").read_text())
+    del s["functions"]
+    (run / "shares.json").write_text(json.dumps(s))
+    with pytest.raises(ValueError, match="predates the per-function rows"):
+        sb.table([run])
 
 
 def _m4_inputs(run: Path):
@@ -1065,7 +1190,9 @@ def test_table_together_verdict_when_not_reached(tmp_path):
         "together": {"cpu": sb.union(p, "samples", listed), "alloc_space": sb.union(p, "samples", listed)},
         "parsing_and_listed": {"cpu": sb.parsing_and_listed(p, "samples", listed),
                                "alloc_space": sb.parsing_and_listed(p, "samples", listed)},
-        "cut_stacks": cut | {"together": sb.together_if_cut(p, mp, cpu, cpu, cut)}}))
+        "cut_stacks": cut | {"together": sb.together_if_cut(p, mp, cpu, cpu, cut)},
+        "functions": {"patterns": dict(sb.FUNCTIONS), "proposed": list(sb.PROPOSED),
+                      "cpu": sb.function_counts(p, "samples"), "alloc_space": sb.function_counts(p, "samples")}}))
     (run / "benchstat.csv").write_text(BENCHSTAT_CSV)
     (run / "raw.txt").write_text(_raw(10))
     (run / "meta.txt").write_text(META.format(commit=sb.PIN, c8=sb.PIN[:8], focus=sb.FOCUS))
