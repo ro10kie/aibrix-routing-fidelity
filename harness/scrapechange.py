@@ -569,11 +569,42 @@ def settle_text(cmeta: dict) -> str:
             f"waited {settle['waited_s']:.0f} s, {len(settle['samples'])} samples. Bounds: every engine pod "
             f"Ready and the laptop's 1-minute load at most {b['load1']} at the last sample, and the kind node's "
             f"(`{b.get('node')}`) CPU at most {b['node_cpu_pct']:g} % in each of the last {b['samples']} "
-            f"samples, {b['interval_s']:g} s apart; at most {b['max_s']:g} s, then the capture goes on either way.")
+            f"samples, {b['interval_s']:g} s apart; at most {b['max_s']:g} s, then the capture goes on either way."
+            + _outside_bound_text(b))
+
+
+def _outside_bound_text(b: dict) -> str:
+    """The optional bound on the CPU outside the Docker VM (--settle-outside-cpu)."""
+    if b.get("outside_cpu_pct") is None:
+        return " No bound on the CPU of the processes outside the Docker VM."
+    return (f" Also the summed CPU of the processes outside the Docker VM (`ps`) at most "
+            f"{b['outside_cpu_pct']:g} % in each of the last {b['samples']} samples, and on macOS at most "
+            f"one VM process in each of them (with two, the other VM's CPU counts as Docker's).")
+
+
+def _docker_cell(r: dict) -> str:
+    """The CPU of Docker's processes, how many they are and, when recorded
+    (macOS), how many of them are VM processes. More than one VM process
+    means another VM matched Docker's names: its CPU is in this cell, not in
+    the "all other processes" row (bench/capture_metrics.py, "The
+    processes"). A record without vm_processes (Linux, or an older capture)
+    shows the first two only."""
+    if r.get("docker_cpu_pct") is None:
+        return "–"
+    text = f"{r['docker_cpu_pct']:.1f} % ({r['docker_processes']} processes"
+    vms = r.get("vm_processes")
+    if vms is None:
+        return text + ")"
+    text += f", {vms} VM{'s' if vms != 1 else ''})"
+    if vms > 1:
+        text += " **more than one VM: includes other VMs' CPU**"
+    elif vms == 0:
+        text += " **no VM matched: the VM's CPU is in the next row**"
+    return text
 
 
 def _cell(text: str) -> str:
-    """A table cell: a | in a process name would end the cell."""
+    """A table cell: a | in its text would end the cell."""
     return text.replace("|", "\\|")
 
 
@@ -596,11 +627,19 @@ def host_lines(cmeta: dict) -> list[str]:
         lambda r: " / ".join(_num(r[k]) for k in ("load1", "load5", "load15")))
     row("kind node CPU (% of one core), `docker stats`", lambda r: _num(r["node_cpu_pct"], "{:.1f} %"))
     row("kind node memory, `docker stats`", lambda r: r["node_mem"] or "–")
-    row("busiest processes (CPU %), `ps`",
-        lambda r: "–" if not r["top_processes"]
-        else ", ".join(f"{p['name']} {p['cpu_pct']:.1f}" for p in r["top_processes"]))
+    # The process figures name no program (bench/capture_metrics.py, "The
+    # processes"); .get: a record without them shows "–".
+    row("Docker VM's processes: CPU (% of one core), `ps`", _docker_cell)
+    row("all other processes: CPU summed (% of one core), `ps`",
+        lambda r: _num(r.get("outside_cpu_pct"), "{:.1f} %"))
+    row("other processes above 10 % CPU", lambda r: _num(r.get("outside_over_10"), "{:d}"))
     if any(r and r.get("errors") for r in records.values()):
         row("errors", lambda r: "; ".join(r.get("errors", {}).values()) or "–")
+    how = cmeta.get("host_processes", {}).get("how")
+    if how:
+        lines += ["", f"Process figures: {how}. `ps` CPU shares are averages, not instant readings "
+                      "(macOS: decaying, over up to a minute; Linux: over the process's life); no process name "
+                      "is recorded."]
     return lines
 
 

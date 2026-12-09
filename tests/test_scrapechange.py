@@ -511,27 +511,33 @@ def test_the_estimate_prints_m1s_cut_stack_bound_and_does_not_judge_again():
 
 # --- the host's state in the table (shown only; no share depends on it) ----------------------------
 
-def host_at(utc, cpu, load1, top=(("com.docker.virtualization", 85.0),), errors=None):
+def host_at(utc, cpu, load1, procs=(86.5, 2, 48.5, 2), errors=None):
+    """A host record as bench/capture_metrics.py writes it: the process
+    figures (docker_cpu_pct, docker_processes, outside_cpu_pct,
+    outside_over_10), no name. procs=None: ps failed."""
+    keys = ("docker_cpu_pct", "docker_processes", "outside_cpu_pct", "outside_over_10")
     r = {"utc": utc, "node_cpu_pct": cpu, "node_mem": "8.01GiB / 9.70GiB", "load1": load1, "load5": 2.8,
-         "load15": 3.1, "top_processes": [{"name": n, "cpu_pct": c} for n, c in top]}
+         "load15": 3.1, **dict(zip(keys, procs or (None,) * 4))}
     return {**r, "errors": errors} if errors else r
 
 
-SETTLE = {"bounds": {"max_s": 600, "node_cpu_pct": 120.0, "load1": 5.0, "samples": 5, "interval_s": 15,
-                     "node": "aibrix-rf-control-plane"},
+SETTLE = {"bounds": {"max_s": 600, "node_cpu_pct": 120.0, "load1": 5.0, "outside_cpu_pct": None, "samples": 5,
+                     "interval_s": 15, "node": "aibrix-rf-control-plane"},
           "settled": True, "waited_s": 105.0, "samples": [{"t": 0.0}] * 8}
+HOW = "ps -Aceo pid,ppid,pcpu,comm; Docker's processes: the name contains (any case) com.apple.Virtualization.VirtualMachine"
 
 
 def with_host(cap):
     """Add a settle wait and host records to the synthetic capture's capture.json."""
     meta = json.loads((cap / "capture.json").read_text())
     meta["settle"] = SETTLE
+    meta["host_processes"] = {"how": HOW}
     meta["phases"] = {
         "idle": {"host": {"start": host_at("2026-12-09T21:00:00+00:00", 85.0, 3.0),
                           "end": host_at("2026-12-09T21:01:02+00:00", 90.25, 3.21)}},
-        "load": {"host": {"start": host_at("2026-12-09T21:01:30+00:00", None, 3.5,
-                                           top=(("a|b", 1.0), ("python3.12", 0.5)),
-                                           errors={"node": "docker stats failed: CalledProcessError"}),
+        "load": {"host": {"start": host_at("2026-12-09T21:01:30+00:00", None, 3.5, procs=None,
+                                           errors={"node": "docker stats failed: CalledProcessError",
+                                                   "processes": "ps failed: TimeoutExpired"}),
                           "end": host_at("2026-12-09T21:02:31+00:00", 400.0, 4.0)}}}
     (cap / "capture.json").write_text(json.dumps(meta))
 
@@ -544,10 +550,11 @@ def test_table_shows_the_settle_wait_and_the_host_per_phase(tmp_path, monkeypatc
     assert ("Settle wait before the idle phase: settled yes, waited 105 s, 8 samples. Bounds: every engine pod "
             "Ready and the laptop's 1-minute load at most 5.0 at the last sample, and the kind node's "
             "(`aibrix-rf-control-plane`) CPU at most 120 % in each of the last 5 samples, 15 s apart; at most "
-            "600 s, then the capture goes on either way.") in text
+            "600 s, then the capture goes on either way. No bound on the CPU of the processes outside the "
+            "Docker VM.") in text
     lines = text.splitlines()
     i = lines.index("| host | idle: start | idle: end | load: start | load: end |")
-    assert lines[i + 1:i + 8] == [
+    assert lines[i + 1:i + 13] == [
         "|---|---|---|---|---|",
         "| time (UTC) | 2026-12-09T21:00:00+00:00 | 2026-12-09T21:01:02+00:00 | 2026-12-09T21:01:30+00:00 "
         "| 2026-12-09T21:02:31+00:00 |",
@@ -556,16 +563,54 @@ def test_table_shows_the_settle_wait_and_the_host_per_phase(tmp_path, monkeypatc
         "| kind node CPU (% of one core), `docker stats` | 85.0 % | 90.2 % | – | 400.0 % |",
         "| kind node memory, `docker stats` | 8.01GiB / 9.70GiB | 8.01GiB / 9.70GiB | 8.01GiB / 9.70GiB "
         "| 8.01GiB / 9.70GiB |",
-        "| busiest processes (CPU %), `ps` | com.docker.virtualization 85.0 | com.docker.virtualization 85.0 "
-        "| a\\|b 1.0, python3.12 0.5 | com.docker.virtualization 85.0 |",
-        "| errors | – | – | docker stats failed: CalledProcessError | – |",
+        "| Docker VM's processes: CPU (% of one core), `ps` | 86.5 % (2 processes) | 86.5 % (2 processes) | – "
+        "| 86.5 % (2 processes) |",
+        "| all other processes: CPU summed (% of one core), `ps` | 48.5 % | 48.5 % | – | 48.5 % |",
+        "| other processes above 10 % CPU | 2 | 2 | – | 2 |",
+        "| errors | – | – | docker stats failed: CalledProcessError; ps failed: TimeoutExpired | – |",
+        "",
+        f"Process figures: {HOW}. `ps` CPU shares are averages, not instant readings (macOS: decaying, over up "
+        "to a minute; Linux: over the process's life); no process name is recorded.",
+        "",
     ]
+    assert "## Families" in lines[i + 13]
     # The settle line and the host table sit in the phase section, after its
     # last row and before the families.
     assert text.index("| finished requests a second |") < text.index("Settle wait") < text.index("| host |") < \
         text.index("## Families")
     # Nothing else moved: without the host block the table is as before.
     assert without_host_block(text) == without_host_block(before)
+
+
+def test_table_shows_the_outside_bound_when_set_and_escapes_a_bar(tmp_path, monkeypatch):
+    cap, out = stored(tmp_path, monkeypatch)
+    with_host(cap)
+    meta = json.loads((cap / "capture.json").read_text())
+    meta["settle"]["bounds"]["outside_cpu_pct"] = 150.0
+    meta["phases"]["idle"]["host"]["end"]["errors"] = {"load": "load averages failed: a|b"}
+    (cap / "capture.json").write_text(json.dumps(meta))
+    text = sc.table(cap, out)
+    assert ("600 s, then the capture goes on either way. Also the summed CPU of the processes outside the "
+            "Docker VM (`ps`) at most 150 % in each of the last 5 samples, and on macOS at most one VM process "
+            "in each of them (with two, the other VM's CPU counts as Docker's).") in text
+    assert "| errors | – | load averages failed: a\\|b |" in text
+
+
+def test_table_marks_a_reading_with_more_or_fewer_than_one_vm(tmp_path, monkeypatch):
+    # vm_processes (macOS): 1 is the expected count; 3 means other VMs are in
+    # the Docker cell; 0 means the VM was not matched; None (Linux) shows nothing.
+    cap, out = stored(tmp_path, monkeypatch)
+    with_host(cap)
+    meta = json.loads((cap / "capture.json").read_text())
+    host = meta["phases"]["idle"]["host"]
+    host["start"]["vm_processes"] = 1
+    host["end"].update(docker_cpu_pct=490.0, docker_processes=4, vm_processes=3)
+    meta["phases"]["load"]["host"]["end"].update(docker_cpu_pct=0.5, docker_processes=1, vm_processes=0)
+    (cap / "capture.json").write_text(json.dumps(meta))
+    text = sc.table(cap, out)
+    assert ("| Docker VM's processes: CPU (% of one core), `ps` | 86.5 % (2 processes, 1 VM) "
+            "| 490.0 % (4 processes, 3 VMs) **more than one VM: includes other VMs' CPU** | – "
+            "| 0.5 % (1 processes, 0 VMs) **no VM matched: the VM's CPU is in the next row** |") in text
 
 
 def without_host_block(text: str) -> list[str]:

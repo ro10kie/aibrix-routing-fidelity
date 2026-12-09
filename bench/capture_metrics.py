@@ -45,11 +45,20 @@ settled host, and goes on either way (as M1's runner does with its idle wait,
 bench/vm/common.sh rf_wait_idle): settled when every engine pod of the
 selector is Ready, the kind node's CPU in the last 5 samples, taken 15 s
 apart, is at most 120 %, and the laptop's 1-minute load is at most 5.0 at the
-last sample. capture.json records the bounds, whether the host settled, how
-long the wait took and every sample. At the start and the end of each phase
-it records the host: the UTC time, the load averages, the kind node's CPU and
-memory (docker stats) and the 5 busiest processes by name and CPU share. A
-failing docker, ps or load-average call is recorded as an error, not a stop.
+last sample. With --settle-outside-cpu it also needs the summed CPU of the
+processes outside the Docker VM to be at most that bound in each of the last
+5 samples, and (macOS) at most one VM process in each of them: with two, the
+other VM's CPU would be counted as Docker's, not as outside (see "The
+processes" below). capture.json records the bounds, whether the host
+settled, how long the wait took and every sample. At the start and the end of
+each phase it records the host: the UTC time, the load averages, the kind
+node's CPU and memory (docker stats) and figures from one `ps` reading that
+name no program: the CPU of Docker's processes and how many they are, how
+many of them carry a VM (macOS), the summed CPU of all other processes, and
+how many of those are above 10 % (see "The processes" below). Each settle
+sample holds the same figures. A failing docker, ps or load-average call is
+recorded as an error, not a stop. Process names are written only with
+--private-process-log, to a new file under the git-ignored private/.
 
 It stops, writing nothing, if a request it sent differs from the gateway's
 form; if a scrape fails (after the one retry above) or answers other than 200; if a
@@ -68,14 +77,17 @@ It writes, into a new directory `--out` (a relative path inside the repository):
   gateway sends, the connections opened, per phase the counts of scrapes,
   missed slots, new connections, retries, encodings and content types and the engine's
   finished requests, the replay's counts, the sha256 of each file, and the
-  harness commit; the settle wait ("settle") and, per phase, the host at its
-  start and end ("host").
+  harness commit; the settle wait ("settle"), per phase the host at its
+  start and end ("host"), and how the process figures are made
+  ("host_processes").
 
 `--out` must not exist. The first capture is bench/testdata/vllm-0.34-cpu-metrics
 (no settle wait, no host record); the second goes into a directory of its own:
 
 Usage: uv run python -m bench.capture_metrics --context kind-aibrix-rf --out bench/testdata/vllm-0.34-cpu-metrics-2 --settle-load <L>
        (L: the load bound set at the start of the quiet session, amendment E4)
+       optional: --settle-outside-cpu <percent of one core>
+                 --private-process-log private/<new file>.jsonl
 """
 
 from __future__ import annotations
@@ -438,8 +450,6 @@ def replay(port: int, model: str, settings: dict, salt: str, stop: threading.Eve
 # given.
 
 SETTLE_DEFAULTS = {"max_s": 600, "node_cpu_pct": 120.0, "samples": 5, "interval_s": 15}
-# How many processes the host record keeps.
-TOP_PROCESSES = 5
 # What a failed command or a parse error raises: kubectl, docker, ps or sysctl
 # missing (OSError), exiting non-zero or timing out (SubprocessError), or an
 # answer in another shape (ValueError, IndexError, KeyError).
@@ -498,41 +508,219 @@ def node_stats(node: str) -> tuple[float, str]:
     return float(cpu.rstrip("%")), mem.strip()
 
 
-def process_name(name: str) -> str:
-    """A process name without a path (the base name), and withheld if the
-    privacy check finds this machine's user or host name in it. ps -c (macOS)
-    and comm (Linux) usually give the base name already; a name with a "/"
-    is cut after its last "/" all the same."""
-    base = name.strip().rsplit("/", 1)[-1]
-    return "(withheld by the privacy check)" if local_paths(base) else base
+# --- The processes: the Docker VM's CPU and everyone else's, with no names ---------------
+#
+# Which programs run on the laptop is personal, and capture.json is public.
+# So one `ps` reading is reduced to figures that name no program:
+#   docker_cpu_pct    the summed CPU share of Docker's processes (below);
+#   docker_processes  how many processes that is, Docker Desktop's helper
+#                     included (so 1 with only the helper matched, not 0);
+#   vm_processes      macOS: how many of them carry a VM's CPUs (the names in
+#                     DARWIN_VM_NAMES, not the helper). 1 is the expected
+#                     count. 0: no VM was matched, so the VM's CPU, if any, is
+#                     in outside_cpu_pct. More than 1: another VM runs on the
+#                     laptop (Lima, Colima, UTM, OrbStack, an emulator, ...),
+#                     the name match cannot tell it from Docker's, and its CPU
+#                     is in docker_cpu_pct, not in outside_cpu_pct. Linux: None
+#                     (there is no VM);
+#   outside_cpu_pct   the summed CPU share of every other process;
+#   outside_over_10   how many of those other processes are above 10 %.
+# The outside share includes this script itself and its kubectl calls (the
+# port-forward too, during the phases).
+#
+# Which processes are Docker's:
+# - macOS: Docker Desktop runs Linux in a VM; the kind node and its engines
+#   run inside it, so on the laptop they show up as the VM's process, not by
+#   their own names. With Apple's Virtualization framework (this laptop's
+#   setting) the VM's CPUs run in a process named
+#   com.apple.Virtualization.VirtualMachine. Docker Desktop's other VM
+#   backends run it as qemu-system-* (QEMU), com.docker.hyperkit (older
+#   Intel Macs) or com.docker.krun (Docker VMM); com.docker.virtualization
+#   is Docker Desktop's helper that starts and drives the VM. A process
+#   whose name contains any of these (any case) is Docker's. Docker Desktop's
+#   window and its backend (com.docker.backend) are not matched: they are
+#   outside the VM.
+#   The first two names are generic: every VM of Apple's Virtualization
+#   framework runs in a process of that name, whichever app started it, and
+#   any QEMU VM matches "qemu"; the parent does not tell them apart either
+#   (Docker's VM process is a child of launchd). So the match takes in any
+#   other such VM, and vm_processes counts the VM processes to show it.
+# - Linux: there is no VM; a container's processes run on the host under
+#   their own names (kubelet, python, ...). Docker's processes are those
+#   named dockerd, containerd or containerd-shim* (comm is cut to 15
+#   characters, so containerd-shim-runc-v2 shows as containerd-shim) and
+#   every process below one of them: that takes in the kind node's processes,
+#   which run under the node container's shim.
+#
+# ps's %CPU is in percent of one core, like docker stats. It is not a reading
+# of this instant: on macOS it is "a decaying average over up to a minute of
+# previous (real) time" (man ps); on Linux (procps) it is the CPU time over
+# the process's whole life. So it lags a change by up to a minute on macOS.
+
+# The names of processes that carry a VM's CPUs, and Docker Desktop's helper,
+# which drives the VM but carries none. Both count as Docker's on macOS.
+DARWIN_VM_NAMES = ("com.apple.Virtualization.VirtualMachine", "qemu", "com.docker.hyperkit", "com.docker.krun")
+DARWIN_DOCKER_HELPERS = ("com.docker.virtualization",)
+LINUX_DOCKER_NAMES = ("dockerd", "containerd")
+LINUX_SHIM_PREFIX = "containerd-shim"
+# A process above this CPU share (percent of one core) counts as busy.
+BUSY_PROCESS_PCT = 10.0
+# How many processes, by name, the opt-in private log keeps per reading.
+TOP_PROCESSES = 5
+# capture.json's description of the figures (one entry per platform).
+PROCESS_FIGURES = {
+    "darwin": "ps -Aceo pid,ppid,pcpu,comm; Docker's processes: the name contains (any case) "
+              + ", ".join(DARWIN_VM_NAMES + DARWIN_DOCKER_HELPERS) + "; the rest are outside; "
+              "VM processes: those of the first " + str(len(DARWIN_VM_NAMES)) + " names (another VM on the "
+              "laptop matches them too, and is then counted as Docker's)",
+    "linux": "ps -eo pid,ppid,pcpu,comm; Docker's processes: named dockerd, containerd or containerd-shim*, "
+             "and every process below one of them (the kind node's); the rest are outside",
+}
 
 
-def top_processes(platform: str = "", n: int = TOP_PROCESSES) -> list[dict]:
-    """The n busiest processes by CPU share, names only. macOS:
-    `ps -Aceo pcpu,comm -r` (all processes, the executable's name, sorted by
-    CPU); Linux: `ps -eo pcpu,comm --sort=-pcpu`. The first line is the
-    header; each other line is the CPU share and the name, which can hold
-    spaces."""
+def read_processes(platform: str = "") -> list[dict]:
+    """Every process from one `ps` reading: its id, its parent's id, its CPU
+    share and its name. macOS: `ps -Aceo pid,ppid,pcpu,comm` (-c gives the
+    executable's name, not its path); Linux: `ps -eo pid,ppid,pcpu,comm`.
+    The first line is the header; a name can hold spaces, so each line is
+    split into at most four fields."""
     platform = platform or sys.platform
     if platform == "darwin":
-        out = run_cmd(["ps", "-Aceo", "pcpu,comm", "-r"])
+        out = run_cmd(["ps", "-Aceo", "pid,ppid,pcpu,comm"])
     elif platform.startswith("linux"):
-        out = run_cmd(["ps", "-eo", "pcpu,comm", "--sort=-pcpu"])
+        out = run_cmd(["ps", "-eo", "pid,ppid,pcpu,comm"])
     else:
         raise ValueError(f"no process list on {platform}")
     procs = []
     for line in out.splitlines()[1:]:
         if not line.strip():
             continue
-        cpu, name = line.split(None, 1)
-        procs.append({"name": process_name(name), "cpu_pct": float(cpu)})
-    return procs[:n]
+        pid, ppid, cpu, name = line.split(None, 3)
+        procs.append({"pid": int(pid), "ppid": int(ppid), "cpu_pct": float(cpu), "name": name.strip()})
+    return procs
 
 
-def host_sample(node: str, platform: str = "") -> dict:
-    """The load averages and the node's CPU and memory. A failing call leaves
-    its values None and adds its message under "errors"."""
-    sample: dict = {"node_cpu_pct": None, "node_mem": None, "load1": None, "load5": None, "load15": None}
+def is_vm_process_name(name: str) -> bool:
+    """macOS: whether a process name is one that carries a VM's CPUs (see
+    above). It may be another app's VM, not Docker's."""
+    return any(vm.lower() in name.lower() for vm in DARWIN_VM_NAMES)
+
+
+def is_docker_vm_name(name: str) -> bool:
+    """macOS: whether a process counts as Docker's: a VM process or Docker
+    Desktop's helper (see above)."""
+    return is_vm_process_name(name) or any(h.lower() in name.lower() for h in DARWIN_DOCKER_HELPERS)
+
+
+def is_docker_name_linux(name: str) -> bool:
+    """Linux: whether a process name is Docker's own (see above)."""
+    return name in LINUX_DOCKER_NAMES or name.startswith(LINUX_SHIM_PREFIX)
+
+
+def docker_pids(procs: list[dict], platform: str = "") -> set[int]:
+    """The ids of Docker's processes (see above)."""
+    platform = platform or sys.platform
+    if platform == "darwin":
+        return {p["pid"] for p in procs if is_docker_vm_name(p["name"])}
+    by_pid = {p["pid"]: p for p in procs}
+    found = set()
+    for p in procs:
+        # Walk up from the process through its parents; stop at the top (a
+        # parent ps did not list, such as pid 0) or at a loop.
+        seen = set()
+        q = p
+        while q is not None and q["pid"] not in seen:
+            if is_docker_name_linux(q["name"]):
+                found.add(p["pid"])
+                break
+            seen.add(q["pid"])
+            q = by_pid.get(q["ppid"])
+    return found
+
+
+def process_figures(procs: list[dict], platform: str = "") -> dict:
+    """The five figures of one reading (see above); no name."""
+    platform = platform or sys.platform
+    docker = docker_pids(procs, platform)
+    outside = [p["cpu_pct"] for p in procs if p["pid"] not in docker]
+    # macOS only: how many VM processes the match took in (1 expected).
+    vms = sum(1 for p in procs if is_vm_process_name(p["name"])) if platform == "darwin" else None
+    return {"docker_cpu_pct": round(sum(p["cpu_pct"] for p in procs if p["pid"] in docker), 1),
+            "docker_processes": len(docker),
+            "vm_processes": vms,
+            "outside_cpu_pct": round(sum(outside), 1),
+            "outside_over_10": sum(1 for c in outside if c > BUSY_PROCESS_PCT)}
+
+
+PROCESS_KEYS = ("docker_cpu_pct", "docker_processes", "vm_processes", "outside_cpu_pct", "outside_over_10")
+
+
+def busiest(procs: list[dict], n: int = TOP_PROCESSES) -> list[dict]:
+    """The n busiest processes by name and CPU share, for the private log
+    only. A name with a "/" is cut to its base name."""
+    top = sorted(procs, key=lambda p: p["cpu_pct"], reverse=True)[:n]
+    return [{"name": p["name"].rsplit("/", 1)[-1], "cpu_pct": p["cpu_pct"]} for p in top]
+
+
+# --- The opt-in private log of process names ------------------------------------------
+#
+# The names help the owner see what kept the laptop busy, but they are
+# personal: they go only to a new file under the repository's private/
+# directory, which git ignores, and never into capture.json.
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+
+
+def git_ignored(path: Path, repo: Path) -> bool:
+    """Whether git ignores the path in the repository (`git check-ignore`
+    exits 0 for an ignored path, 1 for one that is not). The tests replace
+    this function."""
+    return subprocess.run(["git", "-C", str(repo), "check-ignore", "-q", str(path)],
+                          capture_output=True).returncode == 0
+
+
+def check_private_log(arg: str, repo: Path = REPO_ROOT, ignored=git_ignored) -> Path:
+    """The --private-process-log path, resolved (a relative path is taken from
+    the current directory; .. and symbolic links are followed). Refused
+    unless it lies under the repository's private/ directory, does not exist
+    yet, and git ignores it."""
+    private = (repo / "private").resolve()
+    path = Path(arg).resolve()
+    if private not in path.parents:
+        raise SystemExit(f"--private-process-log must be a file under {private}: {arg}")
+    if path.exists():
+        raise SystemExit(f"--private-process-log: {arg} exists")
+    if not ignored(path, repo):
+        raise SystemExit(f"--private-process-log: git does not ignore {arg}; nothing written")
+    return path
+
+
+class PrivateProcessLog:
+    """Appends one JSON line per host reading to the private log: the UTC
+    time, where the reading was taken ("settle t=15.0", "idle start", ...)
+    and the busiest processes by name. The file is created here, so a path
+    that cannot be written fails before the capture starts."""
+
+    def __init__(self, path: Path, now=lambda: datetime.now(timezone.utc)):
+        self.path, self.now = path, now
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch(exist_ok=False)
+
+    def __call__(self, where: str, procs: list[dict]) -> None:
+        line = {"utc": self.now().isoformat(timespec="seconds"), "where": where, "busiest": procs}
+        with self.path.open("a") as f:
+            f.write(json.dumps(line) + "\n")
+
+
+# --- One reading of the host ---------------------------------------------------------
+
+def host_sample(node: str, platform: str = "", log=None, where: str = "") -> dict:
+    """The load averages, the node's CPU and memory, and the process figures.
+    A failing call leaves its values None and adds its message under
+    "errors". With a private log (log is not None), the busiest processes by
+    name go to it, labelled `where`."""
+    sample: dict = {"node_cpu_pct": None, "node_mem": None, "load1": None, "load5": None, "load15": None,
+                    **{k: None for k in PROCESS_KEYS}}
     errors = {}
     try:
         sample["node_cpu_pct"], sample["node_mem"] = node_stats(node)
@@ -542,20 +730,25 @@ def host_sample(node: str, platform: str = "") -> dict:
         sample["load1"], sample["load5"], sample["load15"] = load_averages(platform)
     except HOST_ERRORS as e:
         errors["load"] = error_text("load averages", e)
+    procs = None
+    try:
+        procs = read_processes(platform)
+        sample.update(process_figures(procs, platform))
+    except HOST_ERRORS as e:
+        errors["processes"] = error_text("ps", e)
+    # Outside the try: a failing write to the private log is not a ps error.
+    if log is not None and procs is not None:
+        log(where, busiest(procs))
     if errors:
         sample["errors"] = errors
     return sample
 
 
-def host_record(node: str, platform: str = "", now=lambda: datetime.now(timezone.utc)) -> dict:
-    """The host at one moment: the UTC time, host_sample() and the busiest
-    processes. Recorded at the start and the end of each phase."""
-    record = {"utc": now().isoformat(timespec="seconds"), **host_sample(node, platform), "top_processes": None}
-    try:
-        record["top_processes"] = top_processes(platform)
-    except HOST_ERRORS as e:
-        record.setdefault("errors", {})["processes"] = error_text("ps", e)
-    return record
+def host_record(node: str, platform: str = "", now=lambda: datetime.now(timezone.utc),
+                log=None, where: str = "") -> dict:
+    """The host at one moment: the UTC time and host_sample(). Recorded at the
+    start and the end of each phase."""
+    return {"utc": now().isoformat(timespec="seconds"), **host_sample(node, platform, log, where)}
 
 
 def all_ready(pods: dict) -> tuple[int, int]:
@@ -572,24 +765,38 @@ def all_ready(pods: dict) -> tuple[int, int]:
 def is_settled(samples: list[dict], bounds: dict) -> bool:
     """Settled: the last sample has every pod Ready and a 1-minute load at
     most the bound, and each of the last `samples` samples has the node's CPU
-    at most the bound. A missing value (a failed call) is never settled."""
+    at most the bound and, if bounds["outside_cpu_pct"] is set (not None),
+    the summed CPU outside the Docker VM at most that bound and at most one
+    VM process (macOS; see "The processes"). All must hold. A missing value
+    (a failed call) is never settled."""
     last = samples[-bounds["samples"]:]
     if len(last) < bounds["samples"]:
         return False
     if any(s["node_cpu_pct"] is None or s["node_cpu_pct"] > bounds["node_cpu_pct"] for s in last):
+        return False
+    # The outside bound is a CPU share like the node's, so it is checked the
+    # same way: in each sample of the window. With more than one VM process
+    # (macOS) another VM's CPU is counted as Docker's, so the outside share
+    # leaves it out and cannot be trusted: such a sample is not settled.
+    # vm_processes is None on Linux (no VM), and then not looked at.
+    outside = bounds.get("outside_cpu_pct")
+    if outside is not None and any(s.get("outside_cpu_pct") is None or s["outside_cpu_pct"] > outside
+                                   or (s.get("vm_processes") or 0) > 1
+                                   for s in last):
         return False
     final = samples[-1]
     return final["ready"] and final["load1"] is not None and final["load1"] <= bounds["load1"]
 
 
 def settle_wait(get_pods, node: str, bounds: dict, platform: str = "",
-                clock=time.monotonic, sleep=time.sleep) -> dict:
+                clock=time.monotonic, sleep=time.sleep, log=None) -> dict:
     """Sample the host every bounds["interval_s"] seconds until it is settled
     (is_settled) or the next sample would fall after bounds["max_s"]; then
     return either way. Sample k is due at k * interval after the start, so
     with 5 samples 15 s apart the earliest a host can settle is at 60 s.
     get_pods returns `kubectl get pods -l <selector> -o json` as a dict;
-    clock and sleep are parameters so a test can drive the wait."""
+    clock and sleep are parameters so a test can drive the wait; log is the
+    optional private process log."""
     t0 = clock()
     samples: list[dict] = []
     k = 0
@@ -597,7 +804,8 @@ def settle_wait(get_pods, node: str, bounds: dict, platform: str = "",
         wait = t0 + k * bounds["interval_s"] - clock()
         if wait > 0:
             sleep(wait)
-        sample = {"t": round(clock() - t0, 1), **host_sample(node, platform)}
+        t = round(clock() - t0, 1)
+        sample = {"t": t, **host_sample(node, platform, log, f"settle t={t}")}
         try:
             ready, total = all_ready(get_pods())
             sample["ready"] = total > 0 and ready == total
@@ -625,7 +833,9 @@ def settle_line(settle: dict) -> str:
     last = settle["samples"][-1]
     return (f"settle: {'settled' if settle['settled'] else 'not settled, going on'} after "
             f"{settle['waited_s']:.0f} s ({len(settle['samples'])} samples; last: node CPU "
-            f"{last['node_cpu_pct']} %, load {last['load1']}, pods Ready {last['ready']})")
+            f"{last['node_cpu_pct']} %, load {last['load1']}, outside the Docker VM "
+            f"{last.get('outside_cpu_pct')} %, VM processes {last.get('vm_processes')}, "
+            f"pods Ready {last['ready']})")
 
 
 # --- main ------------------------------------------------------------------------------
@@ -656,6 +866,12 @@ def main(argv: list[str] | None = None) -> None:
                          "the start of the quiet session (amendment E4)")
     ap.add_argument("--settle-samples", type=int, default=SETTLE_DEFAULTS["samples"])
     ap.add_argument("--settle-interval-s", type=float, default=SETTLE_DEFAULTS["interval_s"])
+    ap.add_argument("--settle-outside-cpu", type=float, default=None,
+                    help="the highest summed CPU, in percent of one core, of the processes outside the "
+                         "Docker VM (ps), in each of the last samples; not applied if not given")
+    ap.add_argument("--private-process-log", default=None,
+                    help="a new file under private/ (git-ignored) that gets the busiest processes by name "
+                         "at each host reading; off if not given")
     args = ap.parse_args(argv)
 
     out = Path(args.out)
@@ -672,13 +888,18 @@ def main(argv: list[str] | None = None) -> None:
     if args.settle_samples < 1 or args.settle_interval_s <= 0 or args.settle_max_s < 0:
         raise SystemExit("--settle-samples must be at least 1, --settle-interval-s positive "
                          "and --settle-max-s not negative")
+    if args.settle_outside_cpu is not None and args.settle_outside_cpu < 0:
+        raise SystemExit("--settle-outside-cpu must not be negative")
     bounds = {"max_s": args.settle_max_s, "node_cpu_pct": args.settle_node_cpu, "load1": args.settle_load,
+              "outside_cpu_pct": args.settle_outside_cpu,
               "samples": args.settle_samples, "interval_s": args.settle_interval_s}
+    # The private log is checked and created before the cluster is touched.
+    plog = PrivateProcessLog(check_private_log(args.private_process_log)) if args.private_process_log else None
 
     kube = Kube(args.context, args.namespace)
     # Wait for a settled host, then go on either way; capture.json says which.
     settle = settle_wait(lambda: json.loads(kube.run("get", "pods", "-l", args.selector, "-o", "json")),
-                         args.node, bounds)
+                         args.node, bounds, log=plog)
     print(settle_line(settle), file=sys.stderr)
     pod_obj = ready_pod(json.loads(kube.run("get", "pods", "-l", args.selector, "-o", "json")))
     pod = pod_obj["metadata"]["name"]
@@ -693,14 +914,14 @@ def main(argv: list[str] | None = None) -> None:
     with kube.port_forward(f"pod/{pod}", HTTP_PORT, args.namespace) as port:
         conn = GatewayLikeConnection("127.0.0.1", port, timeout=SCRAPE_TIMEOUT_S)
         try:
-            host["idle"]["start"] = host_record(args.node)
+            host["idle"]["start"] = host_record(args.node, log=plog, where="idle start")
             if busy(scrape(conn)["body"]):
                 raise SystemExit("the engine is not idle")
             # Every scrape's request is checked in scrape(); this one is recorded.
             request = parse_request(conn.last_request)
             idle_started = datetime.now(timezone.utc).isoformat(timespec="seconds")
             idle = run_phase(lambda: scrape(conn), n_slots, interval)
-            host["idle"]["end"] = host_record(args.node)
+            host["idle"]["end"] = host_record(args.node, log=plog, where="idle end")
             # Close the connection: it would sit idle while the replay warms
             # up, longer than the engine keeps an idle connection open (5 s).
             # The load phase's first scrape then opens a new one, marked
@@ -712,12 +933,12 @@ def main(argv: list[str] | None = None) -> None:
             thread.start()
             if not warm.wait(args.lead_timeout_s):
                 raise SystemExit(f"the replay finished no request in {args.lead_timeout_s} s: {log[-1:]}")
-            host["load"]["start"] = host_record(args.node)
+            host["load"]["start"] = host_record(args.node, log=plog, where="load start")
             load_started = datetime.now(timezone.utc).isoformat(timespec="seconds")
             w0 = time.perf_counter()
             load = run_phase(lambda: scrape(conn), n_slots, interval)
             w1 = time.perf_counter()
-            host["load"]["end"] = host_record(args.node)
+            host["load"]["end"] = host_record(args.node, log=plog, where="load end")
             connections_opened = conn.connections_opened
         finally:
             stop.set()
@@ -747,6 +968,8 @@ def main(argv: list[str] | None = None) -> None:
         "connections_opened": connections_opened,
         "path": "kubectl port-forward to pod port 8000, the connection kept alive",
         "settle": settle,
+        "host_processes": {"figures": list(PROCESS_KEYS), "busy_pct": BUSY_PROCESS_PCT,
+                           "how": PROCESS_FIGURES.get("darwin" if sys.platform == "darwin" else "linux")},
         "phases": {"idle": {**phase_meta(idle, idle_started), "host": host["idle"]},
                    "load": {**load_meta, "host": host["load"]}},
         "replay": {**settings, "concurrency": 1, "salt": salt},

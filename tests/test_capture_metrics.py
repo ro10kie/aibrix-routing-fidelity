@@ -423,13 +423,49 @@ def test_main_refuses_an_existing_out_and_a_partial_interval(tmp_path, monkeypat
 
 # --- the host: settle wait and host record (stand-ins for docker, ps, sysctl, kubectl, time) ------
 
-PS_MAC = (" %CPU COMM\n"
-          " 85.0 com.docker.virtualization\n"
-          " 20.5 WindowServer\n"
-          "  9.4 /usr/local/bin/python3.12\n"
-          "  7.4 Google Chrome Helper (Renderer)\n"
-          "  5.8 fseventsd\n"
-          "  2.9 mds\n")
+
+# A macOS `ps -Aceo pid,ppid,pcpu,comm` stand-in. Docker's processes: the VM
+# (85.0) and Docker Desktop's VM helper (1.5), so 86.5 in 2 processes. All
+# others sum to 0.0 + 0.5 + 20.5 + 9.4 + 12.0 + 5.8 + 0.3 = 48.5, and two of
+# them are above 10 %: WindowServer and the browser helper.
+PS_MAC = ("  PID  PPID  %CPU COMM\n"
+          "    1     0   0.0 launchd\n"
+          "  500     1  85.0 com.apple.Virtualization.VirtualMachine\n"
+          "  501   600   1.5 com.docker.virtualization\n"
+          "  600     1   0.5 com.docker.backend\n"
+          "  700     1  20.5 WindowServer\n"
+          "  710     1   9.4 python3.12\n"
+          "  720     1  12.0 Google Chrome Helper (Renderer)\n"
+          "  730     1   5.8 fseventsd\n"
+          "  740     1   0.3 Docker Desktop\n")
+MAC_FIGURES = {"docker_cpu_pct": 86.5, "docker_processes": 2, "vm_processes": 1, "outside_cpu_pct": 48.5,
+               "outside_over_10": 2}
+MAC_NAMES = ["launchd", "com.apple.Virtualization.VirtualMachine", "com.docker.virtualization",
+             "com.docker.backend", "WindowServer", "python3.12", "Google Chrome Helper (Renderer)", "fseventsd",
+             "Docker Desktop"]
+
+# A Linux `ps -eo pid,ppid,pcpu,comm` stand-in. Docker's processes: dockerd,
+# containerd, the node container's shim (its name cut to 15 characters), and
+# everything below dockerd or the shim: docker-proxy, and the kind node's
+# init, kubelet and engine. 2.0 + 1.0 + 0.5 + 1.0 + 60.0 + 150.0 + 0.2 = 214.7
+# in 7 processes. The others: 0.1 + 0.0 + 0.0 + 30.0 + 12.5 = 42.6, two above
+# 10 %.
+PS_LINUX = ("    PID    PPID %CPU COMMAND\n"
+            "      1       0  0.1 systemd\n"
+            "      2       0  0.0 kthreadd\n"
+            "     20       2  0.0 kworker/0:1-events\n"
+            "    300       1  2.0 dockerd\n"
+            "    310       1  1.0 containerd\n"
+            "    400       1  0.5 containerd-shim\n"
+            "    410     400  1.0 systemd\n"
+            "    420     410 60.0 kubelet\n"
+            "    430     410 150.0 python3\n"
+            "    500       1 30.0 python3\n"
+            "    510       1 12.5 Web Content\n"
+            "    600     300  0.2 docker-proxy\n")
+# No VM on Linux: vm_processes is None.
+LINUX_FIGURES = {"docker_cpu_pct": 214.7, "docker_processes": 7, "vm_processes": None, "outside_cpu_pct": 42.6,
+                 "outside_over_10": 2}
 
 
 class Host:
@@ -458,6 +494,7 @@ class Host:
             assert args == ["sysctl", "-n", "vm.loadavg"]
             return f"{{ {self._next(self.load)} 2.80 3.10 }}\n"
         if args[0] == "ps":
+            assert args == ["ps", "-Aceo", "pid,ppid,pcpu,comm"]
             if isinstance(self.ps, Exception):
                 raise self.ps
             return self.ps
@@ -478,10 +515,10 @@ BOUNDS = {**cm.SETTLE_DEFAULTS, "load1": 5.0}  # the tests' load bound; the real
 NODE = "aibrix-rf-control-plane"
 
 
-def settle(monkeypatch, host, get_pods=lambda: pods(True, True), bounds=BOUNDS):
+def settle(monkeypatch, host, get_pods=lambda: pods(True, True), bounds=BOUNDS, log=None):
     monkeypatch.setattr(cm, "run_cmd", host.run)
     clock = FakeClock()
-    return cm.settle_wait(get_pods, NODE, bounds, platform="darwin", clock=clock, sleep=clock.sleep)
+    return cm.settle_wait(get_pods, NODE, bounds, platform="darwin", clock=clock, sleep=clock.sleep, log=log)
 
 
 def test_settle_defaults_are_the_task_s_bounds():
@@ -493,8 +530,9 @@ def test_settle_at_once_takes_five_samples_fifteen_seconds_apart(monkeypatch):
     s = settle(monkeypatch, Host(cpu=(85.0,), load=(3.0,)))
     assert s["settled"] is True and s["waited_s"] == 60.0
     assert [x["t"] for x in s["samples"]] == [0.0, 15.0, 30.0, 45.0, 60.0]
+    # Each settle sample holds the process figures too.
     assert s["samples"][0] == {"t": 0.0, "node_cpu_pct": 85.0, "node_mem": "8.01GiB / 9.70GiB", "load1": 3.0,
-                               "load5": 2.8, "load15": 3.1, "ready": True, "pods_ready": [2, 2]}
+                               "load5": 2.8, "load15": 3.1, **MAC_FIGURES, "ready": True, "pods_ready": [2, 2]}
     assert s["bounds"] == {**BOUNDS, "node": NODE}
 
 
@@ -525,6 +563,31 @@ def test_settle_needs_every_pod_ready_and_not_being_deleted():
     assert not cm.is_settled([{**sample, "node_cpu_pct": 121.0}] + [sample] * 4, BOUNDS)
     assert not cm.is_settled([{**sample, "node_cpu_pct": None}] + [sample] * 4, BOUNDS)
     assert cm.is_settled([{**sample, "node_cpu_pct": 121.0}] + [sample] * 5, BOUNDS)
+
+
+def test_the_outside_bound_is_applied_only_when_set_and_in_each_sample_of_the_window():
+    sample = {"node_cpu_pct": 80.0, "load1": 3.0, "ready": True, "outside_cpu_pct": 60.0}
+    # Not set (absent, or None as main passes it): the outside share is not looked at.
+    assert cm.is_settled([sample] * 5, BOUNDS)
+    assert cm.is_settled([{**sample, "outside_cpu_pct": None}] * 5, {**BOUNDS, "outside_cpu_pct": None})
+    bounded = {**BOUNDS, "outside_cpu_pct": 60.0}
+    assert cm.is_settled([sample] * 5, bounded)  # at the bound holds
+    # Above it in any sample of the window, or missing (ps failed): not settled.
+    assert not cm.is_settled([{**sample, "outside_cpu_pct": 60.1}] + [sample] * 4, bounded)
+    assert not cm.is_settled([sample] * 4 + [{**sample, "outside_cpu_pct": None}], bounded)
+    # Before the window it does not count.
+    assert cm.is_settled([{**sample, "outside_cpu_pct": 300.0}] + [sample] * 5, bounded)
+    # All must hold: the outside share within its bound does not save a high node CPU.
+    assert not cm.is_settled([{**sample, "node_cpu_pct": 121.0}] + [sample] * 4, bounded)
+
+
+def test_settle_with_the_outside_bound(monkeypatch):
+    # PS_MAC's outside share is 48.5 % in every sample.
+    s = settle(monkeypatch, Host(), bounds={**BOUNDS, "outside_cpu_pct": 48.5})
+    assert s["settled"] is True and s["waited_s"] == 60.0
+    s = settle(monkeypatch, Host(), bounds={**BOUNDS, "outside_cpu_pct": 40.0, "max_s": 90})
+    assert s["settled"] is False and len(s["samples"]) == 7
+    assert s["bounds"]["outside_cpu_pct"] == 40.0
 
 
 def test_settle_never_within_the_max_goes_on_with_settled_false(monkeypatch):
@@ -574,67 +637,174 @@ def test_a_failing_docker_call_is_recorded_not_a_stop(monkeypatch):
                                        "Error response from daemon: No such container"}
     assert second["errors"]["node"].startswith("docker stats failed: FileNotFoundError")
     assert s["settled"] is False
-    # The same in a host record: the load and the processes are still there.
+    # The same in a host record: the load and the process figures are still there.
     monkeypatch.setattr(cm, "run_cmd", Host(cpu=(gone,)).run)
     r = cm.host_record(NODE, platform="darwin")
-    assert r["node_cpu_pct"] is None and r["load1"] == 3.0 and len(r["top_processes"]) == 5
+    assert r["node_cpu_pct"] is None and r["load1"] == 3.0 and r["outside_cpu_pct"] == 48.5
     assert set(r["errors"]) == {"node"}
-    # A failing ps call too.
+    # A failing ps call: the figures are None, and the outside bound then never holds.
     monkeypatch.setattr(cm, "run_cmd", Host(ps=subprocess.TimeoutExpired(["ps"], 30)).run)
     r = cm.host_record(NODE, platform="darwin")
-    assert r["top_processes"] is None and r["errors"] == {"processes": "ps failed: TimeoutExpired"}
+    assert all(r[k] is None for k in cm.PROCESS_KEYS)
+    assert r["errors"] == {"processes": "ps failed: TimeoutExpired"}
+    # An answer in another shape (a line without a name) too.
+    monkeypatch.setattr(cm, "run_cmd", Host(ps="  PID  PPID  %CPU COMM\n    1     0   0.0\n").run)
+    r = cm.host_record(NODE, platform="darwin")
+    assert r["outside_cpu_pct"] is None and r["errors"]["processes"].startswith("ps failed: ValueError")
 
 
-def test_host_record_keeps_the_five_busiest_by_base_name(monkeypatch):
+def test_host_record_holds_the_process_figures_and_no_name(monkeypatch):
     host = Host()
     monkeypatch.setattr(cm, "run_cmd", host.run)
     r = cm.host_record(NODE, platform="darwin",
                        now=lambda: cm.datetime(2026, 12, 9, 21, 0, 5, 123, tzinfo=cm.timezone.utc))
     assert r == {"utc": "2026-12-09T21:00:05+00:00", "node_cpu_pct": 85.0, "node_mem": "8.01GiB / 9.70GiB",
-                 "load1": 3.0, "load5": 2.8, "load15": 3.1,
-                 "top_processes": [{"name": "com.docker.virtualization", "cpu_pct": 85.0},
-                                   {"name": "WindowServer", "cpu_pct": 20.5},
-                                   {"name": "python3.12", "cpu_pct": 9.4},
-                                   {"name": "Google Chrome Helper (Renderer)", "cpu_pct": 7.4},
-                                   {"name": "fseventsd", "cpu_pct": 5.8}]}
-    assert ["ps", "-Aceo", "pcpu,comm", "-r"] in host.calls
+                 "load1": 3.0, "load5": 2.8, "load15": 3.1, **MAC_FIGURES}
 
 
-def test_process_names_with_a_path_are_reduced_to_the_base_name():
-    assert cm.process_name("/usr/local/bin/python3.12") == "python3.12"
-    assert cm.process_name("/Users/someone/.local/bin/tool ") == "tool"
-    assert cm.process_name("Google Chrome Helper (GPU)") == "Google Chrome Helper (GPU)"
+def test_read_processes_and_the_figures_on_macos(monkeypatch):
+    monkeypatch.setattr(cm, "run_cmd", Host().run)
+    procs = cm.read_processes("darwin")
+    assert procs[1] == {"pid": 500, "ppid": 1, "cpu_pct": 85.0, "name": "com.apple.Virtualization.VirtualMachine"}
+    # A name with spaces is kept whole.
+    assert procs[6]["name"] == "Google Chrome Helper (Renderer)"
+    assert cm.docker_pids(procs, "darwin") == {500, 501}
+    assert cm.process_figures(procs, "darwin") == MAC_FIGURES
 
 
-def test_linux_reads_proc_loadavg_and_sorted_ps(monkeypatch):
+def test_read_processes_and_the_figures_on_linux(monkeypatch):
+    calls = []
+
+    def run(args, timeout=30):
+        calls.append(args)
+        return PS_LINUX
+
+    monkeypatch.setattr(cm, "run_cmd", run)
+    procs = cm.read_processes("linux")
+    assert calls == [["ps", "-eo", "pid,ppid,pcpu,comm"]]
+    assert procs[-2]["name"] == "Web Content"
+    assert cm.docker_pids(procs, "linux") == {300, 310, 400, 410, 420, 430, 600}
+    assert cm.process_figures(procs, "linux") == LINUX_FIGURES
+    # The engine's python under the shim is Docker's; the python outside is not.
+    assert 430 in cm.docker_pids(procs, "linux") and 500 not in cm.docker_pids(procs, "linux")
+
+
+def test_the_linux_walk_up_stops_at_a_loop():
+    procs = [{"pid": 5, "ppid": 6, "cpu_pct": 1.0, "name": "a"}, {"pid": 6, "ppid": 5, "cpu_pct": 1.0, "name": "b"},
+             {"pid": 7, "ppid": 7, "cpu_pct": 1.0, "name": "c"}]
+    assert cm.docker_pids(procs, "linux") == set()
+
+
+@pytest.mark.parametrize("name, vm", [
+    ("com.apple.Virtualization.VirtualMachine", True),  # Apple's Virtualization framework (this laptop)
+    ("qemu-system-aarch64", True), ("QEMU", True),       # the QEMU backend, any case
+    ("com.docker.virtualization", True),                  # Docker Desktop's VM helper
+    ("com.docker.hyperkit", True), ("com.docker.krun", True),
+    ("Docker Desktop", False), ("Docker Desktop Helper (Renderer)", False),  # the window, outside the VM
+    ("com.docker.backend", False), ("docker-agent", False),
+    ("Virtualization", False), ("WindowServer", False),
+])
+def test_the_docker_vm_match_on_macos(name, vm):
+    assert cm.is_docker_vm_name(name) is vm
+
+
+def test_the_count_above_10_percent_is_strictly_above():
+    procs = [{"pid": i, "ppid": 1, "cpu_pct": c, "name": "x"} for i, c in enumerate((10.0, 10.1, 9.9, 250.0), 2)]
+    procs.append({"pid": 9, "ppid": 1, "cpu_pct": 400.0, "name": "com.apple.Virtualization.VirtualMachine"})
+    f = cm.process_figures(procs, "darwin")
+    # 10.0 is not above 10 %; the VM's 400 % is Docker's, not counted.
+    assert f == {"docker_cpu_pct": 400.0, "docker_processes": 1, "vm_processes": 1, "outside_cpu_pct": 280.0,
+                 "outside_over_10": 2}
+
+
+# Another VM on the laptop: Docker's VM (90 %) and its helper (0 %), a second
+# Virtualization-framework VM (250 %, for example Lima or UTM) and a QEMU VM
+# (150 %, for example an Android emulator). The name match cannot tell them
+# apart, so all four are counted as Docker's: 490 % in 4 processes, 3 of them
+# VM processes; outside, only 1 %.
+PS_MAC_TWO_VMS = ("  PID  PPID  %CPU COMM\n"
+                  "  500     1  90.0 com.apple.Virtualization.VirtualMachine\n"
+                  "  501   600   0.0 com.docker.virtualization\n"
+                  "  520     1 250.0 com.apple.Virtualization.VirtualMachine\n"
+                  "  530     1 150.0 qemu-system-aarch64\n"
+                  "  700     1   1.0 WindowServer\n")
+
+
+def test_more_than_one_vm_is_counted_and_the_outside_bound_does_not_settle(monkeypatch):
+    monkeypatch.setattr(cm, "run_cmd", lambda args, timeout=30: PS_MAC_TWO_VMS)
+    f = cm.process_figures(cm.read_processes("darwin"), "darwin")
+    assert f == {"docker_cpu_pct": 490.0, "docker_processes": 4, "vm_processes": 3, "outside_cpu_pct": 1.0,
+                 "outside_over_10": 0}
+    sample = {"node_cpu_pct": 80.0, "load1": 3.0, "ready": True, **f}
+    # Without the outside bound the confirmed rule does not look at the processes.
+    assert cm.is_settled([sample] * 5, BOUNDS)
+    # With it, the outside share (1 %) is within 50 %, but it leaves out the
+    # other VMs' 400 %: not settled, in any sample of the window.
+    bounded = {**BOUNDS, "outside_cpu_pct": 50.0}
+    assert not cm.is_settled([sample] * 5, bounded)
+    one_vm = {**sample, "vm_processes": 1}
+    assert not cm.is_settled([one_vm] * 4 + [sample], bounded)
+    assert cm.is_settled([sample] + [one_vm] * 5, bounded)  # before the window it does not count
+    # Linux (None) and an older sample without the key are not held back.
+    assert cm.is_settled([{**one_vm, "vm_processes": None}] * 5, bounded)
+    assert cm.is_settled([{k: v for k, v in one_vm.items() if k != "vm_processes"}] * 5, bounded)
+
+
+def test_docker_desktops_helper_alone_is_one_process_and_no_vm():
+    procs = [{"pid": 501, "ppid": 600, "cpu_pct": 0.5, "name": "com.docker.virtualization"},
+             {"pid": 700, "ppid": 1, "cpu_pct": 20.0, "name": "WindowServer"}]
+    f = cm.process_figures(procs, "darwin")
+    assert f["docker_processes"] == 1 and f["vm_processes"] == 0
+    assert cm.is_vm_process_name("com.docker.virtualization") is False
+    assert cm.is_docker_vm_name("com.docker.virtualization") is True
+
+
+def test_linux_reads_proc_loadavg(monkeypatch):
     calls = []
 
     def run(args, timeout=30):
         calls.append(args)
         if args[0] == "ps":
-            return "%CPU COMMAND\n 99.0 /opt/vllm/bin/python\n 1.0 kworker/0:1-events\n"
+            return PS_LINUX
         return "12.50% 1.2GiB / 4GiB\n"
 
     monkeypatch.setattr(cm, "run_cmd", run)
     monkeypatch.setattr(cm, "read_proc_loadavg", lambda: "0.50 0.40 0.30 1/200 1234\n")
     r = cm.host_record(NODE, platform="linux")
     assert (r["load1"], r["load5"], r["load15"]) == (0.5, 0.4, 0.3)
-    assert r["top_processes"] == [{"name": "python", "cpu_pct": 99.0}, {"name": "0:1-events", "cpu_pct": 1.0}]
-    assert ["ps", "-eo", "pcpu,comm", "--sort=-pcpu"] in calls and not any(c[0] == "sysctl" for c in calls)
+    assert {k: r[k] for k in cm.PROCESS_KEYS} == LINUX_FIGURES
+    assert not any(c[0] == "sysctl" for c in calls)
+
+
+def test_no_process_name_in_what_capture_json_would_hold(monkeypatch):
+    # The settle wait and the four host records, as main puts them into
+    # capture.json, hold no name from the ps output: not the user's programs,
+    # not Docker's.
+    host = Host()
+    meta = {"settle": settle(monkeypatch, host, bounds={**BOUNDS, "max_s": 30}),
+            "phases": {ph: {"host": {m: cm.host_record(NODE, platform="darwin") for m in ("start", "end")}}
+                       for ph in ("idle", "load")}}
+    text = cm.json.dumps(meta)
+    assert [n for n in MAC_NAMES if n in text] == []
+    assert "name" not in text  # no key that could hold one
+    # The Linux form too.
+    monkeypatch.setattr(cm, "run_cmd", lambda args, timeout=30: PS_LINUX if args[0] == "ps" else "1% 1GiB / 2GiB")
+    monkeypatch.setattr(cm, "read_proc_loadavg", lambda: "0.50 0.40 0.30 1/200 1234\n")
+    text = cm.json.dumps(cm.host_record(NODE, platform="linux"))
+    assert [n for n in ("systemd", "kubelet", "python3", "Web Content", "dockerd", "containerd", "kworker")
+            if n in text] == []
 
 
 def test_the_host_record_passes_the_privacy_check(monkeypatch):
     monkeypatch.setattr(sc.getpass, "getuser", lambda: "alice9")
     monkeypatch.setattr(sc.socket, "gethostname", lambda: "box-host.local")
-    ps = " %CPU COMM\n 50.0 /Users/alice9/bin/agent\n 40.0 alice9-sync\n 30.0 box-host-helper\n 1.0 mds\n"
+    ps = "  PID  PPID  %CPU COMM\n 10 1 50.0 /Users/alice9/bin/agent\n 11 1 40.0 alice9-sync\n 12 1 1.0 mds\n"
     host = Host(cpu=(subprocess.CalledProcessError(1, ["docker"], stderr="cannot read /Users/alice9/.docker\n"),),
                 ps=ps)
     monkeypatch.setattr(cm, "run_cmd", host.run)
     r = cm.host_record(NODE, platform="darwin")
-    # The path is cut to the base name; names holding the user or host name
-    # are withheld; so is an error message with a path in it.
-    assert [p["name"] for p in r["top_processes"]] == ["agent", "(withheld by the privacy check)",
-                                                       "(withheld by the privacy check)", "mds"]
+    # No name is kept; an error message with a path in it is withheld.
+    assert r["outside_cpu_pct"] == 91.0 and r["outside_over_10"] == 2
     assert r["errors"]["node"] == "docker stats failed: CalledProcessError (message withheld by the privacy check)"
     meta = {"settle": settle(monkeypatch, host, bounds={**BOUNDS, "max_s": 0}),
             "phases": {"idle": {"host": {"start": r, "end": r}}}}
@@ -644,10 +814,100 @@ def test_the_host_record_passes_the_privacy_check(monkeypatch):
         ["capture.json: the user name"]
 
 
+# --- the opt-in private process log ----------------------------------------------------------
+
+def fake_repo(tmp_path):
+    (tmp_path / "private").mkdir()
+    (tmp_path / "results").mkdir()
+    return tmp_path
+
+
+@pytest.mark.parametrize("where", ["results/top.jsonl", "private/../results/top.jsonl", "private", "top.jsonl",
+                                   "bench/testdata/top.jsonl"])
+def test_the_private_log_is_refused_outside_private(tmp_path, monkeypatch, where):
+    repo = fake_repo(tmp_path)
+    monkeypatch.chdir(repo)
+    with pytest.raises(SystemExit, match="must be a file under"):
+        cm.check_private_log(where, repo=repo, ignored=lambda p, r: True)
+    # An absolute path elsewhere too.
+    with pytest.raises(SystemExit, match="must be a file under"):
+        cm.check_private_log(str(tmp_path.parent / "top.jsonl"), repo=repo, ignored=lambda p, r: True)
+
+
+def test_the_private_log_is_refused_through_a_link_out_of_private(tmp_path, monkeypatch):
+    repo = fake_repo(tmp_path)
+    (repo / "private" / "out").symlink_to(repo / "results")
+    monkeypatch.chdir(repo)
+    with pytest.raises(SystemExit, match="must be a file under"):
+        cm.check_private_log("private/out/top.jsonl", repo=repo, ignored=lambda p, r: True)
+
+
+def test_the_private_log_is_refused_if_it_exists_or_git_does_not_ignore_it(tmp_path, monkeypatch):
+    repo = fake_repo(tmp_path)
+    monkeypatch.chdir(repo)
+    (repo / "private" / "old.jsonl").write_text("")
+    with pytest.raises(SystemExit, match="exists"):
+        cm.check_private_log("private/old.jsonl", repo=repo, ignored=lambda p, r: True)
+    with pytest.raises(SystemExit, match="git does not ignore"):
+        cm.check_private_log("private/new.jsonl", repo=repo, ignored=lambda p, r: False)
+    assert cm.check_private_log("private/new.jsonl", repo=repo, ignored=lambda p, r: True) == \
+        (repo / "private" / "new.jsonl").resolve()
+
+
+def test_git_ignores_private_in_this_repository():
+    # The real .gitignore: private/ is ignored, bench/ is not. Nothing is written.
+    assert cm.git_ignored(cm.REPO_ROOT / "private" / "top-processes-test.jsonl", cm.REPO_ROOT)
+    assert not cm.git_ignored(cm.REPO_ROOT / "bench" / "top-processes-test.jsonl", cm.REPO_ROOT)
+
+
+def test_the_private_log_gets_the_names_and_capture_json_does_not(tmp_path, monkeypatch):
+    repo = fake_repo(tmp_path)
+    monkeypatch.chdir(repo)
+    at = cm.datetime(2026, 12, 9, 21, 0, 0, tzinfo=cm.timezone.utc)
+    log = cm.PrivateProcessLog(cm.check_private_log("private/top.jsonl", repo=repo, ignored=lambda p, r: True),
+                               now=lambda: at)
+    host = Host()
+    s = settle(monkeypatch, host, bounds={**BOUNDS, "max_s": 15}, log=log)
+    r = cm.host_record(NODE, platform="darwin", log=log, where="idle start")
+    lines = [cm.json.loads(x) for x in (repo / "private" / "top.jsonl").read_text().splitlines()]
+    assert [x["where"] for x in lines] == ["settle t=0.0", "settle t=15.0", "idle start"]
+    assert lines[2] == {"utc": "2026-12-09T21:00:00+00:00", "where": "idle start",
+                        "busiest": [{"name": "com.apple.Virtualization.VirtualMachine", "cpu_pct": 85.0},
+                                    {"name": "WindowServer", "cpu_pct": 20.5},
+                                    {"name": "Google Chrome Helper (Renderer)", "cpu_pct": 12.0},
+                                    {"name": "python3.12", "cpu_pct": 9.4},
+                                    {"name": "fseventsd", "cpu_pct": 5.8}]}
+    text = cm.json.dumps({"settle": s, "host": r})
+    assert [n for n in MAC_NAMES if n in text] == []
+    # The file is created when the log is opened, and not opened twice.
+    with pytest.raises(FileExistsError):
+        cm.PrivateProcessLog(repo / "private" / "top.jsonl")
+
+
+def test_busiest_cuts_a_path_to_the_base_name():
+    procs = [{"pid": 1, "ppid": 0, "cpu_pct": 1.0, "name": "/usr/local/bin/python3.12"},
+             {"pid": 2, "ppid": 0, "cpu_pct": 2.0, "name": "Google Chrome Helper (GPU)"}]
+    assert cm.busiest(procs) == [{"name": "Google Chrome Helper (GPU)", "cpu_pct": 2.0},
+                                 {"name": "python3.12", "cpu_pct": 1.0}]
+
+
+# --- main's checks before it touches the cluster ----------------------------------------------
+
 def test_main_refuses_bad_settle_flags_before_touching_the_cluster(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     with pytest.raises(SystemExit, match="settle"):
         cm.main(["--context", "none", "--settle-load", "3.0", "--out", "new", "--settle-samples", "0"])
+    with pytest.raises(SystemExit, match="--settle-outside-cpu must not be negative"):
+        cm.main(["--context", "none", "--settle-load", "3.0", "--out", "new", "--settle-outside-cpu", "-1"])
+
+
+def test_main_refuses_a_private_log_outside_private_before_touching_the_cluster(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(cm, "Kube", lambda *a: pytest.fail("touched the cluster"))
+    with pytest.raises(SystemExit, match="must be a file under"):
+        cm.main(["--context", "none", "--settle-load", "3.0", "--out", "new",
+                 "--private-process-log", "results/top.jsonl"])
+    assert not (tmp_path / "results").exists()
 
 
 def test_main_requires_the_load_bound(tmp_path, monkeypatch):
