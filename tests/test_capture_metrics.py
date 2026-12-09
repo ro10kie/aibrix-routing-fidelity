@@ -1,5 +1,6 @@
 import gzip
 import http.server
+import subprocess
 import threading
 
 import pytest
@@ -408,13 +409,250 @@ def test_replay_runs_rounds_until_stopped(monkeypatch):
 @pytest.mark.parametrize("out", ["/abs/dir", "../outside"])
 def test_main_refuses_an_out_outside_the_repository(out):
     with pytest.raises(SystemExit, match="relative path"):
-        cm.main(["--context", "none", "--out", out])
+        cm.main(["--context", "none", "--settle-load", "3.0", "--out", out])
 
 
 def test_main_refuses_an_existing_out_and_a_partial_interval(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     (tmp_path / "there").mkdir()
     with pytest.raises(SystemExit, match="exists"):
-        cm.main(["--context", "none", "--out", "there"])
+        cm.main(["--context", "none", "--settle-load", "3.0", "--out", "there"])
     with pytest.raises(SystemExit, match="whole number"):
-        cm.main(["--context", "none", "--out", "new", "--interval-ms", "70"])
+        cm.main(["--context", "none", "--settle-load", "3.0", "--out", "new", "--interval-ms", "70"])
+
+
+# --- the host: settle wait and host record (stand-ins for docker, ps, sysctl, kubectl, time) ------
+
+PS_MAC = (" %CPU COMM\n"
+          " 85.0 com.docker.virtualization\n"
+          " 20.5 WindowServer\n"
+          "  9.4 /usr/local/bin/python3.12\n"
+          "  7.4 Google Chrome Helper (Renderer)\n"
+          "  5.8 fseventsd\n"
+          "  2.9 mds\n")
+
+
+class Host:
+    """A stand-in for the commands the host record runs. `cpu` is the node's
+    CPU per docker call, in order (the last value repeats); a value that is
+    an exception is raised instead. `load` is the 1-minute load per sysctl
+    call, in the same way."""
+
+    def __init__(self, cpu=(85.0,), load=(3.0,), ps=PS_MAC):
+        self.cpu, self.load, self.ps = list(cpu), list(load), ps
+        self.calls = []
+
+    @staticmethod
+    def _next(values):
+        v = values.pop(0) if len(values) > 1 else values[0]
+        if isinstance(v, Exception):
+            raise v
+        return v
+
+    def run(self, args, timeout=30):
+        self.calls.append(args)
+        if args[0] == "docker":
+            assert args[:3] == ["docker", "stats", "--no-stream"] and args[-1] == "aibrix-rf-control-plane"
+            return f"{self._next(self.cpu)}% 8.01GiB / 9.70GiB\n"
+        if args[0] == "sysctl":
+            assert args == ["sysctl", "-n", "vm.loadavg"]
+            return f"{{ {self._next(self.load)} 2.80 3.10 }}\n"
+        if args[0] == "ps":
+            if isinstance(self.ps, Exception):
+                raise self.ps
+            return self.ps
+        raise AssertionError(f"unexpected command {args}")
+
+
+def pods(*ready, deleting=()):
+    """`kubectl get pods -o json` with one pod per entry of `ready`."""
+    items = []
+    for i, r in enumerate(ready):
+        meta = {"name": f"vllm-{i}", **({"deletionTimestamp": "x"} if i in deleting else {})}
+        items.append({"metadata": meta,
+                      "status": {"conditions": [{"type": "Ready", "status": "True" if r else "False"}]}})
+    return {"items": items}
+
+
+BOUNDS = {**cm.SETTLE_DEFAULTS, "load1": 5.0}  # the tests' load bound; the real one is given at the run
+NODE = "aibrix-rf-control-plane"
+
+
+def settle(monkeypatch, host, get_pods=lambda: pods(True, True), bounds=BOUNDS):
+    monkeypatch.setattr(cm, "run_cmd", host.run)
+    clock = FakeClock()
+    return cm.settle_wait(get_pods, NODE, bounds, platform="darwin", clock=clock, sleep=clock.sleep)
+
+
+def test_settle_defaults_are_the_task_s_bounds():
+    # No load bound: it is set at the start of the quiet session (E4).
+    assert cm.SETTLE_DEFAULTS == {"max_s": 600, "node_cpu_pct": 120.0, "samples": 5, "interval_s": 15}
+
+
+def test_settle_at_once_takes_five_samples_fifteen_seconds_apart(monkeypatch):
+    s = settle(monkeypatch, Host(cpu=(85.0,), load=(3.0,)))
+    assert s["settled"] is True and s["waited_s"] == 60.0
+    assert [x["t"] for x in s["samples"]] == [0.0, 15.0, 30.0, 45.0, 60.0]
+    assert s["samples"][0] == {"t": 0.0, "node_cpu_pct": 85.0, "node_mem": "8.01GiB / 9.70GiB", "load1": 3.0,
+                               "load5": 2.8, "load15": 3.1, "ready": True, "pods_ready": [2, 2]}
+    assert s["bounds"] == {**BOUNDS, "node": NODE}
+
+
+def test_settle_after_some_samples(monkeypatch):
+    # The node's start-up peak: 385 % and 300 %, then 72-98 % (2026-12-09).
+    # The last 5 samples are all <= 120 % from sample 6 (t = 90 s) on, but
+    # the 1-minute load is 6.0 there, and one pod is not Ready until sample 3.
+    cpu = (385.0, 300.0, 90.0, 72.0, 98.0, 85.0, 88.0, 80.0)
+    load = (7.0, 7.0, 6.5, 6.0, 6.0, 6.0, 6.0, 4.9)
+    ready = iter([pods(True, False)] * 3 + [pods(True, True)] * 10)
+    s = settle(monkeypatch, Host(cpu=cpu, load=load), get_pods=lambda: next(ready))
+    assert s["settled"] is True and s["waited_s"] == 105.0 and len(s["samples"]) == 8
+    assert [x["ready"] for x in s["samples"][:4]] == [False, False, False, True]
+    assert s["samples"][0]["pods_ready"] == [1, 2]
+
+
+def test_settle_needs_every_pod_ready_and_not_being_deleted():
+    assert cm.all_ready(pods(True, True)) == (2, 2)
+    assert cm.all_ready(pods(True, True, deleting=(1,))) == (1, 2)
+    assert cm.all_ready({"items": []}) == (0, 0)
+    sample = {"node_cpu_pct": 80.0, "load1": 3.0, "ready": True}
+    assert cm.is_settled([sample] * 5, BOUNDS)
+    assert not cm.is_settled([sample] * 4, BOUNDS)  # fewer samples than the window
+    assert not cm.is_settled([sample] * 4 + [{**sample, "ready": False}], BOUNDS)
+    assert not cm.is_settled([sample] * 4 + [{**sample, "load1": 5.01}], BOUNDS)
+    assert cm.is_settled([sample] * 4 + [{**sample, "load1": 5.0, "node_cpu_pct": 120.0}], BOUNDS)
+    # A high CPU sample inside the window, or a missing one, is not settled.
+    assert not cm.is_settled([{**sample, "node_cpu_pct": 121.0}] + [sample] * 4, BOUNDS)
+    assert not cm.is_settled([{**sample, "node_cpu_pct": None}] + [sample] * 4, BOUNDS)
+    assert cm.is_settled([{**sample, "node_cpu_pct": 121.0}] + [sample] * 5, BOUNDS)
+
+
+def test_settle_never_within_the_max_goes_on_with_settled_false(monkeypatch):
+    s = settle(monkeypatch, Host(cpu=(150.0,)))
+    # Samples at 0, 15, ..., 600 s; the next would fall after the 600 s max.
+    assert s["settled"] is False and s["waited_s"] == 600.0 and len(s["samples"]) == 41
+    s = settle(monkeypatch, Host(cpu=(85.0,)), bounds={**BOUNDS, "max_s": 50})
+    assert s["settled"] is False and s["waited_s"] == 45.0 and len(s["samples"]) == 4
+
+
+def test_settle_slow_calls_do_not_stretch_the_wait(monkeypatch):
+    # Each kubectl call takes 100 s, so samples fall at 0, 100, 200, ... s
+    # (each starts at once, the previous one having run past its due time).
+    # The sample at 600 s is still within the maximum; it ends at 700 s, past
+    # it, so the wait stops there: at most the maximum plus one sample.
+    clock = FakeClock()
+
+    def slow_pods():
+        clock.sleep(100)
+        return pods(True, True)
+
+    monkeypatch.setattr(cm, "run_cmd", Host(cpu=(150.0,)).run)
+    s = cm.settle_wait(slow_pods, NODE, BOUNDS, platform="darwin", clock=clock, sleep=clock.sleep)
+    assert s["settled"] is False
+    assert [x["t"] for x in s["samples"]] == [0.0, 100.0, 200.0, 300.0, 400.0, 500.0, 600.0]
+    assert s["waited_s"] == 700.0
+
+
+def test_settle_records_a_failing_kubectl_call_as_not_ready(monkeypatch):
+    def broken():
+        raise subprocess.CalledProcessError(1, ["kubectl"], stderr="The connection was refused\n")
+
+    s = settle(monkeypatch, Host(), get_pods=broken, bounds={**BOUNDS, "max_s": 15})
+    assert s["settled"] is False and len(s["samples"]) == 2
+    assert s["samples"][0]["ready"] is False
+    assert s["samples"][0]["errors"] == {"pods": "kubectl get pods failed: CalledProcessError: "
+                                                 "The connection was refused"}
+
+
+def test_a_failing_docker_call_is_recorded_not_a_stop(monkeypatch):
+    gone = subprocess.CalledProcessError(1, ["docker"], stderr="Error response from daemon: No such container\n")
+    host = Host(cpu=(gone, FileNotFoundError(2, "No such file or directory: 'docker'"), 85.0))
+    s = settle(monkeypatch, host, bounds={**BOUNDS, "max_s": 15})
+    first, second = s["samples"]
+    assert first["node_cpu_pct"] is None and first["node_mem"] is None and first["load1"] == 3.0
+    assert first["errors"] == {"node": "docker stats failed: CalledProcessError: "
+                                       "Error response from daemon: No such container"}
+    assert second["errors"]["node"].startswith("docker stats failed: FileNotFoundError")
+    assert s["settled"] is False
+    # The same in a host record: the load and the processes are still there.
+    monkeypatch.setattr(cm, "run_cmd", Host(cpu=(gone,)).run)
+    r = cm.host_record(NODE, platform="darwin")
+    assert r["node_cpu_pct"] is None and r["load1"] == 3.0 and len(r["top_processes"]) == 5
+    assert set(r["errors"]) == {"node"}
+    # A failing ps call too.
+    monkeypatch.setattr(cm, "run_cmd", Host(ps=subprocess.TimeoutExpired(["ps"], 30)).run)
+    r = cm.host_record(NODE, platform="darwin")
+    assert r["top_processes"] is None and r["errors"] == {"processes": "ps failed: TimeoutExpired"}
+
+
+def test_host_record_keeps_the_five_busiest_by_base_name(monkeypatch):
+    host = Host()
+    monkeypatch.setattr(cm, "run_cmd", host.run)
+    r = cm.host_record(NODE, platform="darwin",
+                       now=lambda: cm.datetime(2026, 12, 9, 21, 0, 5, 123, tzinfo=cm.timezone.utc))
+    assert r == {"utc": "2026-12-09T21:00:05+00:00", "node_cpu_pct": 85.0, "node_mem": "8.01GiB / 9.70GiB",
+                 "load1": 3.0, "load5": 2.8, "load15": 3.1,
+                 "top_processes": [{"name": "com.docker.virtualization", "cpu_pct": 85.0},
+                                   {"name": "WindowServer", "cpu_pct": 20.5},
+                                   {"name": "python3.12", "cpu_pct": 9.4},
+                                   {"name": "Google Chrome Helper (Renderer)", "cpu_pct": 7.4},
+                                   {"name": "fseventsd", "cpu_pct": 5.8}]}
+    assert ["ps", "-Aceo", "pcpu,comm", "-r"] in host.calls
+
+
+def test_process_names_with_a_path_are_reduced_to_the_base_name():
+    assert cm.process_name("/usr/local/bin/python3.12") == "python3.12"
+    assert cm.process_name("/Users/someone/.local/bin/tool ") == "tool"
+    assert cm.process_name("Google Chrome Helper (GPU)") == "Google Chrome Helper (GPU)"
+
+
+def test_linux_reads_proc_loadavg_and_sorted_ps(monkeypatch):
+    calls = []
+
+    def run(args, timeout=30):
+        calls.append(args)
+        if args[0] == "ps":
+            return "%CPU COMMAND\n 99.0 /opt/vllm/bin/python\n 1.0 kworker/0:1-events\n"
+        return "12.50% 1.2GiB / 4GiB\n"
+
+    monkeypatch.setattr(cm, "run_cmd", run)
+    monkeypatch.setattr(cm, "read_proc_loadavg", lambda: "0.50 0.40 0.30 1/200 1234\n")
+    r = cm.host_record(NODE, platform="linux")
+    assert (r["load1"], r["load5"], r["load15"]) == (0.5, 0.4, 0.3)
+    assert r["top_processes"] == [{"name": "python", "cpu_pct": 99.0}, {"name": "0:1-events", "cpu_pct": 1.0}]
+    assert ["ps", "-eo", "pcpu,comm", "--sort=-pcpu"] in calls and not any(c[0] == "sysctl" for c in calls)
+
+
+def test_the_host_record_passes_the_privacy_check(monkeypatch):
+    monkeypatch.setattr(sc.getpass, "getuser", lambda: "alice9")
+    monkeypatch.setattr(sc.socket, "gethostname", lambda: "box-host.local")
+    ps = " %CPU COMM\n 50.0 /Users/alice9/bin/agent\n 40.0 alice9-sync\n 30.0 box-host-helper\n 1.0 mds\n"
+    host = Host(cpu=(subprocess.CalledProcessError(1, ["docker"], stderr="cannot read /Users/alice9/.docker\n"),),
+                ps=ps)
+    monkeypatch.setattr(cm, "run_cmd", host.run)
+    r = cm.host_record(NODE, platform="darwin")
+    # The path is cut to the base name; names holding the user or host name
+    # are withheld; so is an error message with a path in it.
+    assert [p["name"] for p in r["top_processes"]] == ["agent", "(withheld by the privacy check)",
+                                                       "(withheld by the privacy check)", "mds"]
+    assert r["errors"]["node"] == "docker stats failed: CalledProcessError (message withheld by the privacy check)"
+    meta = {"settle": settle(monkeypatch, host, bounds={**BOUNDS, "max_s": 0}),
+            "phases": {"idle": {"host": {"start": r, "end": r}}}}
+    assert cm.privacy_hits({}, meta) == []
+    # The check in main still runs over the whole of capture.json, host included.
+    assert cm.privacy_hits({}, {"phases": {"idle": {"host": {"start": {"note": "alice9"}}}}}) == \
+        ["capture.json: the user name"]
+
+
+def test_main_refuses_bad_settle_flags_before_touching_the_cluster(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(SystemExit, match="settle"):
+        cm.main(["--context", "none", "--settle-load", "3.0", "--out", "new", "--settle-samples", "0"])
+
+
+def test_main_requires_the_load_bound(tmp_path, monkeypatch):
+    # Amendment E4: the load bound is set at the start of the quiet session,
+    # so the capture does not run without one.
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(SystemExit):
+        cm.main(["--context", "none", "--out", "new"])

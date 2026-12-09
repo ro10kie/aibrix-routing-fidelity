@@ -547,6 +547,63 @@ def _usable(c: dict) -> str:
     return f"**not usable for the estimate** ({figure}, more than {DROPPED_LIMIT} %)"
 
 
+# The host's state, as bench/capture_metrics.py records it from the second
+# capture on: a settle wait before the idle phase ("settle" in capture.json)
+# and the host at the start and end of each phase ("host" in each phase). It
+# is shown, not used: no share, pair or estimate depends on it.
+NOT_RECORDED = "not recorded by the capture"
+HOST_MOMENTS = [(phase, moment) for phase in PHASES for moment in ("start", "end")]
+
+
+def _num(x, fmt: str = "{:.2f}") -> str:
+    return "–" if x is None else fmt.format(x)
+
+
+def settle_text(cmeta: dict) -> str:
+    """The settle wait's result and bounds, one paragraph."""
+    settle = cmeta.get("settle")
+    if settle is None:
+        return f"Settle wait before the idle phase: {NOT_RECORDED}."
+    b = settle["bounds"]
+    return (f"Settle wait before the idle phase: settled {'yes' if settle['settled'] else '**no**'}, "
+            f"waited {settle['waited_s']:.0f} s, {len(settle['samples'])} samples. Bounds: every engine pod "
+            f"Ready and the laptop's 1-minute load at most {b['load1']} at the last sample, and the kind node's "
+            f"(`{b.get('node')}`) CPU at most {b['node_cpu_pct']:g} % in each of the last {b['samples']} "
+            f"samples, {b['interval_s']:g} s apart; at most {b['max_s']:g} s, then the capture goes on either way.")
+
+
+def _cell(text: str) -> str:
+    """A table cell: a | in a process name would end the cell."""
+    return text.replace("|", "\\|")
+
+
+def host_lines(cmeta: dict) -> list[str]:
+    """The settle wait, then the host at the start and end of each phase."""
+    lines = ["", settle_text(cmeta), ""]
+    phases = cmeta.get("phases", {})
+    records = {(ph, m): phases.get(ph, {}).get("host", {}).get(m) for ph, m in HOST_MOMENTS}
+    if all(r is None for r in records.values()):
+        return lines + [f"Host at the start and end of each phase: {NOT_RECORDED}."]
+
+    def row(label, fn):
+        cells = [NOT_RECORDED if records[k] is None else _cell(fn(records[k])) for k in HOST_MOMENTS]
+        lines.append(f"| {label} | " + " | ".join(cells) + " |")
+
+    lines += ["| host | " + " | ".join(f"{ph}: {m}" for ph, m in HOST_MOMENTS) + " |",
+              "|---|" + "---|" * len(HOST_MOMENTS)]
+    row("time (UTC)", lambda r: r["utc"])
+    row("laptop load average, 1 / 5 / 15 min",
+        lambda r: " / ".join(_num(r[k]) for k in ("load1", "load5", "load15")))
+    row("kind node CPU (% of one core), `docker stats`", lambda r: _num(r["node_cpu_pct"], "{:.1f} %"))
+    row("kind node memory, `docker stats`", lambda r: r["node_mem"] or "–")
+    row("busiest processes (CPU %), `ps`",
+        lambda r: "–" if not r["top_processes"]
+        else ", ".join(f"{p['name']} {p['cpu_pct']:.1f}" for p in r["top_processes"]))
+    if any(r and r.get("errors") for r in records.values()):
+        row("errors", lambda r: "; ".join(r.get("errors", {}).values()) or "–")
+    return lines
+
+
 def cut_stacks_line(m1: dict) -> str:
     """M1's bound for stacks cut by the profiler (amendment E3), printed next
     to the parse share M4 takes from M1. M4's verdicts are not judged again
@@ -736,6 +793,8 @@ def table(capture: Path, out: Path, m1_dir: Path | None = None) -> str:
         lambda c: f"{c['finished_first']:,.0f} → {c['finished_last']:,.0f} in {c['window_s']:.1f} s")
     row("finished requests a second",
         lambda c: "–" if c["finished_per_s"] is None else f"{c['finished_per_s']:.2f}")
+    # The host's state during the capture, shown only (see host_lines).
+    lines += host_lines(cmeta)
 
     lines += ["", "## Families: unchanged share of the consecutive pairs", "",
               f"Finished requests a second: idle {row_rate(ctx['idle'])}, load {row_rate(ctx['load'])}. "

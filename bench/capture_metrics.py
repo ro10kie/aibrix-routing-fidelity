@@ -40,6 +40,17 @@ Not run without its own go-ahead: it sends requests to the kind cluster's engine
   response headers, the bytes on the wire and their sha256, and the body
   (decoded from gzip if the engine compressed it) and its sha256.
 
+Before the idle phase it waits, at most --settle-max-s (10 min), for a
+settled host, and goes on either way (as M1's runner does with its idle wait,
+bench/vm/common.sh rf_wait_idle): settled when every engine pod of the
+selector is Ready, the kind node's CPU in the last 5 samples, taken 15 s
+apart, is at most 120 %, and the laptop's 1-minute load is at most 5.0 at the
+last sample. capture.json records the bounds, whether the host settled, how
+long the wait took and every sample. At the start and the end of each phase
+it records the host: the UTC time, the load averages, the kind node's CPU and
+memory (docker stats) and the 5 busiest processes by name and CPU share. A
+failing docker, ps or load-average call is recorded as an error, not a stop.
+
 It stops, writing nothing, if a request it sent differs from the gateway's
 form; if a scrape fails (after the one retry above) or answers other than 200; if a
 response is not UTF-8 text in the text format, or is encoded other than gzip
@@ -57,9 +68,14 @@ It writes, into a new directory `--out` (a relative path inside the repository):
   gateway sends, the connections opened, per phase the counts of scrapes,
   missed slots, new connections, retries, encodings and content types and the engine's
   finished requests, the replay's counts, the sha256 of each file, and the
-  harness commit.
+  harness commit; the settle wait ("settle") and, per phase, the host at its
+  start and end ("host").
 
-Usage: uv run python -m bench.capture_metrics --context kind-aibrix-rf --out bench/testdata/vllm-0.34-cpu-metrics
+`--out` must not exist. The first capture is bench/testdata/vllm-0.34-cpu-metrics
+(no settle wait, no host record); the second goes into a directory of its own:
+
+Usage: uv run python -m bench.capture_metrics --context kind-aibrix-rf --out bench/testdata/vllm-0.34-cpu-metrics-2 --settle-load <L>
+       (L: the load bound set at the start of the quiet session, amendment E4)
 """
 
 from __future__ import annotations
@@ -69,6 +85,8 @@ import gzip
 import hashlib
 import http.client
 import json
+import subprocess
+import sys
 import threading
 import time
 from collections import Counter
@@ -402,6 +420,214 @@ def replay(port: int, model: str, settings: dict, salt: str, stop: threading.Eve
         rnd += 1
 
 
+# --- The host: a settled start, and a record at each phase's start and end -------------
+#
+# The first capture ran on a busy laptop: the kind node had started 2 min
+# before, and in the load phase the node took 785 % CPU and the laptop's
+# 1-minute load was 8 to 9 (results/scrape/m4-20865462/meta.txt). The second
+# capture waits for a settled host first and records the host's state itself.
+#
+# The bounds come from watching the idle kind node on 2026-12-09: after a
+# start it peaked near 385 % CPU about 70 s in, the engines were Ready at
+# about 80 s, and from about 110 s on it stayed at 72-90 % CPU (one sample
+# 98 %) and 8.0-8.2 of 9.7 GiB memory, with the laptop's 1-minute load at
+# 2.4-3.8 while other work ran on it. So 120 % CPU leaves room above a
+# settled idle node and still rejects its start-up. The load bound has no
+# default: amendment E4 sets it at the start of the quiet session, from the
+# load the quiet laptop shows with the settled node, so --settle-load must be
+# given.
+
+SETTLE_DEFAULTS = {"max_s": 600, "node_cpu_pct": 120.0, "samples": 5, "interval_s": 15}
+# How many processes the host record keeps.
+TOP_PROCESSES = 5
+# What a failed command or a parse error raises: kubectl, docker, ps or sysctl
+# missing (OSError), exiting non-zero or timing out (SubprocessError), or an
+# answer in another shape (ValueError, IndexError, KeyError).
+HOST_ERRORS = (OSError, subprocess.SubprocessError, ValueError, IndexError, KeyError)
+
+
+def run_cmd(args: list[str], timeout: float = 30) -> str:
+    """Run a command and return what it printed; raise if it fails. The tests
+    replace this function with a stand-in."""
+    return subprocess.run(args, check=True, capture_output=True, text=True, timeout=timeout).stdout
+
+
+def read_proc_loadavg() -> str:
+    """Linux's load averages file. The tests replace this function."""
+    with open("/proc/loadavg") as f:
+        return f.read()
+
+
+def error_text(what: str, e: Exception) -> str:
+    """A failed call as one line for capture.json. A command's own message
+    (its last line on stderr) is kept unless the privacy check finds a path or
+    this machine's name in it."""
+    msg = f"{what} failed: {type(e).__name__}"
+    stderr = getattr(e, "stderr", None)
+    if isinstance(stderr, str) and stderr.strip():
+        msg += f": {stderr.strip().splitlines()[-1]}"
+    elif not isinstance(e, subprocess.SubprocessError):
+        msg += f": {e}"
+    if local_paths(msg):
+        return f"{what} failed: {type(e).__name__} (message withheld by the privacy check)"
+    return msg
+
+
+def load_averages(platform: str = "") -> tuple[float, float, float]:
+    """The 1-, 5- and 15-minute load averages. macOS: `sysctl -n vm.loadavg`,
+    which prints "{ 2.41 2.80 3.10 }". Linux: the first three fields of
+    /proc/loadavg."""
+    platform = platform or sys.platform
+    if platform == "darwin":
+        fields = run_cmd(["sysctl", "-n", "vm.loadavg"]).replace("{", " ").replace("}", " ").split()
+    elif platform.startswith("linux"):
+        fields = read_proc_loadavg().split()
+    else:
+        raise ValueError(f"no load averages on {platform}")
+    l1, l5, l15 = (float(x) for x in fields[:3])
+    return l1, l5, l15
+
+
+def node_stats(node: str) -> tuple[float, str]:
+    """The kind node's CPU share in percent and its memory use, from one
+    `docker stats --no-stream` reading of the node's container. It prints
+    "85.23% 8.01GiB / 9.70GiB"; the CPU share is of one core, so a node using
+    four cores shows 400 %."""
+    out = run_cmd(["docker", "stats", "--no-stream", "--format", "{{.CPUPerc}} {{.MemUsage}}", node]).strip()
+    cpu, mem = out.split(" ", 1)
+    return float(cpu.rstrip("%")), mem.strip()
+
+
+def process_name(name: str) -> str:
+    """A process name without a path (the base name), and withheld if the
+    privacy check finds this machine's user or host name in it. ps -c (macOS)
+    and comm (Linux) usually give the base name already; a name with a "/"
+    is cut after its last "/" all the same."""
+    base = name.strip().rsplit("/", 1)[-1]
+    return "(withheld by the privacy check)" if local_paths(base) else base
+
+
+def top_processes(platform: str = "", n: int = TOP_PROCESSES) -> list[dict]:
+    """The n busiest processes by CPU share, names only. macOS:
+    `ps -Aceo pcpu,comm -r` (all processes, the executable's name, sorted by
+    CPU); Linux: `ps -eo pcpu,comm --sort=-pcpu`. The first line is the
+    header; each other line is the CPU share and the name, which can hold
+    spaces."""
+    platform = platform or sys.platform
+    if platform == "darwin":
+        out = run_cmd(["ps", "-Aceo", "pcpu,comm", "-r"])
+    elif platform.startswith("linux"):
+        out = run_cmd(["ps", "-eo", "pcpu,comm", "--sort=-pcpu"])
+    else:
+        raise ValueError(f"no process list on {platform}")
+    procs = []
+    for line in out.splitlines()[1:]:
+        if not line.strip():
+            continue
+        cpu, name = line.split(None, 1)
+        procs.append({"name": process_name(name), "cpu_pct": float(cpu)})
+    return procs[:n]
+
+
+def host_sample(node: str, platform: str = "") -> dict:
+    """The load averages and the node's CPU and memory. A failing call leaves
+    its values None and adds its message under "errors"."""
+    sample: dict = {"node_cpu_pct": None, "node_mem": None, "load1": None, "load5": None, "load15": None}
+    errors = {}
+    try:
+        sample["node_cpu_pct"], sample["node_mem"] = node_stats(node)
+    except HOST_ERRORS as e:
+        errors["node"] = error_text("docker stats", e)
+    try:
+        sample["load1"], sample["load5"], sample["load15"] = load_averages(platform)
+    except HOST_ERRORS as e:
+        errors["load"] = error_text("load averages", e)
+    if errors:
+        sample["errors"] = errors
+    return sample
+
+
+def host_record(node: str, platform: str = "", now=lambda: datetime.now(timezone.utc)) -> dict:
+    """The host at one moment: the UTC time, host_sample() and the busiest
+    processes. Recorded at the start and the end of each phase."""
+    record = {"utc": now().isoformat(timespec="seconds"), **host_sample(node, platform), "top_processes": None}
+    try:
+        record["top_processes"] = top_processes(platform)
+    except HOST_ERRORS as e:
+        record.setdefault("errors", {})["processes"] = error_text("ps", e)
+    return record
+
+
+def all_ready(pods: dict) -> tuple[int, int]:
+    """How many of the selector's pods are Ready and not being deleted, and
+    how many pods there are, from `kubectl get pods -o json`."""
+    items = pods.get("items", [])
+    ready = sum(1 for p in items
+                if not p["metadata"].get("deletionTimestamp")
+                and any(c.get("type") == "Ready" and c.get("status") == "True"
+                        for c in p.get("status", {}).get("conditions", [])))
+    return ready, len(items)
+
+
+def is_settled(samples: list[dict], bounds: dict) -> bool:
+    """Settled: the last sample has every pod Ready and a 1-minute load at
+    most the bound, and each of the last `samples` samples has the node's CPU
+    at most the bound. A missing value (a failed call) is never settled."""
+    last = samples[-bounds["samples"]:]
+    if len(last) < bounds["samples"]:
+        return False
+    if any(s["node_cpu_pct"] is None or s["node_cpu_pct"] > bounds["node_cpu_pct"] for s in last):
+        return False
+    final = samples[-1]
+    return final["ready"] and final["load1"] is not None and final["load1"] <= bounds["load1"]
+
+
+def settle_wait(get_pods, node: str, bounds: dict, platform: str = "",
+                clock=time.monotonic, sleep=time.sleep) -> dict:
+    """Sample the host every bounds["interval_s"] seconds until it is settled
+    (is_settled) or the next sample would fall after bounds["max_s"]; then
+    return either way. Sample k is due at k * interval after the start, so
+    with 5 samples 15 s apart the earliest a host can settle is at 60 s.
+    get_pods returns `kubectl get pods -l <selector> -o json` as a dict;
+    clock and sleep are parameters so a test can drive the wait."""
+    t0 = clock()
+    samples: list[dict] = []
+    k = 0
+    while True:
+        wait = t0 + k * bounds["interval_s"] - clock()
+        if wait > 0:
+            sleep(wait)
+        sample = {"t": round(clock() - t0, 1), **host_sample(node, platform)}
+        try:
+            ready, total = all_ready(get_pods())
+            sample["ready"] = total > 0 and ready == total
+            sample["pods_ready"] = [ready, total]
+        except HOST_ERRORS as e:
+            sample["ready"] = False
+            sample.setdefault("errors", {})["pods"] = error_text("kubectl get pods", e)
+        samples.append(sample)
+        if is_settled(samples, bounds):
+            settled = True
+            break
+        # The next sample starts when it is due, or at once if this one ran
+        # past that (a slow kubectl or docker call); stop if that is after
+        # the maximum, so slow calls cannot stretch the wait.
+        if max((k + 1) * bounds["interval_s"], clock() - t0) > bounds["max_s"]:
+            settled = False
+            break
+        k += 1
+    return {"bounds": {**bounds, "node": node}, "settled": settled,
+            "waited_s": round(clock() - t0, 1), "samples": samples}
+
+
+def settle_line(settle: dict) -> str:
+    """One line for the terminal."""
+    last = settle["samples"][-1]
+    return (f"settle: {'settled' if settle['settled'] else 'not settled, going on'} after "
+            f"{settle['waited_s']:.0f} s ({len(settle['samples'])} samples; last: node CPU "
+            f"{last['node_cpu_pct']} %, load {last['load1']}, pods Ready {last['ready']})")
+
+
 # --- main ------------------------------------------------------------------------------
 
 def main(argv: list[str] | None = None) -> None:
@@ -420,6 +646,16 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--max-tokens", type=int, default=16)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--lead-timeout-s", type=float, default=180.0, help="the longest wait for the first replay reply")
+    # The settle wait before the idle phase (see "The host" above).
+    ap.add_argument("--node", default="aibrix-rf-control-plane", help="the kind node's container, for docker stats")
+    ap.add_argument("--settle-max-s", type=float, default=SETTLE_DEFAULTS["max_s"])
+    ap.add_argument("--settle-node-cpu", type=float, default=SETTLE_DEFAULTS["node_cpu_pct"],
+                    help="the highest node CPU, in percent of one core, in each of the last samples")
+    ap.add_argument("--settle-load", type=float, required=True,
+                    help="the highest 1-minute load average at the last sample; no default: set at "
+                         "the start of the quiet session (amendment E4)")
+    ap.add_argument("--settle-samples", type=int, default=SETTLE_DEFAULTS["samples"])
+    ap.add_argument("--settle-interval-s", type=float, default=SETTLE_DEFAULTS["interval_s"])
     args = ap.parse_args(argv)
 
     out = Path(args.out)
@@ -433,7 +669,17 @@ def main(argv: list[str] | None = None) -> None:
     interval = args.interval_ms / 1000
     settings = {k: getattr(args, k) for k in ("sessions", "prefixes", "turns", "facts", "max_tokens", "seed")}
 
+    if args.settle_samples < 1 or args.settle_interval_s <= 0 or args.settle_max_s < 0:
+        raise SystemExit("--settle-samples must be at least 1, --settle-interval-s positive "
+                         "and --settle-max-s not negative")
+    bounds = {"max_s": args.settle_max_s, "node_cpu_pct": args.settle_node_cpu, "load1": args.settle_load,
+              "samples": args.settle_samples, "interval_s": args.settle_interval_s}
+
     kube = Kube(args.context, args.namespace)
+    # Wait for a settled host, then go on either way; capture.json says which.
+    settle = settle_wait(lambda: json.loads(kube.run("get", "pods", "-l", args.selector, "-o", "json")),
+                         args.node, bounds)
+    print(settle_line(settle), file=sys.stderr)
     pod_obj = ready_pod(json.loads(kube.run("get", "pods", "-l", args.selector, "-o", "json")))
     pod = pod_obj["metadata"]["name"]
     before = identity(pod_obj)
@@ -443,15 +689,18 @@ def main(argv: list[str] | None = None) -> None:
     stop, warm = threading.Event(), threading.Event()
     log: list[dict] = []
     thread = None
+    host = {"idle": {}, "load": {}}  # per phase: the host at its start and end
     with kube.port_forward(f"pod/{pod}", HTTP_PORT, args.namespace) as port:
         conn = GatewayLikeConnection("127.0.0.1", port, timeout=SCRAPE_TIMEOUT_S)
         try:
+            host["idle"]["start"] = host_record(args.node)
             if busy(scrape(conn)["body"]):
                 raise SystemExit("the engine is not idle")
             # Every scrape's request is checked in scrape(); this one is recorded.
             request = parse_request(conn.last_request)
             idle_started = datetime.now(timezone.utc).isoformat(timespec="seconds")
             idle = run_phase(lambda: scrape(conn), n_slots, interval)
+            host["idle"]["end"] = host_record(args.node)
             # Close the connection: it would sit idle while the replay warms
             # up, longer than the engine keeps an idle connection open (5 s).
             # The load phase's first scrape then opens a new one, marked
@@ -463,10 +712,12 @@ def main(argv: list[str] | None = None) -> None:
             thread.start()
             if not warm.wait(args.lead_timeout_s):
                 raise SystemExit(f"the replay finished no request in {args.lead_timeout_s} s: {log[-1:]}")
+            host["load"]["start"] = host_record(args.node)
             load_started = datetime.now(timezone.utc).isoformat(timespec="seconds")
             w0 = time.perf_counter()
             load = run_phase(lambda: scrape(conn), n_slots, interval)
             w1 = time.perf_counter()
+            host["load"]["end"] = host_record(args.node)
             connections_opened = conn.connections_opened
         finally:
             stop.set()
@@ -495,7 +746,9 @@ def main(argv: list[str] | None = None) -> None:
         "request": request_meta(request),
         "connections_opened": connections_opened,
         "path": "kubectl port-forward to pod port 8000, the connection kept alive",
-        "phases": {"idle": phase_meta(idle, idle_started), "load": load_meta},
+        "settle": settle,
+        "phases": {"idle": {**phase_meta(idle, idle_started), "host": host["idle"]},
+                   "load": {**load_meta, "host": host["load"]}},
         "replay": {**settings, "concurrency": 1, "salt": salt},
         "harness": harness,
     }

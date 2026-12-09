@@ -1,7 +1,9 @@
 import hashlib
 import json
 import lzma
+import shutil
 from fractions import Fraction
+from pathlib import Path
 
 import pytest
 
@@ -505,3 +507,111 @@ def test_the_estimate_prints_m1s_cut_stack_bound_and_does_not_judge_again():
     assert "CPU samples: c = 8 of 8,000, at most 0.1 points" in line
     assert "allocated bytes: c = 0 of 10,000, at most 0.0 points" in line
     assert "not judged again for cut stacks" in line
+
+
+# --- the host's state in the table (shown only; no share depends on it) ----------------------------
+
+def host_at(utc, cpu, load1, top=(("com.docker.virtualization", 85.0),), errors=None):
+    r = {"utc": utc, "node_cpu_pct": cpu, "node_mem": "8.01GiB / 9.70GiB", "load1": load1, "load5": 2.8,
+         "load15": 3.1, "top_processes": [{"name": n, "cpu_pct": c} for n, c in top]}
+    return {**r, "errors": errors} if errors else r
+
+
+SETTLE = {"bounds": {"max_s": 600, "node_cpu_pct": 120.0, "load1": 5.0, "samples": 5, "interval_s": 15,
+                     "node": "aibrix-rf-control-plane"},
+          "settled": True, "waited_s": 105.0, "samples": [{"t": 0.0}] * 8}
+
+
+def with_host(cap):
+    """Add a settle wait and host records to the synthetic capture's capture.json."""
+    meta = json.loads((cap / "capture.json").read_text())
+    meta["settle"] = SETTLE
+    meta["phases"] = {
+        "idle": {"host": {"start": host_at("2026-12-09T21:00:00+00:00", 85.0, 3.0),
+                          "end": host_at("2026-12-09T21:01:02+00:00", 90.25, 3.21)}},
+        "load": {"host": {"start": host_at("2026-12-09T21:01:30+00:00", None, 3.5,
+                                           top=(("a|b", 1.0), ("python3.12", 0.5)),
+                                           errors={"node": "docker stats failed: CalledProcessError"}),
+                          "end": host_at("2026-12-09T21:02:31+00:00", 400.0, 4.0)}}}
+    (cap / "capture.json").write_text(json.dumps(meta))
+
+
+def test_table_shows_the_settle_wait_and_the_host_per_phase(tmp_path, monkeypatch):
+    cap, out = stored(tmp_path, monkeypatch)
+    before = sc.table(cap, out)
+    with_host(cap)
+    text = sc.table(cap, out)
+    assert ("Settle wait before the idle phase: settled yes, waited 105 s, 8 samples. Bounds: every engine pod "
+            "Ready and the laptop's 1-minute load at most 5.0 at the last sample, and the kind node's "
+            "(`aibrix-rf-control-plane`) CPU at most 120 % in each of the last 5 samples, 15 s apart; at most "
+            "600 s, then the capture goes on either way.") in text
+    lines = text.splitlines()
+    i = lines.index("| host | idle: start | idle: end | load: start | load: end |")
+    assert lines[i + 1:i + 8] == [
+        "|---|---|---|---|---|",
+        "| time (UTC) | 2026-12-09T21:00:00+00:00 | 2026-12-09T21:01:02+00:00 | 2026-12-09T21:01:30+00:00 "
+        "| 2026-12-09T21:02:31+00:00 |",
+        "| laptop load average, 1 / 5 / 15 min | 3.00 / 2.80 / 3.10 | 3.21 / 2.80 / 3.10 | 3.50 / 2.80 / 3.10 "
+        "| 4.00 / 2.80 / 3.10 |",
+        "| kind node CPU (% of one core), `docker stats` | 85.0 % | 90.2 % | – | 400.0 % |",
+        "| kind node memory, `docker stats` | 8.01GiB / 9.70GiB | 8.01GiB / 9.70GiB | 8.01GiB / 9.70GiB "
+        "| 8.01GiB / 9.70GiB |",
+        "| busiest processes (CPU %), `ps` | com.docker.virtualization 85.0 | com.docker.virtualization 85.0 "
+        "| a\\|b 1.0, python3.12 0.5 | com.docker.virtualization 85.0 |",
+        "| errors | – | – | docker stats failed: CalledProcessError | – |",
+    ]
+    # The settle line and the host table sit in the phase section, after its
+    # last row and before the families.
+    assert text.index("| finished requests a second |") < text.index("Settle wait") < text.index("| host |") < \
+        text.index("## Families")
+    # Nothing else moved: without the host block the table is as before.
+    assert without_host_block(text) == without_host_block(before)
+
+
+def without_host_block(text: str) -> list[str]:
+    """The table's lines without the settle line and the host lines: from the
+    "Settle wait" line to the blank line before "## Families"."""
+    lines = text.splitlines()
+    a = next(i for i, line in enumerate(lines) if line.startswith("Settle wait"))
+    b = next(i for i, line in enumerate(lines) if line.startswith("## Families"))
+    return lines[:a] + lines[b - 1:]
+
+
+def test_table_without_the_host_keys_says_not_recorded(tmp_path, monkeypatch):
+    cap, out = stored(tmp_path, monkeypatch)
+    meta = json.loads((cap / "capture.json").read_text())
+    assert "settle" not in meta and "phases" not in meta
+    text = sc.table(cap, out)
+    assert "\n\nSettle wait before the idle phase: not recorded by the capture.\n\n" \
+           "Host at the start and end of each phase: not recorded by the capture.\n\n## Families" in text
+    assert "| host |" not in text
+    # A settle wait without host records, and a settle that did not settle.
+    meta["settle"] = {**SETTLE, "settled": False, "waited_s": 600.04}
+    (cap / "capture.json").write_text(json.dumps(meta))
+    text = sc.table(cap, out)
+    assert "settled **no**, waited 600 s, 8 samples" in text
+    assert "Host at the start and end of each phase: not recorded by the capture." in text
+
+
+# The first capture (no settle wait, no host record) and its committed table.
+REPO = Path(__file__).resolve().parents[1]
+FIRST_CAPTURE, FIRST_RESULTS = "bench/testdata/vllm-0.34-cpu-metrics", "results/scrape/m4-20865462"
+
+
+def test_the_first_capture_s_table_is_unchanged_but_for_the_not_recorded_lines(tmp_path, monkeypatch):
+    shutil.copytree(REPO / FIRST_CAPTURE, tmp_path / FIRST_CAPTURE)
+    (tmp_path / FIRST_RESULTS).mkdir(parents=True)
+    for name in ("families.json", "family-lines-idle.jsonl.xz", "family-lines-load.jsonl.xz"):
+        shutil.copy(REPO / FIRST_RESULTS / name, tmp_path / FIRST_RESULTS / name)
+    monkeypatch.chdir(tmp_path)
+    text = sc.table(Path(FIRST_CAPTURE), Path(FIRST_RESULTS))
+    committed = (REPO / FIRST_RESULTS / "table.md").read_text().splitlines()
+    new = text.splitlines()
+    # The only change: these four lines, after the last row of the phase table.
+    block = ["Settle wait before the idle phase: not recorded by the capture.", "",
+             "Host at the start and end of each phase: not recorded by the capture.", ""]
+    at = new.index(block[0])
+    assert new[at - 2].startswith("| finished requests a second |") and new[at - 1] == ""
+    assert new[at:at + 4] == block
+    # Every other line, numbers included, is byte-identical to the committed table.
+    assert new[:at] + new[at + 4:] == committed
