@@ -16,6 +16,7 @@ Decided after the checks of the two entries below; recorded in `docs/design.md`,
 1. Item 7 of section 5.9: the README's result table, from a script, and the blog post draft.
 2. The lost-event scenarios on GPU engines (section 5.12, V-A (a)), with the engines' async-scheduling setting.
 3. Which hot spot to file for the optimisation item; its issue, then the change and its benchmark after `triage/accepted`.
+4. The load view, added to checkpoint 2 (`docs/design.md`, section 5.4): read the load path into section 3, then its options and protocol.
 
 ## 2026-12-08 — The other issue candidates, checked again on main
 
