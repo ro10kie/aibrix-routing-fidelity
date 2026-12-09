@@ -2,6 +2,10 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-09 — Per-function rows in M1's table
+
+M1's table (`results/scrape/m1-table.md`, `results/scrape/m1-payload-load-table.md`) now also prints, under each run's group table, the shares of six single functions (`GetPercentile`, `histogramCollector.Set`, `buildMetricLabels`, `orderedGaugeLabelValues`, `mergeEngineSeries`, `GetHistogramValue`) and the union of the five that the proposed changes act on, from the same profiles and by the same rules as the groups. The rows were added because the figures the upstream issue quotes come from them, and those figures should come from a table the script prints rather than from arithmetic by hand. The committed tables were made again: lines were added and no existing figure changed; each run's `shares.json` gained a `functions` key and its other keys and `shares-check.txt` are unchanged. At main on the sample the union is 19.0 % of the worker's CPU samples and 24.5 % of its bytes; on the scraped payload 17.8 % and 23.8 %.
+
 ## 2026-12-09 — M1 on the captured payload, M2 on both payloads, and item 3's estimate
 
 One session on the rented machine ran three steps from one bundle (`runs/rf-scrape-bundle-session.tar.gz`, from `ed31794`): M1 at main on the second capture's `payload-load.txt`, M2 on upstream's sample, M2 on that payload. Archive `rf-scrape-session-payload-load-20261209T215850Z.tar.gz` (sha256 `653bad59…4df1`), all three steps ok, imported by `harness/scrapeimport.py`. Results: `results/scrape/m1-20865462-payload-load/` with `results/scrape/m1-payload-load-table.md`; `results/scrape/m2-20865462/table.md` (sample) and `results/scrape/m2-20865462-payload-load/table.md` (payload); item 3's estimate in `results/scrape/m4-20865462-2-estimate/table.md`.
