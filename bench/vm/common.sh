@@ -78,6 +78,20 @@ rf_pgrep_count() {
 #      and apt.systemd.daily, the script that apt-daily.service and
 #      apt-daily-upgrade.service run. The kernel keeps only the first 15
 #      characters of a name, hence "apt.systemd.dai".
+#      pgrep is called once per name, and each pattern is at most 15
+#      characters long. procps-ng's pgrep (4.0.2, src/pgrep.c, end of
+#      select_procs, lines 759-761) prints "pattern that searches for
+#      process name longer than 15 characters will result in zero matches"
+#      on stderr whenever a name search (no -f) found nothing and its
+#      pattern is longer than 15 characters. It measures the whole pattern,
+#      so one alternation of all four names
+#      ('apt|apt-get|dpkg|apt\.systemd\.dai', 34 characters) printed it at
+#      every check where none of them ran. The count was still right: the
+#      search is made first, and the warning only follows a count of 0.
+#      The dots in "apt.systemd.dai" are not escaped, because the escaped
+#      pattern would be 17 characters long. A dot matches any character, so
+#      the pattern would also match another 15-character name such as
+#      "apt-systemd-dai"; that can only over-count, never hide apt.
 #   2. By command line (-f): the unattended-upgrade program, which installs
 #      upgrades. Its name, cut to 15 characters, is "unattended-upgr", and so
 #      is the name of unattended-upgrade-shutdown, a helper that Debian's
@@ -92,14 +106,19 @@ rf_pgrep_count() {
 # Returns 1, after printing "pgrep failed" on stderr, if pgrep cannot be
 # run: a missing or broken pgrep must not look like "no apt running".
 rf_apt_count() {
-  local by_name by_cmdline
+  local name n total=0
   if [ "$(uname -s)" != Linux ]; then
     echo "n/a"
     return 0
   fi
-  by_name="$(rf_pgrep_count -x 'apt|apt-get|dpkg|apt\.systemd\.dai')" || return 1
-  by_cmdline="$(rf_pgrep_count -f '/unattended-upgrade( |$)')" || return 1
-  echo $((by_name + by_cmdline))
+  # 1. By name, one exact-name search per name (see above).
+  for name in apt apt-get dpkg apt.systemd.dai; do
+    n="$(rf_pgrep_count -x "$name")" || return 1
+    total=$((total + n))
+  done
+  # 2. By command line. pgrep prints no length warning for -f.
+  n="$(rf_pgrep_count -f '/unattended-upgrade( |$)')" || return 1
+  echo $((total + n))
 }
 
 # One line: "HH:MM:SSZ, load <1 5 15 min>, steal_ticks <n>, apt/dpkg processes <n>".

@@ -812,10 +812,35 @@ def test_main_rejects_an_unknown_argument():
 # ------------------------------------------------------------- common.sh
 
 
-def common(script, loadavg, tmp_path, pgrep='echo 0; return 1', os_name="Linux"):
+def fake_pgrep(counts=None, log=None):
+    """The body of a pgrep stand-in that behaves like procps-ng 4.0.2's
+    `pgrep -c` (src/pgrep.c): it prints the count and exits 1 when the count
+    is 0 (main), and, like the real one (end of select_procs), prints a
+    warning on stderr when a name search (no -f) found nothing and its
+    pattern is longer than 15 characters. `counts` maps a pattern to its
+    count; other patterns count 0. If `log` is given, each call's arguments
+    are appended to it, one line per call."""
+    cases = "".join(f"    '{p}') n={n} ;;\n" for p, n in (counts or {}).items())
+    return ("local full=0 pat n=0\n"
+            + (f'echo "$*" >> "{log}"\n' if log else "")
+            + 'if [ "$1" = -c ]; then shift; fi\n'
+            + 'if [ "$1" = -f ]; then full=1; fi\n'
+            + 'pat="${!#}"\n'
+            + 'case "$pat" in\n' + cases + "esac\n"
+            + 'if [ "$n" = 0 ] && [ "$full" = 0 ] && [ "${#pat}" -gt 15 ]; then\n'
+            + "  echo 'pgrep: pattern that searches for process name longer than 15"
+            + " characters will result in zero matches' >&2\n"
+            + "fi\n"
+            + 'echo "$n"\n'
+            + '[ "$n" != 0 ]')
+
+
+def common(script, loadavg, tmp_path, pgrep=None, os_name="Linux"):
     f = tmp_path / "loadavg"
     if loadavg is not None:
         f.write_text(loadavg)
+    if pgrep is None:
+        pgrep = fake_pgrep()
     prelude = ('set -euo pipefail\nsource "$COMMON"\n'
                f'uname() {{ echo {os_name}; }}\npgrep() {{ {pgrep}; }}\n')
     env = {**os.environ, "COMMON": str(COMMON), "RF_LOADAVG": str(f), "RF_POLL_S": "0"}
@@ -827,34 +852,52 @@ def common(script, loadavg, tmp_path, pgrep='echo 0; return 1', os_name="Linux")
 
 WAIT = 'rc=0; out="$(rf_wait_idle 1)" || rc=$?; echo "rc=$rc"; echo "$out"'
 
+# The patterns that rf_apt_count passes to pgrep, in order.
+NAME_PATTERNS = ["apt", "apt-get", "dpkg", "apt.systemd.dai"]
+CMDLINE_PATTERN = "/unattended-upgrade( |$)"
 
-# A pgrep stand-in: 2 processes by name (-x), 1 by command line (-f).
-PGREP_2_AND_1 = 'case "$1" in -c) shift ;; esac; case "$1" in -x) echo 2 ;; -f) echo 1 ;; esac'
+
+def test_fake_pgrep_warns_like_the_real_one_on_a_long_name_pattern(tmp_path):
+    # The stand-in must catch the old one-call pattern (34 characters).
+    res, _ = common(r"pgrep -c -x 'apt|apt-get|dpkg|apt\.systemd\.dai' || true", None, tmp_path)
+    assert res.stdout == "0\n"
+    assert "longer than 15 characters" in res.stderr
+    res, _ = common(f"pgrep -c -f '{CMDLINE_PATTERN}' || true", None, tmp_path)
+    assert res.stdout == "0\n" and res.stderr == ""
 
 
 def test_rf_state_line(tmp_path):
-    res, _ = common("rf_state", "0.10 0.20 0.30 1/100 1234\n", tmp_path, pgrep=PGREP_2_AND_1)
+    pgrep = fake_pgrep({"apt": 1, "dpkg": 1, CMDLINE_PATTERN: 1})
+    res, _ = common("rf_state", "0.10 0.20 0.30 1/100 1234\n", tmp_path, pgrep=pgrep)
     assert res.returncode == 0, res.stderr
+    assert res.stderr == ""
     assert re.fullmatch(
         r"\d\d:\d\d:\d\dZ, load 0.10 0.20 0.30, steal_ticks (\d+|n/a), apt/dpkg processes 3\n",
         res.stdout)
 
 
-def test_rf_apt_count_adds_the_two_counts_and_passes_the_patterns(tmp_path):
-    # The stand-in logs its arguments, one call per line.
+def test_rf_apt_count_adds_the_five_counts_and_passes_the_patterns(tmp_path):
+    # Powers of two, so that the sum shows that each count was added once.
     log = tmp_path / "pgrep.log"
-    pgrep = f'echo "$*" >> "{log}"; ' + PGREP_2_AND_1
-    res, _ = common("rf_apt_count", None, tmp_path, pgrep=pgrep)
-    assert res.stdout == "3\n", res.stderr
-    assert log.read_text().splitlines() == [
-        "-c -x apt|apt-get|dpkg|apt\\.systemd\\.dai",
-        "-c -f /unattended-upgrade( |$)",
-    ]
+    counts = {"apt": 1, "apt-get": 2, "dpkg": 4, "apt.systemd.dai": 8, CMDLINE_PATTERN: 16}
+    res, _ = common("rf_apt_count", None, tmp_path, pgrep=fake_pgrep(counts, log))
+    assert res.stdout == "31\n", res.stderr
+    assert res.stderr == ""
+    assert log.read_text().splitlines() == (
+        [f"-c -x {p}" for p in NAME_PATTERNS] + [f"-c -f {CMDLINE_PATTERN}"])
 
 
-@pytest.mark.parametrize("failing", ["-x", "-f"])
-def test_rf_apt_count_fails_if_either_pgrep_fails(tmp_path, failing):
-    pgrep = f'case "$2" in {failing}) return 3 ;; esac; echo 0; return 1'
+def test_rf_apt_count_prints_no_pgrep_warning_when_nothing_runs(tmp_path):
+    # The case of every check on an idle machine. With one alternation of the
+    # four names, pgrep printed its 15-character warning here.
+    res, _ = common("rf_apt_count", None, tmp_path)
+    assert res.stdout == "0\n"
+    assert res.stderr == ""
+
+
+@pytest.mark.parametrize("failing", ["apt", "apt.systemd.dai", CMDLINE_PATTERN])
+def test_rf_apt_count_fails_if_any_pgrep_fails(tmp_path, failing):
+    pgrep = f'if [ "${{!#}}" = \'{failing}\' ]; then return 3; fi; echo 0; return 1'
     res, _ = common('rc=0; rf_apt_count || rc=$?; echo "rc=$rc"', None, tmp_path, pgrep=pgrep)
     assert res.stdout.splitlines()[-1] == "rc=1"
     assert "pgrep failed (exit 3)" in res.stderr
@@ -869,11 +912,13 @@ def matches(regex, lines, whole):
 
 
 def test_rf_apt_count_patterns_count_package_work_but_not_the_idle_shutdown_helper():
+    # pgrep warns about a name pattern longer than 15 characters.
+    assert all(len(p) <= 15 for p in NAME_PATTERNS)
     # Process names as the kernel keeps them (at most 15 characters).
     names = ["apt", "apt-get", "dpkg", "apt.systemd.dai", "unattended-upgr", "aptd", "apt-config",
              "http", "bash"]
-    assert matches(r"apt|apt-get|dpkg|apt\.systemd\.dai", names, whole=True) == [
-        "apt", "apt-get", "dpkg", "apt.systemd.dai"]
+    assert [matches(p, names, whole=True) for p in NAME_PATTERNS] == [
+        ["apt"], ["apt-get"], ["dpkg"], ["apt.systemd.dai"]]
     # Command lines as pgrep -f sees them (arguments joined by spaces).
     cmdlines = [
         "/usr/bin/python3 /usr/bin/unattended-upgrade",
@@ -881,7 +926,57 @@ def test_rf_apt_count_patterns_count_package_work_but_not_the_idle_shutdown_help
         "/usr/bin/python3 /usr/share/unattended-upgrades/unattended-upgrade-shutdown --wait-for-signal",
         "bash bench/run-scrape-bench.sh",
     ]
-    assert matches(r"/unattended-upgrade( |$)", cmdlines, whole=False) == cmdlines[:2]
+    assert matches(CMDLINE_PATTERN, cmdlines, whole=False) == cmdlines[:2]
+
+
+def procps_pgrep():
+    """True if this machine has Linux and procps-ng's pgrep (not on macOS)."""
+    if not os.uname().sysname == "Linux" or shutil.which("pgrep") is None:
+        return False
+    r = subprocess.run(["pgrep", "-V"], capture_output=True, text=True)
+    return "procps" in r.stdout
+
+
+# Started in a new session; counts only the processes of that session (pgrep
+# -s 0), so that package work elsewhere on the test machine changes nothing.
+# Copies of sleep stand in for the programs: the kernel names a process after
+# the file it runs, cut to 15 characters.
+REAL_PGREP_DRIVER = r"""
+set -euo pipefail
+source "$COMMON"
+pgrep() { command pgrep -s 0 "$@"; }
+PIDS=()
+trap 'kill "${PIDS[@]}" 2>/dev/null || true' EXIT
+start() { "$D/$1" 600 & PIDS+=("$!"); }
+# Waits until each started process runs its program, not the forked shell.
+ready() { local p; for p in "${PIDS[@]}"; do while [ "$(cat "/proc/$p/comm")" = bash ]; do sleep 0.05; done; done; }
+echo "none $(rf_apt_count)"
+start bin/aptd; start bin/apt-config; start share/unattended-upgrade-shutdown; ready
+echo "decoys $(rf_apt_count)"
+start bin/unattended-upgrade; ready
+echo "unattended-upgrade $(rf_apt_count)"
+start bin/apt; start bin/apt-get; start bin/dpkg; start bin/apt.systemd.daily; ready
+echo "all $(rf_apt_count)"
+"""
+
+
+@pytest.mark.skipif(not procps_pgrep(), reason="needs Linux and procps-ng's pgrep")
+def test_rf_apt_count_with_the_real_pgrep(tmp_path):
+    d = tmp_path / "fake"
+    sleep = shutil.which("sleep")
+    for rel in ["bin/aptd", "bin/apt-config", "share/unattended-upgrade-shutdown",
+                "bin/unattended-upgrade", "bin/apt", "bin/apt-get", "bin/dpkg",
+                "bin/apt.systemd.daily"]:
+        (d / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(sleep, d / rel)
+    driver = tmp_path / "driver.sh"
+    driver.write_text(REAL_PGREP_DRIVER)
+    env = {**os.environ, "COMMON": str(COMMON), "D": str(d)}
+    res = subprocess.run(["bash", str(driver)], env=env, capture_output=True, text=True,
+                         timeout=60, start_new_session=True)
+    assert res.returncode == 0, res.stderr
+    assert res.stdout.splitlines() == ["none 0", "decoys 0", "unattended-upgrade 1", "all 5"]
+    assert res.stderr == ""
 
 
 def test_rf_state_on_macos_and_without_a_trailing_newline(tmp_path):
@@ -896,11 +991,12 @@ def test_rf_state_on_macos_and_without_a_trailing_newline(tmp_path):
 def test_rf_wait_idle_returns_at_once_when_idle(tmp_path):
     res, took = common(WAIT, "0.50 0.20 0.30 1/100 1234\n", tmp_path)
     assert res.stdout.splitlines()[0] == "rc=0", res.stderr
+    assert res.stderr == ""
     assert took < 5
 
 
-@pytest.mark.parametrize("load,pgrep", [("3.00 2.00 1.00 1/1 1\n", "echo 0; return 1"),
-                                        ("0.10 0.10 0.10 1/1 1\n", "echo 2")])
+@pytest.mark.parametrize("load,pgrep", [("3.00 2.00 1.00 1/1 1\n", None),
+                                        ("0.10 0.10 0.10 1/1 1\n", fake_pgrep({"dpkg": 1}))])
 def test_rf_wait_idle_gives_up_when_not_idle(tmp_path, load, pgrep):
     res, took = common(WAIT, load, tmp_path, pgrep=pgrep)
     lines = res.stdout.splitlines()
