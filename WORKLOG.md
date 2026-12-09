@@ -2,6 +2,71 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-09 — M1 on the captured payload, M2 on both payloads, and item 3's estimate
+
+One session on the rented machine ran three steps from one bundle (`runs/rf-scrape-bundle-session.tar.gz`, from `ed31794`): M1 at main on the second capture's `payload-load.txt`, M2 on upstream's sample, M2 on that payload. Archive `rf-scrape-session-payload-load-20261209T215850Z.tar.gz` (sha256 `653bad59…4df1`), all three steps ok, imported by `harness/scrapeimport.py`. Results: `results/scrape/m1-20865462-payload-load/` with `results/scrape/m1-payload-load-table.md`; `results/scrape/m2-20865462/table.md` (sample) and `results/scrape/m2-20865462-payload-load/table.md` (payload); item 3's estimate in `results/scrape/m4-20865462-2-estimate/table.md`.
+
+**Machine and conditions**
+
+- The same machine as M1's first run, as recorded: GCP `n2-standard-8`, `us-central1-a`, Intel Ice Lake (`Intel(R) Xeon(R) CPU @ 2.60GHz`, family 6, model 106, stepping 6), 4 CPUs online, 1 thread per core, 31.4 GiB; Debian 12, `Linux 6.1.0-57-cloud-amd64 x86_64`. go1.22.6 `linux/amd64`, `CGO_ENABLED=0`, `-trimpath`. AIBrix at main `20865462`.
+- The session ran from 21:58:50Z to 22:47:04Z. The setup took 6 s: the machine had been stopped, not deleted, so Go and the fetched commits were still there.
+- Step 1, M1: 21:58:56Z to 22:03:23Z; idle wait 61 s, ended `idle: ok`; 1-minute load 0.43 to 0.92 over the rounds, rising with the benchmark's own load; steal 0; apt and dpkg processes 0.
+- Step 2, M2 on the sample: 22:03:23Z to 22:25:19Z; idle wait 75 s, ended `idle: ok`; 60 cases, 20 to 21 s apart.
+- Step 3, M2 on the payload: 22:25:19Z to 22:47:04Z; idle wait 75 s (load 0.50 at the first case, the bound); 60 cases.
+- M2's test ran on CPUs 2 and 3 for both `GOMAXPROCS` values, the fake engine and the runner on CPUs 0 and 1 (`taskset`, checked in the test); no CPU quota; the fake engine sent the payload uncompressed (E5).
+
+**M1 on the payload, beside M1 on the sample** (main, `GOMAXPROCS` 1)
+
+| | sample (`m1-20865462`) | payload (`m1-20865462-payload-load`) |
+|---|---:|---:|
+| payload | 62,725 bytes, 657 lines, 25 families of the set present, 35,751 bytes kept | 56,615 bytes, 638 lines, 24 present, 29,287 bytes kept |
+| µs per scrape | 1,905.0 ± 0 % | 1,914.0 ± 7 % |
+| KiB per scrape | 610.3 | 612.1 |
+| allocations per scrape | 13,530 | 12,875 |
+| CPU samples under the worker (floor 2,000) | 7,666 | 7,682 |
+| parsing, of the worker's CPU / bytes | 66.0 / 61.8 % | 65.7 / 63.0 % |
+| items 1, 2, 4 together, CPU / bytes | 24.3 / 29.1 % | 23.8 / 28.1 % |
+
+- The three checks passed for the payload run: 7,682 samples under the worker; the cross-check agreed for every group function; no stack outside the worker at the depth of E3 (c = 0).
+- Items 1 and 2 reach 5 % on both measures and item 4 on bytes only, as on the sample.
+- Fewer allocations on the payload: it keeps 25 fewer sample lines and 51 fewer label pairs for the parser. More bytes despite that: the payload's `vllm:cache_config_info` line has 40 labels against 22 in the sample, and the text parser of prometheus/common v0.55.0 builds a map of the labels seen so far for each label name of a line (`expfmt/text_parse.go`, lines 307 to 316), so its cost grows with the square of a line's labels; the parser's bytes rose by about 31 KB a scrape there.
+- The time intervals are wider than on the sample (± 7, 12 and 7 % at `GOMAXPROCS` 1, 2 and 4, against 0 to 1 %). The slow results cluster in a few rounds, and bytes and allocations stayed flat. The recorded state (load, steal, apt) does not explain it. The time difference to the sample run (+0.5 % at `GOMAXPROCS` 1) is inside that interval and is not put down to the payload.
+
+**Item 3's estimate** (amendment E2; `m4-20865462-2-estimate`)
+
+- M1's parsing share on the payload times the second capture's unchanged share of the read bytes under load (84.5 %, ratio of sums, at 1.57 finished requests a second): 65.7 % × 84.5 % = 55.5 % of the worker's CPU samples, 63.0 % × 84.5 % = 53.3 % of its allocated bytes. Beside it: with the every-pair floor (8.8 %) 5.8 and 5.5 %; with the median scrape (86.6 %) 56.9 and 54.6 %.
+- Item 3 reaches 5 % by its estimate. No sample lay under both `parseFamilies` and a listed item, so the estimate is added to items 1, 2 and 4: together 79.3 % of the CPU samples and 81.4 % of the bytes.
+- It is an estimate, not a bound: in M1's profile `parseFamilies` also holds the read of the body from the connection and the line filter's pass over every byte, which skipping an unchanged family would not remove, and parsing does not cost the same for every byte. The unchanged share comes from a CPU engine at 1.57 requests a second; a busier engine changes more often. M1's bound for cut stacks is 0.0 points; M4's verdicts are not judged again for it (E3).
+
+**M2: the refresh loop against the number of pods** (medians of 5 rounds; the lowest and highest are in the tables)
+
+| `GOMAXPROCS` | pods | cores, sample / payload | scrapes a second, sample / payload | of target (20 a pod) | record age p50 / p99, ms, sample | engine CPU, cores |
+|---:|---:|---|---|---|---|---|
+| 1 | 8 | 0.33 / 0.32 | 160 / 160 | 100.3 / 100.3 % | 25.0 / 54.6 | 0.01 |
+| 1 | 16 | 0.64 / 0.63 | 321 / 321 | 100.2 / 100.2 % | 25.4 / 66.3 | 0.03 |
+| 1 | 32 | 1.00 / 1.00 | 504 / 508 | 78.7 / 79.3 % | 32.4 / 92.0 | 0.05–0.06 |
+| 1 | 64 | 1.00 / 1.00 | 490 / 485 | 38.2 / 37.9 % | 64.7 / 161.9 | 0.05–0.07 |
+| 1 | 128 | 1.00 / 1.00 | 459 / 423 | 17.9 / 16.5 % | 138.9 / 374.6 | 0.05–0.08 |
+| 1 | 256 | 1.00 / 1.00 | 427 / 430 | 8.3 / 8.4 % | 306.9 / 1,657.1 | 0.05–0.06 |
+| 2 | 8 | 0.35 / 0.33 | 160 / 160 | 100.3 / 100.3 % | 24.0 / 51.6 | 0.01 |
+| 2 | 16 | 0.69 / 0.67 | 321 / 321 | 100.2 / 100.2 % | 24.0 / 58.2 | 0.03 |
+| 2 | 32 | 1.34 / 1.32 | 641 / 641 | 100.2 / 100.1 % | 25.5 / 63.5 | 0.05 |
+| 2 | 64 | 1.98 / 1.98 | 969 / 935 | 75.7 / 73.1 % | 34.5 / 96.8 | 0.08–0.10 |
+| 2 | 128 | 1.99 / 1.99 | 922 / 861 | 36.0 / 33.6 % | 70.4 / 222.7 | 0.09–0.11 |
+| 2 | 256 | 1.99 / 1.99 | 890 / 833 | 17.4 / 16.3 % | 152.8 / 943.6 | 0.08–0.10 |
+
+- Each pod's record age is read every 100 ms at a random offset; each round's p50 and p99 rest on pods × 150 reads (1,200 at 8 pods, 38,400 at 256). The payload's ages are in its table and follow the sample's within the rounds' ranges. No round had a fetch failure, a missing record or a late sample.
+- *Where the loop stops keeping up.* At `GOMAXPROCS` 1 it reaches its target at 16 pods (100.2 %, 0.64 cores) and not at 32 (78.7 % on the sample, 79.3 % on the payload), where the process is at its bound of one core. At `GOMAXPROCS` 2 it keeps up at 32 pods (100.2 %, 1.34 cores) and not at 64 (75.7 and 73.1 %). The grid doubles from step to step, so the crossing is bracketed between those sizes and no finer; no pods-per-CPU figure follows from it.
+- Past the crossing the completed scrapes a second stay near what the bound allows and fall slowly with more pods (504 to 427 a second at `GOMAXPROCS` 1, 969 to 890 at 2, on the sample), and the records age: at 256 pods the median age is about 300 ms at `GOMAXPROCS` 1 and about 150 ms at 2, and the 99th percentile 1.5 to 2.6 s and 0.9 to 1.2 s across the rounds.
+- In the cases that keep up, the test process used about 2 ms of CPU per completed scrape (1.88 to 2.46 ms across the rounds), close to M1's 1.9 ms per scrape in the benchmark. The fake engine used at most 0.13 of a core and was not the bottleneck.
+- The two payloads gave the same brackets. The payload's CPU per scrape was 1 to 5 % lower where the loop keeps up, and its saturated rates at `GOMAXPROCS` 2 were 3.5 to 6.6 % lower; every one of these differences lies inside the rounds' ranges, so 5 rounds do not resolve a difference between the payloads.
+- *No CPU quota.* `GOMAXPROCS` bounds the threads running Go code, not the process's CPU: a thread in a system call, the runtime's monitor thread and the network poller can add to it. Here, at `GOMAXPROCS` 1 and saturated, the process used 1.001 to 1.004 cores while a second CPU was free, so the excess was under half a percent of a core; at `GOMAXPROCS` 2 both pinned CPUs were nearly full. The plateau of 1.00 and 1.99 cores is the bound, not the loop's demand. The shipped gateway runs under a CFS quota of one CPU, which counts every thread and throttles within each period; neither the quota nor its throttling was emulated, and the loop ran alone, without the gateway's routing and proxy work on the same CPU.
+
+**How the numbers were checked**
+
+- Recomputed without the harness's code: M1's medians from `raw.txt` and every share, union, floor and stack depth with `go tool pprof` (go1.22.6) alone; item 3's estimate and "together" exactly from the integer counts and the capture's line reports; both M2 tables, every cell of 12 cases and 60 rounds, from `raw.jsonl`, with each line's arithmetic checked (cores, scrapes a second, target, reads). Everything agreed.
+- Privacy: the import's scan of every placed file passed; the machine reported `privacy: ok`.
+
 ## 2026-12-09 — M4 captured a second time, on a quiet laptop
 
 The first capture of M4 (entry below) began about 1.5 minutes after the kind node's start, on a busy laptop, with nothing about the host recorded by the capture. M4 was captured again under amendment E4 of `docs/design.md`, section 5.17. Capture: `bench/testdata/vllm-0.34-cpu-metrics-2/`; analysis: `results/scrape/m4-20865462-2/` (table `table.md`), at main `20865462`.
