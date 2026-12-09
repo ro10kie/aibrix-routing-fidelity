@@ -2,6 +2,45 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-09 — M1 on the rented machine: one scrape at the pin and at main
+
+M1 of `docs/design.md`, section 5.17 (with amendments E1 to E3), ran once on the rented machine. Results: `results/scrape/`; the table: `results/scrape/m1-table.md`; pin against main: `results/scrape/m1-compare.txt`.
+
+**Run**
+
+- Bundle from `11249a7`, started by `bench/vm/bootstrap.sh m1`; archive `rf-scrape-m1-20261209T195022Z.tar.gz` (sha256 `9d2b795e…c534`), imported by `uv run python -m harness.scrapeimport`. It finished on the first attempt.
+- Machine, as recorded: GCP `n2-standard-8`, `us-central1-a`, CPU platform Intel Ice Lake, `Intel(R) Xeon(R) CPU @ 2.60GHz` (family 6, model 106, stepping 6), 4 CPUs online, 1 thread per core, 31.4 GiB; Debian 12, `Linux 6.1.0-57-cloud-amd64 x86_64`, image `debian-cloud/debian-12-bookworm-v20261202`.
+- Toolchain: go1.22.6 `linux/amd64`, `CGO_ENABLED=0`, `-trimpath`. AIBrix fetched from the public repository at the pin `1d3b1b00` and at main `20865462`. Payload: upstream's sample, the same file at both commits.
+- Apt timers and unattended upgrades stopped for the run (all five units inactive). The wait for an idle machine took 2 min 45 s (19:51:57Z to 19:54:42Z) and ended `idle: ok`.
+- 10 rounds, 19:54:42Z to 19:56:07Z, alternating which commit ran first; each round ran the benchmark once at `-cpu=1,2,4`. 10 results per commit and `GOMAXPROCS`, 60 in all.
+- State lines at the start of each round and profile: 1-minute load 0.40 to 0.98, rising with the benchmark's own load; steal ticks 0 throughout; apt and dpkg processes 0 throughout.
+- Profiles at `-cpu=1`, 60 s each: 7,333 CPU samples under the worker at the pin and 7,666 at main, above the floor of 2,000. The cross-check against pprof agreed for every group function; no stack outside the worker reached the depth of E3 (c = 0 in all four profiles; deepest stack 30 frames on CPU, 19 on the heap).
+
+**What the table shows** (`GOMAXPROCS` 1 unless stated)
+
+- *Per scrape, the pin:* 1,679.5 µs, 536.1 KiB, 11,723 allocations; at 2 and 4, 1,490.4 and 1,441.2 µs. The intervals of the median are 0 to 1 %.
+- *Per scrape, main:* 1,905.0 µs, 610.3 KiB, 13,530 allocations. Against the pin (`benchstat`, n = 10, p = 0.000 in every row): +13.4 % time, +13.8 % bytes, +15.4 % allocations at `GOMAXPROCS` 1, and the same within a point at 2 and 4.
+- *Against upstream's numbers (#3455, another machine):* 11,723 allocations against 11,720; 548,998 bytes against "535 KB", which is 547,840 if KiB. The time is not compared across machines.
+- *Shares of the worker at the pin* (CPU samples / allocated bytes): item 1, the bucket bounds as text, 15.4 / 14.1 %; item 2, the label sets, 6.2 / 10.2 %; parsing (item 3) 66.4 / 61.0 %; item 4, the engine merge, 2.8 / 5.8 %; the fetch 0.8 / 0.4 %; the rest 8.3 / 8.4 %. At main: 15.3 / 13.8, 5.9 / 9.4, 66.0 / 61.8, 3.1 / 5.9, 0.7 / 0.3 and 9.0 / 8.7 %.
+- The worker held 83.1 % of all CPU samples at the pin (83.7 % at main) and 99.3 % of the allocated bytes (99.4 %). `parseFamilies` was 55.2 % of all CPU samples at the pin; the 64 % of section 5.17 is arithmetic on upstream's times, a different denominator, and is not compared.
+- By S-F (b) as applied in E2, items 1 and 2 reach 5 % on both measures and item 4 on bytes only; the three together hold 24.5 % of the CPU samples and 30.2 % of the bytes at the pin (24.3 and 29.1 % at main). Item 3 waits for M4's estimate. No verdict is marked not robust to cut stacks. Whether an issue is drafted is not decided here.
+
+**How the numbers were checked**
+
+- Recomputed without the harness's own code: the medians from `raw.txt`, and every share, the union, the focus's part, the floor and the stack depths from `go tool pprof` (go1.22.6) with focus and ignore expressions. Every figure in the table and in `m1-compare.txt` agreed. One note: main's allocations at `GOMAXPROCS` 1 have a median of 13,529.5 (five results of 13,529 and five of 13,530), printed 13,530.
+- The difference between the commits, by source and profile: #3790 (`f725b035`) adds two histograms to every scrape (`InterTokenLatencySeconds`, `RequestTimePerOutputTokenSeconds`), whose two families are in the sample, so the parser keeps 351 lines and 35,751 bytes in place of 303 and 30,257. Parsing costs the same per byte at both commits (25.9 and 26.1 ns a byte in the profiles); the growth is the extra input, and most of the rest is the conversion and export of the two histograms and their one-minute means. A laptop ablation of main without #3790's additions to the worker matched the pin in bytes and allocations and in time within noise (not a result; another machine and toolchain).
+- The 60 s profiles show a larger difference than the 1 s rounds (+249 µs against +225 µs a scrape): `cleanupOldSnapshots` rebuilds the one-minute history on every call and the history grows over a longer run. The shares come from the profiles and the times from the rounds, as the protocol says.
+- Privacy: every file under `results/scrape/` (profiles read as decompressed bytes and as their string tables) was searched for the laptop's user and host names, the git identity, `/Users/`, `/home/`, `/root`, `/var/folders/`, `/private/`, `/tmp/`, `/opt/scrape-bench`, `.internal`, `metadata.google`, `projects/<digits>`, IPv4 addresses, the OS Login name form and `scrape-bench`: no hit. The machine's own identity strings are not recorded in the archive; the machine scanned for them before packing and reported `privacy: ok`.
+
+**Found on the way**
+
+- Every state line on the machine printed pgrep's warning that a pattern longer than 15 characters matches nothing. In procps-ng 4.0.2 the warning is printed only after a search has found 0 (`src/pgrep.c`, lines 759-761), and with the real pgrep 4.0.2 the pattern counted 0, 1, 2 and 5 processes as planted. So the recorded counts of 0 are measurements. The count now uses one name a call (`605d21f`); the M1 bundle ran with the old one.
+- The laptop's final scan has no pattern for IPv4 addresses and checks the machine's identity by value only through an optional file; the scan above covered both by hand.
+
+**Next**
+
+- M4's capture on the kind cluster, then M1 on the captured payload and item 3's estimate; M2. Each on its own go-ahead. What follows from this table is the owner's decision.
+
 ## 2026-12-09 — Measurement code for the scrape path: M1, M2 and M4
 
 The protocol of `docs/design.md`, section 5.17, now has code: M1 (one scrape), M2 (the refresh loop against the number of pods) and M4 (how much of a scrape changes). Nothing that counts has run. M1 and M2 run on a rented `linux/amd64` machine (amendment E1); M4's capture needs the kind cluster. Each run waits for its own go-ahead.
@@ -36,7 +75,7 @@ The protocol of `docs/design.md`, section 5.17, now has code: M1 (one scrape), M
 - Go: `go vet` and `go test -c` at both commits, for `darwin/arm64` and `linux/amd64`; the tests that need no opt-in pass.
 - End-to-end smokes on the laptop: a bundle from a throwaway clone, the bootstrap's own functions against a stand-in metadata server, the M1 runner at both commits, and the import of an archive. The import refuses a laptop archive (its `go:` line says `darwin/arm64`); it ran to the end only on a copy edited to carry the `linux/arm64` profiles.
 - The bootstrap's Linux branches (GNU tar, GNU grep, bash 5.2, `/proc`, detaching and the status command) ran in an offline Debian 12 container on the laptop, with stand-ins for sudo, systemctl, pgrep and the metadata server.
-- The families the gateway reads, printed by compiling the two Go tests: 39 at the pin and 41 at main, of which 23 and 25 are in upstream's sample, keeping 30,257 and 35,751 of its 62,725 bytes. 23 is the number #3455 gives.
+- The families the gateway reads, printed by compiling the two Go tests: 37 raw families at the pin and 39 at main (with `sglang:max_total_num_tokens`, which `rawFamiliesToParse` always adds), from 39 and 41 counter, gauge and histogram metric names. 23 and 25 of them are in upstream's sample, keeping 30,257 and 35,751 of its 62,725 bytes. 23 is the number #3455 gives. *Corrected on 2026-12-09:* this line first gave 39 and 41 as the families; those are the metric names.
 
 **Found and fixed while building**
 

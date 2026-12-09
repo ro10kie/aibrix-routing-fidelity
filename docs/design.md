@@ -1695,7 +1695,7 @@ Recommendation: (a).
 
 ### 5.17 The optimisation item: the metric scrape path, and its protocol
 
-Status: **confirmed on 2026-12-09: S-A (c) for M1 and (b) for M2 and M4; S-B (b); S-C (b); S-D (a); S-E (c), changed to (b) the same day (amendment E1); S-F (b); amendments E2 and E3, confirmed the same day.** The item "one or two measured optimisations" of section 2. M3 is decided after M2's result, and its protocol is confirmed on its own. Nothing has run.
+Status: **confirmed on 2026-12-09: S-A (c) for M1 and (b) for M2 and M4; S-B (b); S-C (b); S-D (a); S-E (c), changed to (b) the same day (amendment E1); S-F (b); amendments E2 and E3, confirmed the same day. M1 run on 2026-12-09 at the pin and at main on the rented machine** (`results/scrape/m1-table.md`, `WORKLOG.md`). The item "one or two measured optimisations" of section 2. M3 is decided after M2's result, and its protocol is confirmed on its own. M2 and M4 have not run.
 
 **The choice of path.** *Decided on 2026-12-09:* the optimisation is looked for on the gateway's metric scrape path, and it gets an issue of its own. The candidates were read at the pin `1d3b1b00` and searched for in upstream's issues and pull requests on 2026-12-09.
 
