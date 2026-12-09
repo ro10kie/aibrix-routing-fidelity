@@ -146,13 +146,13 @@ if [ "$M" = session ]; then
       m2-sample)
         HAS_M2=1
         line="m2 none"
-        text="M2 on upstream's sample, engine encoding $ENCODING, into m2-$MAIN8: about $M2_BUILD_MIN min of build and $M2_MIN min of cases, plus $WAIT"
+        text="M2 on upstream's sample, engine encoding ${ENCODING:-plain}, into m2-$MAIN8: about $M2_BUILD_MIN min of build and $M2_MIN min of cases, plus $WAIT"
         WORK_MIN=$((WORK_MIN + M2_MIN + M2_BUILD_MIN))
         ;;
       m2-payload)
         HAS_M2=1
         line="m2 $PAYLOAD"
-        text="M2 on the captured payload $BASE, engine encoding $ENCODING, into m2-$MAIN8-$BASE: about $M2_BUILD_MIN min of build and $M2_MIN min of cases, plus $WAIT"
+        text="M2 on the captured payload $BASE, engine encoding ${ENCODING:-plain}, into m2-$MAIN8-$BASE: about $M2_BUILD_MIN min of build and $M2_MIN min of cases, plus $WAIT"
         WORK_MIN=$((WORK_MIN + M2_MIN + M2_BUILD_MIN))
         ;;
       *)
