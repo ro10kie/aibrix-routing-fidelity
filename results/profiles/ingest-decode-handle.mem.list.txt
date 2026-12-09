@@ -1,0 +1,388 @@
+Total: 35.31GB
+ROUTINE ======================== github.com/vllm-project/aibrix/pkg/cache/kvcache.DecodeEventBatch in github.com/vllm-project/aibrix/pkg/cache/kvcache/msgpack_decoder.go
+      56MB    29.53GB (flat, cum) 83.65% of Total
+         .          .     39:func DecodeEventBatch(
+         .          .     40:	data []byte,
+         .          .     41:	modelName string,
+         .          .     42:	podName string,
+         .          .     43:) (*EventBatch, error) {
+      56MB       56MB     44:	var raw interface{}
+         .    20.50GB     45:	if err := msgpack.Unmarshal(data, &raw); err != nil {
+         .          .     46:		return nil, fmt.Errorf("failed to unmarshal event batch: %w", err)
+         .          .     47:	}
+         .          .     48:
+         .          .     49:	switch v := raw.(type) {
+         .          .     50:	case map[string]interface{}:
+         .          .     51:		// A single map-encoded event
+         .          .     52:		evt, err := parseEventMap(v)
+         .          .     53:		if err != nil {
+         .          .     54:			return nil, fmt.Errorf("failed to parse map event: %w", err)
+         .          .     55:		}
+         .          .     56:		ts := time.Now().UTC()
+         .          .     57:		applyBatchMetadata(evt, ts, modelName, podName)
+         .          .     58:		return &EventBatch{
+         .          .     59:			Timestamp: ts,
+         .          .     60:			Events:    []KVEvent{evt},
+         .          .     61:		}, nil
+         .          .     62:
+         .          .     63:	case []interface{}:
+         .     8.98GB     64:		return decodeEventArray(v, modelName, podName)
+         .          .     65:
+         .          .     66:	default:
+         .          .     67:		return nil, fmt.Errorf("unexpected event payload type: %T", raw)
+         .          .     68:	}
+         .          .     69:}
+ROUTINE ======================== github.com/vllm-project/aibrix/pkg/cache/kvcache.convertTokenIDs in github.com/vllm-project/aibrix/pkg/cache/kvcache/msgpack_decoder.go
+  193.02MB     3.71GB (flat, cum) 10.51% of Total
+         .          .    766:func convertTokenIDs(tokenIDs []uint32, blockSize int) ([][]byte, error) {
+         .          .    767:	if len(tokenIDs) == 0 {
+         .          .    768:		return [][]byte{}, nil
+         .          .    769:	}
+         .          .    770:
+         .          .    771:	if blockSize <= 0 {
+         .          .    772:		return nil, fmt.Errorf("blockSize must be > 0, got %d", blockSize)
+         .          .    773:	}
+         .          .    774:	if len(tokenIDs)%blockSize != 0 {
+         .          .    775:		return nil, fmt.Errorf(
+         .          .    776:			"tokenIDs len=%d not divisible by blockSize=%d",
+         .          .    777:			len(tokenIDs), blockSize,
+         .          .    778:		)
+         .          .    779:	}
+         .          .    780:
+         .          .    781:	numBlocks := len(tokenIDs) / blockSize
+  193.02MB   193.02MB    782:	result := make([][]byte, numBlocks)
+         .          .    783:
+         .          .    784:	for i := 0; i < numBlocks; i++ {
+         .          .    785:		start := i * blockSize
+         .          .    786:		end := start + blockSize
+         .     3.52GB    787:		result[i] = tokenIDsToBytes(tokenIDs[start:end])
+         .          .    788:	}
+         .          .    789:	return result, nil
+         .          .    790:}
+         .          .    791:
+         .          .    792:// tokenIDsToBytes converts slice of uint32 to big-endian []byte.
+ROUTINE ======================== github.com/vllm-project/aibrix/pkg/cache/kvcache.decodeBatchArray in github.com/vllm-project/aibrix/pkg/cache/kvcache/msgpack_decoder.go
+  258.51MB     8.98GB (flat, cum) 25.44% of Total
+         .          .    102:func decodeBatchArray(arr []interface{}, modelName, podName string) (*EventBatch, error) {
+         .          .    103:	// if size of rawBatch is 3, the third element is the data parallel rank
+         .          .    104:	// data_parallel_rank is not used in aibrix now
+         .          .    105:	if len(arr) == 3 {
+         .          .    106:		if data_parallel_rank, err := parseInt(arr[2]); err != nil {
+         .          .    107:			return nil, fmt.Errorf("data_parallel_rank is not an int: %T", arr[2])
+         .          .    108:		} else {
+   54.50MB    54.50MB    109:			klog.V(4).Infof("event has data_parallel_rank: %d", data_parallel_rank)
+         .          .    110:		}
+         .          .    111:	} else if len(arr) != 2 {
+         .          .    112:		return nil, fmt.Errorf("expected 2 elements in batch (ts, events), got %d", len(arr))
+         .          .    113:	}
+         .          .    114:
+         .          .    115:	// 0: batch timestamp
+         .          .    116:	tsFloat, ok := arr[0].(float64)
+         .          .    117:	if !ok {
+         .          .    118:		return nil, fmt.Errorf("invalid batch timestamp type: %T", arr[0])
+         .          .    119:	}
+         .          .    120:	batchTS := time.Unix(int64(tsFloat), int64((tsFloat-float64(int64(tsFloat)))*1e9)).UTC()
+         .          .    121:
+         .          .    122:	// 1: events array
+         .          .    123:	eventsRaw, ok := arr[1].([]interface{})
+         .          .    124:	if !ok {
+         .          .    125:		return nil, fmt.Errorf("expected events array, got %T", arr[1])
+         .          .    126:	}
+         .          .    127:
+  150.51MB   150.51MB    128:	batch := &EventBatch{
+         .          .    129:		Timestamp: batchTS,
+   53.50MB    53.50MB    130:		Events:    make([]KVEvent, 0, len(eventsRaw)),
+         .          .    131:	}
+         .          .    132:
+         .          .    133:	for i, raw := range eventsRaw {
+         .          .    134:		var evt KVEvent
+         .          .    135:		var err error
+         .          .    136:		switch e := raw.(type) {
+         .          .    137:		case []interface{}:
+         .          .    138:			evt, err = parseEventArray(e)
+         .          .    139:		case map[string]interface{}:
+         .     8.73GB    140:			evt, err = parseEventMap(e)
+         .          .    141:		default:
+         .          .    142:			return nil, fmt.Errorf("event %d: expected msgpack array or map, got %T", i, raw)
+         .          .    143:		}
+         .          .    144:		if err != nil {
+         .          .    145:			return nil, fmt.Errorf("event %d: %w", i, err)
+ROUTINE ======================== github.com/vllm-project/aibrix/pkg/cache/kvcache.decodeEventArray in github.com/vllm-project/aibrix/pkg/cache/kvcache/msgpack_decoder.go
+         0     8.98GB (flat, cum) 25.44% of Total
+         .          .     73:func decodeEventArray(arr []interface{}, modelName, podName string) (*EventBatch, error) {
+         .          .     74:	if len(arr) == 0 {
+         .          .     75:		return nil, fmt.Errorf("empty event array payload")
+         .          .     76:	}
+         .          .     77:
+         .          .     78:	switch arr[0].(type) {
+         .          .     79:	case string:
+         .          .     80:		// Single event: [tag, fields...]
+         .          .     81:		evt, err := parseEventArray(arr)
+         .          .     82:		if err != nil {
+         .          .     83:			return nil, fmt.Errorf("failed to parse single event: %w", err)
+         .          .     84:		}
+         .          .     85:		ts := time.Now().UTC()
+         .          .     86:		applyBatchMetadata(evt, ts, modelName, podName)
+         .          .     87:		return &EventBatch{
+         .          .     88:			Timestamp: ts,
+         .          .     89:			Events:    []KVEvent{evt},
+         .          .     90:		}, nil
+         .          .     91:
+         .          .     92:	case float64, float32, int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64:
+         .          .     93:		// Batch: [ts, events] (+ optional data_parallel_rank)
+         .     8.98GB     94:		return decodeBatchArray(arr, modelName, podName)
+         .          .     95:
+         .          .     96:	default:
+         .          .     97:		return nil, fmt.Errorf("unexpected first element type in event payload: %T", arr[0])
+         .          .     98:	}
+         .          .     99:}
+ROUTINE ======================== github.com/vllm-project/aibrix/pkg/cache/kvcache.parseBlockStored in github.com/vllm-project/aibrix/pkg/cache/kvcache/msgpack_decoder.go
+    4.63GB     8.73GB (flat, cum) 24.72% of Total
+         .          .    261:func parseBlockStored(fields eventFields) (KVEvent, error) {
+         .          .    262:	v, _ := fields("block_hashes", 1)
+         .    79.50MB    263:	blockHashes, err := toBlockHashSlice(v)
+         .          .    264:	if err != nil {
+         .          .    265:		return nil, fmt.Errorf("invalid block_hashes: %w", err)
+         .          .    266:	}
+         .          .    267:
+         .          .    268:	v, _ = fields("parent_block_hash", 2)
+         .          .    269:	parentHash, err := toBlockHashPtr(v)
+         .          .    270:	if err != nil {
+         .          .    271:		return nil, fmt.Errorf("invalid parent_block_hash: %w", err)
+         .          .    272:	}
+         .          .    273:
+         .          .    274:	v, _ = fields("token_ids", 3)
+         .          .    275:	rawTokenIDs, ok := v.([]interface{})
+         .          .    276:	if !ok {
+         .          .    277:		return nil, fmt.Errorf("invalid token_ids type: %T", v)
+         .          .    278:	}
+         .          .    279:
+         .          .    280:	v, _ = fields("block_size", 4)
+         .          .    281:	blockSize, err := parseInt(v)
+         .          .    282:	if err != nil {
+         .          .    283:		return nil, fmt.Errorf("invalid block_size: %w", err)
+         .          .    284:	}
+         .          .    285:
+         .          .    286:	// Flatten tokenIDs into []uint32
+    3.56GB     3.56GB    287:	tokenIDs := make([]uint32, len(rawTokenIDs))
+         .          .    288:	for i, v := range rawTokenIDs {
+         .          .    289:		// SGLang with EAGLE keys its radix tree by bigrams and sends each
+         .          .    290:		// position as [token, next token].
+         .          .    291:		if pair, ok := v.([]interface{}); ok && len(pair) == 2 {
+         .          .    292:			v = pair[0]
+         .          .    293:		}
+         .          .    294:		n, err := parseUint32(v)
+         .          .    295:		if err != nil {
+         .          .    296:			return nil, fmt.Errorf("token_ids[%d]: %w", i, err)
+         .          .    297:		}
+         .          .    298:		tokenIDs[i] = n
+         .          .    299:	}
+         .          .    300:
+         .          .    301:	// Convert directly to [][]byte grouped by blockSize
+         .     3.71GB    302:	tokens, err := convertTokenIDs(tokenIDs, blockSize)
+         .          .    303:	if err != nil {
+         .          .    304:		return nil, err
+         .          .    305:	}
+         .          .    306:
+  665.63MB   665.63MB    307:	ev := &BlockStoredEvent{
+         .          .    308:		Type:            EventTypeBlockStored,
+         .          .    309:		BlockHashes:     blockHashes,
+         .          .    310:		ParentBlockHash: parentHash,
+         .          .    311:		TokenIDs:        tokens,
+         .          .    312:	}
+         .          .    313:
+         .   321.52MB    314:	err = setOptionalFields(fields, []optionalField{
+   50.50MB    50.50MB    315:		{"lora_id", 5, func(v any) (err error) { ev.LoraID, err = toInt64Ptr(v); return }},
+      59MB       59MB    316:		{"medium", 6, func(v any) (err error) { ev.Medium, err = toStringPtr(v); return }},
+      56MB       56MB    317:		{"lora_name", 7, func(v any) (err error) { ev.LoraName, err = toStringPtr(v); return }},
+   56.50MB    56.50MB    318:		{"extra_keys", 8, func(v any) (err error) { ev.ExtraKeys, err = toExtraKeys(v); return }},
+      46MB       46MB    319:		{"group_idx", 9, func(v any) (err error) { ev.GroupIdx, err = toInt64Ptr(v); return }},
+      51MB       51MB    320:		{"kv_cache_spec_kind", 10, func(v any) (err error) { ev.KVCacheSpecKind, err = toStringPtr(v); return }},
+   58.50MB    58.50MB    321:		{"kv_cache_spec_sliding_window", 11, func(v any) (err error) {
+         .          .    322:			ev.KVCacheSpecSlidingWindow, err = toInt64Ptr(v)
+         .          .    323:			return
+         .          .    324:		}},
+      53MB       53MB    325:		{"locality", 12, func(v any) (err error) { ev.Locality, err = toStringPtr(v); return }},
+         .          .    326:	})
+         .          .    327:	if err != nil {
+         .          .    328:		return nil, err
+         .          .    329:	}
+         .          .    330:
+ROUTINE ======================== github.com/vllm-project/aibrix/pkg/cache/kvcache.parseEventMap in github.com/vllm-project/aibrix/pkg/cache/kvcache/msgpack_decoder.go
+         0     8.73GB (flat, cum) 24.72% of Total
+         .          .    186:func parseEventMap(m map[string]interface{}) (KVEvent, error) {
+         .          .    187:	rawTag, ok := m["type"]
+         .          .    188:	if !ok {
+         .          .    189:		return nil, fmt.Errorf("map event missing 'type' key")
+         .          .    190:	}
+         .          .    191:	tagStr, ok := rawTag.(string)
+         .          .    192:	if !ok {
+         .          .    193:		return nil, fmt.Errorf("event tag not string: %T", rawTag)
+         .          .    194:	}
+         .          .    195:
+         .     8.73GB    196:	return parseEvent(EventType(tagStr), mapFields(m))
+         .          .    197:}
+         .          .    198:
+         .          .    199:// eventFields returns an event field by its name in map-encoded events or by
+         .          .    200:// its position after the type tag in array-encoded ones, and whether the event
+         .          .    201:// has it. msgspec omit_defaults may drop trailing or default fields, so
+ROUTINE ======================== github.com/vllm-project/aibrix/pkg/kvevent.(*eventHandler).HandleEvent in github.com/vllm-project/aibrix/pkg/kvevent/handler.go
+         0     5.77GB (flat, cum) 16.35% of Total
+         .          .     39:func (h *eventHandler) HandleEvent(event kvcache.KVEvent) error {
+         .          .     40:	// Check if manager is stopped before using its context
+         .          .     41:	h.manager.mu.RLock()
+         .          .     42:	stopped := h.manager.stopped
+         .          .     43:	h.manager.mu.RUnlock()
+         .          .     44:
+         .          .     45:	if stopped {
+         .          .     46:		return ErrManagerStopped
+         .          .     47:	}
+         .          .     48:
+         .          .     49:	// Create context with timeout
+         .          .     50:	// Use 10s timeout for event processing as sync indexer operations
+         .          .     51:	// may involve Redis calls and network I/O under high load
+         .   773.11MB     52:	ctx, cancel := context.WithTimeout(h.manager.ctx, 10*time.Second)
+         .          .     53:	defer cancel()
+         .          .     54:
+         .          .     55:	switch e := event.(type) {
+         .          .     56:	case *kvcache.BlockStoredEvent:
+         .     5.02GB     57:		return h.handleBlockStored(ctx, e)
+         .          .     58:	case *kvcache.BlockRemovedEvent:
+         .          .     59:		return h.handleBlockRemoved(ctx, e)
+         .          .     60:	case *kvcache.AllBlocksClearedEvent:
+         .          .     61:		return h.handleAllBlocksCleared(ctx, e)
+         .          .     62:	default:
+ROUTINE ======================== github.com/vllm-project/aibrix/pkg/kvevent_test.(*ingestPath).pass in github.com/vllm-project/aibrix/pkg/kvevent/ingest_bench_test.go
+         0    35.31GB (flat, cum)   100% of Total
+         .          .    128:func (p *ingestPath) pass(tb testing.TB, batches [][]byte) {
+         .          .    129:	for i, data := range batches {
+         .    29.53GB    130:		batch, err := kvcache.DecodeEventBatch(data, ingestModel, ingestPodKey)
+         .          .    131:		if err != nil {
+         .          .    132:			tb.Fatalf("batch %d: %v", i, err)
+         .          .    133:		}
+         .          .    134:		for _, e := range batch.Events {
+         .          .    135:			start := time.Now()
+         .     5.77GB    136:			if err := p.handler.HandleEvent(e); err != nil {
+         .          .    137:				tb.Fatalf("batch %d: %T: %v", i, e, err)
+         .          .    138:			}
+         .          .    139:			p.metrics.RecordEventProcessingLatency(time.Since(start))
+         .          .    140:			p.metrics.IncrementEventCount(string(e.GetType()))
+         .          .    141:		}
+ROUTINE ======================== github.com/vllm-project/aibrix/pkg/utils/syncprefixcacheindexer.(*SyncPrefixHashTable).ProcessBlockStored in github.com/vllm-project/aibrix/pkg/utils/syncprefixcacheindexer/sync_hash.go
+  795.85MB     4.54GB (flat, cum) 12.86% of Total
+         .          .    329:func (s *SyncPrefixHashTable) ProcessBlockStored(event BlockStored) error {
+         .          .    330:	// Validate input
+         .          .    331:	if len(event.BlockHashes) == 0 {
+         .          .    332:		return nil
+         .          .    333:	}
+         .          .    334:	if len(event.BlockHashes) != len(event.Tokens) {
+         .          .    335:		return fmt.Errorf("block hashes and tokens length mismatch: %d vs %d", len(event.BlockHashes), len(event.Tokens))
+         .          .    336:	}
+         .          .    337:
+         .          .    338:	ctx := ModelContext{
+         .          .    339:		ModelName: event.ModelName,
+         .          .    340:		LoraID:    event.LoraID,
+         .          .    341:	}
+         .          .    342:	if event.LoraName != "" {
+         .          .    343:		ctx.LoraID = LoraIDFromName(event.LoraName)
+         .          .    344:	}
+         .          .    345:
+         .          .    346:	// Get or create context data
+         .   102.51MB    347:	contextData := s.getOrCreateContextData(ctx)
+         .          .    348:
+         .          .    349:	// First, acquire mapping lock to check what needs to be done
+         .          .    350:	contextData.mappingMu.Lock()
+         .          .    351:	defer contextData.mappingMu.Unlock()
+         .          .    352:
+         .          .    353:	// Eviction marks the context before snapshotting its block mappings.
+         .          .    354:	// A late store must not add reverse-index entries after that snapshot;
+         .          .    355:	// the context will be deleted, leaving those entries without an owner.
+         .          .    356:	if contextData.markedForEviction.Load() {
+         .          .    357:		klog.V(4).InfoS("Skipping block stored event for evicted context",
+         .          .    358:			"model", ctx.ModelName, "loraID", ctx.LoraID, "blocks", len(event.BlockHashes))
+         .          .    359:		return nil
+         .          .    360:	}
+         .          .    361:
+         .          .    362:	// Only GPU blocks set the size: offload tiers can use larger chunks. Partial-block
+         .          .    363:	// events (vLLM hybrid models) carry a single short block, so a multi-block
+         .          .    364:	// event's size wins, and the smaller one if groups differ. Until then the
+         .          .    365:	// longest single block wins, as a partial block is never the longer one.
+         .          .    366:	if size := int64(len(event.Tokens[0])); size > 0 && (event.Medium == "" || event.Medium == MediumGPU) {
+         .          .    367:		current := contextData.blockSize.Load()
+         .          .    368:		multi := len(event.Tokens) > 1
+         .          .    369:		fromMulti := contextData.blockSizeFromMulti
+         .          .    370:		if current == 0 || (multi && (!fromMulti || size < current)) || (!multi && !fromMulti && size > current) {
+         .          .    371:			contextData.blockSize.Store(size)
+         .          .    372:			contextData.blockSizeFromMulti = fromMulti || multi
+         .          .    373:			// Prefixes added with the old size can't match any more; eviction drops them.
+         .          .    374:			if size != current {
+      27MB   133.03MB    375:				klog.InfoS("sync prefix index uses the engine block size", "model", event.ModelName,
+       1MB        1MB    376:					"lora_id", event.LoraID, "block_size_bytes", size, "configured_bytes", s.blockSize)
+         .          .    377:			}
+         .          .    378:		}
+         .          .    379:	}
+         .          .    380:
+         .          .    381:	hashMapping := contextData.hashMapping
+         .          .    382:	prefixUpdates := make([]struct {
+         .          .    383:		hash uint64
+         .          .    384:		pod  string
+         .          .    385:	}, 0)
+         .          .    386:
+         .          .    387:	// ParentBlockHash is the parent of the first block only; each later block
+         .          .    388:	// chains from the one before it, matching GetPrefixHashes.
+         .          .    389:	parentAibrixHash := s.seed
+         .          .    390:	if event.ParentBlockHash != nil {
+         .          .    391:		ph, exists := hashMapping.engineToAibrix[*event.ParentBlockHash]
+         .          .    392:		if !exists {
+         .          .    393:			// Chaining from the seed would index this suffix as a full prefix, so skip it.
+         .          .    394:			klog.Warningf("block stored event has unknown parent, skipping: model=%s, lora_id=%d, parent=%d, blocks=%d",
+         .          .    395:				event.ModelName, event.LoraID, *event.ParentBlockHash, len(event.BlockHashes))
+         .          .    396:			return nil
+         .          .    397:		}
+         .          .    398:		parentAibrixHash = ph
+         .          .    399:	}
+         .          .    400:
+         .          .    401:	for i, engineBlockHash := range event.BlockHashes {
+         .          .    402:		// Check if already exists (idempotent)
+         .          .    403:		if existingHash, exists := hashMapping.engineToAibrix[engineBlockHash]; exists {
+         .          .    404:			// Just need to update pod info
+         .          .    405:			prefixUpdates = append(prefixUpdates, struct {
+         .          .    406:				hash uint64
+         .          .    407:				pod  string
+         .          .    408:			}{existingHash, event.SourcePod})
+         .          .    409:			parentAibrixHash = existingHash
+         .          .    410:			continue
+         .          .    411:		}
+         .          .    412:
+         .          .    413:		// Compute AIBrix hash
+         .          .    414:		blockTokens := s.getBlockTokens(event, i)
+         .          .    415:		aibrixHash := s.computeHash(parentAibrixHash, blockTokens)
+         .          .    416:		parentAibrixHash = aibrixHash
+         .          .    417:
+         .          .    418:		// Store mapping
+  452.32MB   452.32MB    419:		hashMapping.engineToAibrix[engineBlockHash] = aibrixHash
+         .          .    420:
+         .          .    421:		// Need to update prefix cache
+  315.53MB   315.53MB    422:		prefixUpdates = append(prefixUpdates, struct {
+         .          .    423:			hash uint64
+         .          .    424:			pod  string
+         .          .    425:		}{aibrixHash, event.SourcePod})
+         .          .    426:
+         .          .    427:		// Update reverse index
+         .     1.08GB    428:		s.updateBlockIndex(engineBlockHash, ctx, true)
+         .          .    429:	}
+         .          .    430:
+         .          .    431:	// Now update prefix store if needed
+         .          .    432:	if len(prefixUpdates) > 0 {
+         .          .    433:		contextData.prefixMu.Lock()
+         .          .    434:		defer contextData.prefixMu.Unlock()
+         .          .    435:
+         .          .    436:		prefixStore := contextData.prefixStore
+         .          .    437:		tier := tierBit(event.Medium, event.GroupIdx)
+         .          .    438:		for _, update := range prefixUpdates {
+         .     2.48GB    439:			s.addPrefixToPodLocked(prefixStore, update.hash, update.pod, tier)
+         .          .    440:		}
+         .          .    441:		// A context fed only by KV events (no AddPrefix/MatchPrefix caller)
+         .          .    442:		// still needs its own lastAccess refreshed, or enforceContextLimit
+         .          .    443:		// ranks it as idle since creation and evicts it first regardless of
+         .          .    444:		// how much real traffic it is carrying.

@@ -1620,7 +1620,7 @@ Status: **confirmed on 2026-12-08: Q-A (a), Q-B (a); amendments C1 to C5. Run on
 
 - Profiles are taken from benchmarks, with `-cpuprofile` and `-memprofile`, one benchmark case per profile. Each case runs long enough for at least 1,000 CPU samples (`-benchtime`, about 10 s at pprof's 100 Hz). *As run:* the script checks the whole profile's samples, not those under C1's focus function. Under it the `ProcessBlockStored` case had 570 (5.70 s); every other case had 1,448 or more.
 - The toolchain and the export are those of section 5.15: go1.22.6 with external linking, the pin exported with `git archive`, the kind node stopped, on AC power.
-- The profiles are read with `go tool pprof -top -cum` and `-list`. *As run:* no `-list` report was made; the judgements rest on the `-top` reports and on reading the source at the pin. The profile files and the text reports are committed under `results/profiles/`.
+- The profiles are read with `go tool pprof -top -cum` and `-list`. *As run:* no `-list` report was made with the run; the judgements of the run rest on the `-top` reports and on reading the source at the pin. The line-level reports were made afterwards, on 2026-12-08, from the committed profiles by `bench/list-profiles.sh` (C5). The profile files and the text reports are committed under `results/profiles/`.
 - *Routing cases* (with the size patch of section 5.15):
   - `FleetRouting_Full`, least-request and prefix-cache, at 64 pods (the largest fleet the default path scores in full) and at 4,096;
   - `CandidateSelection_ByK` `e2e` K=64, both strategies, at 4,096;
@@ -1691,7 +1691,7 @@ Recommendation: (a).
 - *C5. Run settings.*
   - `-benchtime 20s`, and the script stops if a CPU profile holds less than 10 s of samples (1,000).
   - Binaries are built with `-trimpath`, and the script checks that no profile names a local path before they are committed.
-  - Line-level reports (`-list`) are made against a fresh export of the pin with `-source_path`. *As run:* none was made (see Method).
+  - Line-level reports (`-list`) are made against a fresh export of the pin with `-source_path`. *As run:* none with the run; made afterwards from the committed profiles by `bench/list-profiles.sh`, against an export of the pin with the size patch and the ingestion benchmark, under each case's focus (see Method).
 
 ## 6. Risks
 

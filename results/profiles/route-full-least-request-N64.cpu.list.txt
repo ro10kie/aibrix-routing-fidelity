@@ -1,0 +1,193 @@
+Total: 19.10s
+ROUTINE ======================== github.com/vllm-project/aibrix/pkg/cache.(*Store).GetMetricRecordByPod in github.com/vllm-project/aibrix/pkg/cache/cache_impl.go
+      70ms      1.67s (flat, cum)  8.74% of Total
+         .          .    174:func (c *Store) GetMetricRecordByPod(podName, podNamespace, metricName string) (MetricRecord, error) {
+         .      300ms    175:	key := utils.GeneratePodKey(podNamespace, podName)
+         .      670ms    176:	metaPod, ok := c.metaPods.Load(key)
+         .          .    177:	if !ok {
+         .          .    178:		return MetricRecord{}, fmt.Errorf("key does not exist in the cache: %s", key)
+         .          .    179:	}
+         .          .    180:
+      70ms      700ms    181:	return c.getPodMetricImpl(podName, &metaPod.Metrics, metricName)
+         .          .    182:}
+         .          .    183:
+         .          .    184:// GetMetricValueByPodModel retrieves metric value for Pod-Model combination
+         .          .    185:// Parameters:
+         .          .    186://
+ROUTINE ======================== github.com/vllm-project/aibrix/pkg/cache.(*Store).GetMetricRecordByPodModel in github.com/vllm-project/aibrix/pkg/cache/cache_impl.go
+      80ms      2.08s (flat, cum) 10.89% of Total
+      30ms       30ms    202:func (c *Store) GetMetricRecordByPodModel(podName, podNamespace, modelName, metricName string) (MetricRecord, error) {
+         .      210ms    203:	key := utils.GeneratePodKey(podNamespace, podName)
+      10ms      590ms    204:	metaPod, ok := c.metaPods.Load(key)
+         .          .    205:	if !ok {
+         .          .    206:		return MetricRecord{}, fmt.Errorf("key does not exist in the cache: %s", key)
+         .          .    207:	}
+         .          .    208:
+      40ms      1.25s    209:	return c.getPodMetricImpl(podName, metaPod.modelMetricStore(modelName), c.getPodModelMetricName(modelName, metricName))
+         .          .    210:}
+         .          .    211:
+         .          .    212:// AdmitPodRunningRequest is the hard-cap counterpart of GetPodRunningRequests: instead of
+         .          .    213:// just reading the live cross-gateway running-request count, it uses Redis to atomically
+         .          .    214:// check that count against limit and, only if still under it, includes this request's own
+ROUTINE ======================== github.com/vllm-project/aibrix/pkg/cache.(*Store).GetPodsReadySince in github.com/vllm-project/aibrix/pkg/cache/cache_impl.go
+      30ms      1.37s (flat, cum)  7.17% of Total
+         .          .    360:func (c *Store) GetPodsReadySince(pods []*v1.Pod) (map[string]int64, error) {
+         .       80ms    361:	result := make(map[string]int64, len(pods))
+      10ms       10ms    362:	for _, pod := range pods {
+         .          .    363:		if pod == nil {
+         .          .    364:			continue
+         .          .    365:		}
+      20ms      300ms    366:		podKey := utils.GeneratePodKey(pod.Namespace, pod.Name)
+         .      560ms    367:		metaPod, ok := c.metaPods.Load(podKey)
+         .          .    368:		if !ok {
+         .          .    369:			continue
+         .          .    370:		}
+         .      420ms    371:		result[podKey] = metaPod.readySince.Load()
+         .          .    372:	}
+         .          .    373:	return result, nil
+         .          .    374:}
+         .          .    375:
+         .          .    376:// LatestPodReadySince implements PodReadySinceProvider: one atomic load of the running max kept
+ROUTINE ======================== github.com/vllm-project/aibrix/pkg/cache.(*Store).runningRequestsWithLocalFallback in github.com/vllm-project/aibrix/pkg/cache/cache_impl.go
+     150ms      4.23s (flat, cum) 22.15% of Total
+         .          .    297:func (c *Store) runningRequestsWithLocalFallback(pods []*v1.Pod, live map[string]int64) map[string]int64 {
+         .      220ms    298:	result := make(map[string]int64, len(pods))
+      10ms       10ms    299:	for _, pod := range pods {
+         .          .    300:		if pod == nil {
+         .          .    301:			continue
+         .          .    302:		}
+      30ms      1.15s    303:		podKey := utils.GeneratePodKey(pod.Namespace, pod.Name)
+      30ms      100ms    304:		if count, ok := live[podKey]; ok {
+         .          .    305:			result[podKey] = count
+         .          .    306:			continue
+         .          .    307:		}
+         .      1.53s    308:		metaPod, ok := c.metaPods.Load(podKey)
+         .          .    309:		if !ok {
+         .          .    310:			continue
+         .          .    311:		}
+      40ms      1.18s    312:		result[podKey] = int64(atomic.LoadInt32(&metaPod.runningRequests))
+         .          .    313:	}
+      40ms       40ms    314:	return result
+         .          .    315:}
+         .          .    316:
+         .          .    317:// GetPodsRunningRequestsApprox implements ApproxRunningRequestsProvider: the local atomic plus
+         .          .    318:// the other gateways' counts from the latest snapshot, with no Redis call. Each other gateway's
+         .          .    319:// count is added only while its snapshot was read within remoteRunningMaxAge (see freshCount).
+ROUTINE ======================== github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms.(*loadBalanceRouter).capacities in github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/load_balance.go
+      50ms      2.10s (flat, cum) 10.99% of Total
+         .          .    326:func (r *loadBalanceRouter) capacities(pods []*v1.Pod) []float64 {
+         .       20ms    327:	caps := make([]float64, len(pods))
+         .       20ms    328:	if r.capacityWarmingUp(pods, time.Now()) {
+         .          .    329:		for i := range caps {
+         .          .    330:			caps[i] = 1.0
+         .          .    331:		}
+         .          .    332:		return caps
+         .          .    333:	}
+         .       20ms    334:	now := time.Now()
+         .          .    335:	sum, known := 0.0, 0
+      20ms       20ms    336:	for i, pod := range pods {
+         .      1.99s    337:		if rate, ok := r.capacityEstimate(pod, now); ok {
+         .          .    338:			caps[i] = rate
+         .          .    339:			sum += rate
+         .          .    340:			known++
+         .          .    341:		}
+         .          .    342:	}
+         .          .    343:
+         .          .    344:	fallback := 1.0
+         .          .    345:	if known > 0 {
+      20ms       20ms    346:		fallback = sum / float64(known)
+         .          .    347:	}
+      10ms       10ms    348:	for i := range caps {
+         .          .    349:		if caps[i] == 0 {
+         .          .    350:			caps[i] = fallback
+         .          .    351:		}
+         .          .    352:	}
+         .          .    353:	return caps
+ROUTINE ======================== github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms.(*loadBalanceRouter).capacityEstimate in github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/load_balance.go
+     130ms      1.99s (flat, cum) 10.42% of Total
+      10ms       10ms    444:func (r *loadBalanceRouter) capacityEstimate(pod *v1.Pod, now time.Time) (rate float64, ok bool) {
+      30ms       30ms    445:	if loadBalanceCapacitySignal == capacitySignalTotal {
+         .          .    446:		v, err := r.cache.GetMetricValueByPod(pod.Name, pod.Namespace, metrics.RealtimeOutputTokenRateEWMA)
+         .          .    447:		if err != nil || v == nil {
+         .          .    448:			return 0, false
+         .          .    449:		}
+         .          .    450:		rate = v.GetSimpleValue()
+         .          .    451:		return rate, rate > 0
+         .          .    452:	}
+      40ms       40ms    453:	if records, hasRecords := r.cache.(cache.MetricRecordCache); hasRecords {
+      30ms      1.70s    454:		record, err := records.GetMetricRecordByPod(pod.Name, pod.Namespace, metrics.RealtimeOutputTokensPerRequestSecondEWMA)
+      10ms       10ms    455:		if err != nil || record.Value == nil {
+         .          .    456:			return 0, false
+         .          .    457:		}
+      10ms      140ms    458:		if !record.Timestamp.IsZero() && now.Sub(record.Timestamp) > loadBalanceCapacityMaxAge {
+         .          .    459:			return 0, false
+         .          .    460:		}
+         .       60ms    461:		rate = record.Value.GetSimpleValue()
+         .          .    462:		return rate, rate > 0
+         .          .    463:	}
+         .          .    464:	v, err := r.cache.GetMetricValueByPod(pod.Name, pod.Namespace, metrics.RealtimeOutputTokensPerRequestSecondEWMA)
+         .          .    465:	if err != nil || v == nil {
+         .          .    466:		return 0, false
+ROUTINE ======================== github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms.(*loadBalanceRouter).kvFreeFraction in github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/load_balance.go
+      30ms      3.51s (flat, cum) 18.38% of Total
+      10ms       10ms    546:func (r *loadBalanceRouter) kvFreeFraction(ctx *types.RoutingContext, pod *v1.Pod) float64 {
+      20ms      3.44s    547:	usage, ok, reason := routeutil.ReadKVUsage(r.cache, pod, ctx.Model, metrics.KVCacheUsagePerc, time.Now(), cache.RoutingMetricStaleThreshold())
+         .          .    548:	if reason == "stale" {
+         .          .    549:		// NaN is an internal sentinel; ScoreAll emits +Inf, including when the guardrail is disabled.
+         .          .    550:		return math.NaN()
+         .          .    551:	}
+         .          .    552:	if !ok {
+         .          .    553:		return 1.0
+         .          .    554:	}
+         .          .    555:	if math.IsNaN(usage) {
+         .          .    556:		return 1.0
+         .          .    557:	}
+         .       60ms    558:	return math.Min(1, math.Max(0, 1-usage))
+         .          .    559:}
+         .          .    560:
+         .          .    561:// ApplyLoadImbalanceGate narrows readyPods to the least-loaded subset when running-request load
+         .          .    562:// is severely skewed (see getTargetPodListOnLoadImbalance). Returns readyPods unchanged if not
+         .          .    563:// imbalanced.
+ROUTINE ======================== github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms.ApplyLoadImbalanceGate in github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/load_balance.go
+         0      2.86s (flat, cum) 14.97% of Total
+         .          .    571:func ApplyLoadImbalanceGate(ctx *types.RoutingContext, c cache.Cache, readyPods []*v1.Pod) []*v1.Pod {
+         .          .    572:	if c == nil || len(readyPods) < 2 {
+         .          .    573:		return readyPods
+         .          .    574:	}
+         .          .    575:
+         .          .    576:	// The request's resolved overrides carry the profile's values on top of
+         .          .    577:	// the process defaults (see ResolveRoutingOverrides).
+         .          .    578:	lb := ctx.RoutingOverrides().LoadBalance
+         .          .    579:	imbalanceFactor := lb.ImbalanceFactor
+         .          .    580:	imbalanceMinGap := lb.ImbalanceMinGap
+         .          .    581:
+         .      2.65s    582:	podRequestCount := routeutil.RequestCounts(ctx, c, readyPods)
+         .      210ms    583:	leastPods, minValue, maxValue, imbalanced := getTargetPodListOnLoadImbalance(podRequestCount, readyPods, imbalanceFactor, imbalanceMinGap)
+         .          .    584:	if !imbalanced {
+         .          .    585:		return readyPods
+         .          .    586:	}
+         .          .    587:
+         .          .    588:	recordLoadImbalance(ctx.Model)
+ROUTINE ======================== github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/routeutil.RequestCounts in github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/routeutil/request_count.go
+      60ms      5.23s (flat, cum) 27.38% of Total
+         .          .    113:func RequestCounts(ctx *types.RoutingContext, cache cache.Cache, readyPods []*v1.Pod) map[string]int {
+         .      2.77s    114:	counts, err := ctx.RunningRequests(readyPods, cache.GetPodsRunningRequests)
+         .      140ms    115:	podRequestCount := make(map[string]int, len(readyPods))
+      20ms       20ms    116:	for _, pod := range readyPods {
+      20ms      810ms    117:		podKey := utils.GeneratePodKey(pod.Namespace, pod.Name)
+      10ms       10ms    118:		if err == nil && counts != nil {
+      10ms      1.48s    119:			podRequestCount[podKey] = int(counts[podKey])
+         .          .    120:		} else {
+         .          .    121:			podRequestCount[podKey] = 0
+         .          .    122:		}
+         .          .    123:	}
+         .          .    124:
+ROUTINE ======================== github.com/vllm-project/aibrix/pkg/utils.GeneratePodKey in github.com/vllm-project/aibrix/pkg/utils/pod.go
+      30ms      3.54s (flat, cum) 18.53% of Total
+         .          .     56:func GeneratePodKey(podNamespace, podName string) string {
+      30ms      3.54s     57:	return podNamespace + "/" + podName
+         .          .     58:}
+         .          .     59:
+         .          .     60:// ParsePodKey parses a key in the format "namespace/podName".
+         .          .     61:// Returns (namespace, podName, success).
+         .          .     62:func ParsePodKey(key string) (string, string, bool) {

@@ -2,6 +2,40 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-08 — Line-level reports of the two profiles
+
+C5 of `docs/design.md`, section 5.16, asked for `-list` reports; the profile run made none. They are made now from the committed profiles, with no benchmark run again.
+
+**Method**
+
+- Command: `bench/list-profiles.sh` at `dde18b6`, 00:47Z on 2026-12-09.
+- Source: an export of the pin `1d3b1b00` with `bench/fleet-sizes.patch` and the ingestion benchmark in `pkg/kvevent`, laid out under its module path, which is how the `-trimpath` profiles name their files.
+- Each case lists the functions its hot spots rest on, under its own focus, with `-relative_percentages`, so each report's total is C1's denominator. CPU and allocated bytes; 22 reports, and `list-meta.txt` with the functions each one lists.
+- Checks: every listed source line matched the export (3,994 lines); per-line values add up to each function's total, and the totals match the `-top` focus reports.
+- Shares below are a line's value over its report's total, both printed in the report.
+
+**What the lines show**
+
+- *Decoding* (`ingest-decode`, 14.48 s and 34.27 GB under `DecodeEventBatch`):
+  - `msgpack.Unmarshal(data, &raw)` into `interface{}` (`msgpack_decoder.go:45`): 10.39 s (71.8 %) and 23.76 GB (69.3 %);
+  - the walk that follows (line 64): 4.05 s (28.0 %) and 10.45 GB (30.5 %). In it: `parseUint32` once per token ID (line 294), 1.32 s (9.1 %); the `[]uint32` made for the token IDs (line 287), 4.17 GB (12.2 %); their conversion to bytes in `convertTokenIDs` (line 787), 4.13 GB (12.1 %).
+  - So a typed decode would remove the generic unmarshal and, with it, the per-token conversions from `interface{}`.
+- *The ingestion pass* (`ingest-decode-handle`, 18.04 s): `HandleEvent` creates a context with a 10 s timeout for every event (`handler.go:52`), 0.99 s (5.5 %). Not judged against rule 3.
+- *`GeneratePodKey`* (least-request): one decision derives the same pods' keys in several places.
+  - At 64 pods, full path (19.10 s): `runningRequestsWithLocalFallback` (cache, line 303) 1.15 s (6.0 %), and `routeutil.RequestCounts` (line 117) 0.81 s (4.2 %) for the same pods.
+  - On the candidate stage at 4,096 pods (19.11 s): `GetMetricRecordByPod` (`cache_impl.go:175`) 0.77 s (4.0 %).
+  - `GetMetricRecordByPod`, `GetMetricRecordByPodModel` and `GetPodsReadySince` follow the key with a `metaPods.Load`, and `runningRequestsWithLocalFallback` does when the pod is not in its live counts; `RequestCounts` only indexes a map with it.
+- *`PostRouteUpdate`* (full prefix-cache, 64 pods, 21.66 s): the repeated `matchPrefix` (line 556) 4.71 s (21.7 %), and `AddPrefix` (line 567) 6.96 s (32.1 %), of which its `store.Put` (`prefixcacheindexer`, line 214) is 3.03 s, 14.0 % of the decision.
+
+**Found while building**
+
+- The script's first check for an empty list could not catch one misspelled alternative among several; a `GetPodRunningRequests` in the routing pattern matched nothing in any case. It is removed, and `list-meta.txt` now names the functions each report lists.
+- pprof's "No source information" line is now checked too, and a missing focus report stops the script with a message. The reports were byte-identical before and after these changes.
+
+**Next**
+
+- The choice of hot spot for the optimisation item, now with these lines.
+
 ## 2026-12-08 — No further defect issue in this project
 
 Decided after the checks of the two entries below; recorded in `docs/design.md`, sections 5.9 and 7.

@@ -1,0 +1,138 @@
+Total: 1.74GB
+ROUTINE ======================== github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/prefixcache.matchPrefixWithKeySet in github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/prefixcache/seeded_match.go
+         0     1.61GB (flat, cum) 92.41% of Total
+         .          .     83:func matchPrefixWithKeySet(ctx *types.RoutingContext, pods []*v1.Pod, cachedKeys map[string]struct{}, index any, model string, loraID int64, remember bool,
+         .          .     84:	read func(map[string]struct{}) (map[string]int, []uint64),
+         .          .     85:) (map[string]int, []uint64) {
+         .          .     86:	result := prefixMatchLookup
+         .          .     87:	if snapshot := ctx.SeededPrefixMatch(); snapshot != nil {
+         .          .     88:		result = prefixMatchIdentityFallback
+         .          .     89:		if snapshot.Index == index && snapshot.Model == model && snapshot.LoRAID == loraID {
+         .          .     90:			covered := true
+         .          .     91:			matches := make(map[string]int, min(len(pods), len(snapshot.Matches)))
+         .          .     92:			for _, pod := range pods {
+         .          .     93:				key := utils.GeneratePodKey(pod.Namespace, pod.Name)
+         .          .     94:				if _, ok := snapshot.Pods[key]; !ok {
+         .          .     95:					covered = false
+         .          .     96:					break
+         .          .     97:				}
+         .          .     98:				if percent, ok := snapshot.Matches[key]; ok {
+         .          .     99:					matches[key] = percent
+         .          .    100:				}
+         .          .    101:			}
+         .          .    102:			if covered {
+         .          .    103:				recordPrefixMatchOperation(ctx.Model, prefixMatchReuse)
+         .          .    104:				return matches, snapshot.Hashes[:len(snapshot.Hashes):len(snapshot.Hashes)]
+         .          .    105:			}
+         .          .    106:			result = prefixMatchCoverageFallback
+         .          .    107:		}
+         .          .    108:		klog.V(4).InfoS("seeded prefix match fallback", "request_id", ctx.RequestID, "model", ctx.Model, "reason", result, "pods", len(pods))
+         .          .    109:	}
+         .          .    110:
+         .          .    111:	ready := cachedKeys
+         .          .    112:	if ready == nil && len(pods) > 0 {
+         .          .    113:		ready = make(map[string]struct{}, len(pods))
+         .          .    114:		for _, pod := range pods {
+         .          .    115:			ready[utils.GeneratePodKey(pod.Namespace, pod.Name)] = struct{}{}
+         .          .    116:		}
+         .          .    117:	}
+         .     1.61GB    118:	matches, hashes := read(ready)
+         .          .    119:	recordPrefixMatchOperation(ctx.Model, result)
+         .          .    120:	// Consumers must not overwrite hash elements. Restrict capacity so appending
+         .          .    121:	// to a returned slice cannot modify the backing array retained by seeding.
+         .          .    122:	hashes = hashes[:len(hashes):len(hashes)]
+         .          .    123:	if remember {
+ROUTINE ======================== github.com/vllm-project/aibrix/pkg/utils/syncprefixcacheindexer.(*SyncPrefixHashTable).MatchPrefix in github.com/vllm-project/aibrix/pkg/utils/syncprefixcacheindexer/sync_hash.go
+    1.30GB     1.61GB (flat, cum) 92.41% of Total
+         .          .    236:func (s *SyncPrefixHashTable) MatchPrefix(modelName string, loraID int64, tokens []byte, readyPods map[string]struct{}) (map[string]int, []uint64) {
+         .          .    237:	ctx := ModelContext{
+         .          .    238:		ModelName: modelName,
+         .          .    239:		LoraID:    loraID,
+         .          .    240:	}
+         .          .    241:
+         .          .    242:	// Lock-free context lookup
+         .          .    243:	value, exists := s.contextMap.Load(ctx)
+         .          .    244:	if !exists {
+         .          .    245:		return map[string]int{}, s.GetPrefixHashes(tokens)
+         .          .    246:	}
+         .          .    247:
+         .          .    248:	contextData := value.(*ContextData)
+         .          .    249:
+         .          .    250:	// Compute hashes outside any lock
+         .          .    251:	blockSize := int(contextData.blockSize.Load())
+         .          .    252:	if blockSize == 0 {
+         .          .    253:		blockSize = s.blockSize
+         .          .    254:	}
+         .   319.19MB    255:	prefixHashes := s.prefixHashes(tokens, blockSize)
+         .          .    256:
+         .          .    257:	// Check if marked for eviction (lock-free)
+         .          .    258:	if contextData.markedForEviction.Load() {
+         .          .    259:		return map[string]int{}, prefixHashes
+         .          .    260:	}
+         .          .    261:
+         .          .    262:	// Acquire read lock only for prefixStore
+         .          .    263:	contextData.prefixMu.RLock()
+         .          .    264:	defer contextData.prefixMu.RUnlock()
+         .          .    265:
+         .          .    266:	// Sequential prefix matching. A pod scores the share of the prompt's blocks
+         .          .    267:	// it holds from the start, each block weighted by the fastest tier holding
+         .          .    268:	// it (issue #2285): a block on GPU counts fully, one only on CPU or STORAGE
+         .          .    269:	// counts less. A pod stops counting at the first block it lacks, since the
+         .          .    270:	// engine can only reuse a prefix.
+         .          .    271:	type podMatch struct {
+         .          .    272:		blocks int
+         .          .    273:		weight float64
+         .          .    274:	}
+         .          .    275:	matches := map[string]podMatch{}
+         .          .    276:	prefixStore := contextData.prefixStore
+         .          .    277:	now := time.Now().Unix()
+         .          .    278:
+         .          .    279:	for i, prefixHash := range prefixHashes {
+         .          .    280:		pods, exists := prefixStore.prefixMap[prefixHash]
+         .          .    281:		if !exists || len(pods) == 0 {
+         .          .    282:			break
+         .          .    283:		}
+         .          .    284:
+         .          .    285:		hasMatch := false
+         .          .    286:		for podName, podInfo := range pods {
+         .          .    287:			// Readiness only needs checking at block 0: matches holds just the
+         .          .    288:			// ready pods that reached this block, and a pod absent from it at a
+         .          .    289:			// later block reads back as zero blocks, so the check below skips it.
+         .          .    290:			if i == 0 {
+         .          .    291:				if _, isReady := readyPods[podName]; !isReady {
+         .          .    292:					continue
+         .          .    293:				}
+         .          .    294:			}
+         .          .    295:			match := matches[podName]
+         .          .    296:			if match.blocks != i {
+         .          .    297:				continue
+         .          .    298:			}
+         .          .    299:			match.blocks++
+         .          .    300:			match.weight += podInfo.weight()
+  880.78MB   880.78MB    301:			matches[podName] = match
+         .          .    302:			hasMatch = true
+         .          .    303:			// A match is genuine use of this pod's cached block: refresh
+         .          .    304:			// its own access time too, not just the context's. Nothing
+         .          .    305:			// else does, since a KV event only fires on store/remove, not
+         .          .    306:			// on every subsequent hit, so without this a pod holding a
+         .          .    307:			// long-lived, heavily matched block would still look expired
+         .          .    308:			// to evictExpiredPodsInBatch.
+         .          .    309:			podInfo.LastAccessTime.Store(now)
+         .          .    310:		}
+         .          .    311:
+         .          .    312:		if !hasMatch {
+         .          .    313:			break
+         .          .    314:		}
+         .          .    315:	}
+         .          .    316:
+         .          .    317:	// Update access time (lock-free)
+         .          .    318:	prefixStore.lastAccess.Store(now)
+         .          .    319:
+  446.36MB   446.36MB    320:	prefixMatchPods := make(map[string]int, len(matches))
+         .          .    321:	for podName, match := range matches {
+       4MB        4MB    322:		prefixMatchPods[podName] = int(match.weight * 100 / float64(len(prefixHashes)))
+         .          .    323:	}
+         .          .    324:
+         .          .    325:	return prefixMatchPods, prefixHashes
+         .          .    326:}
+         .          .    327:

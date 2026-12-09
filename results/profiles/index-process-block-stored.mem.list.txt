@@ -1,0 +1,119 @@
+Total: 13.17GB
+ROUTINE ======================== github.com/vllm-project/aibrix/pkg/utils/syncprefixcacheindexer.(*SyncPrefixHashTable).ProcessBlockStored in github.com/vllm-project/aibrix/pkg/utils/syncprefixcacheindexer/sync_hash.go
+    2.85GB    13.17GB (flat, cum)   100% of Total
+         .          .    329:func (s *SyncPrefixHashTable) ProcessBlockStored(event BlockStored) error {
+         .          .    330:	// Validate input
+         .          .    331:	if len(event.BlockHashes) == 0 {
+         .          .    332:		return nil
+         .          .    333:	}
+         .          .    334:	if len(event.BlockHashes) != len(event.Tokens) {
+         .          .    335:		return fmt.Errorf("block hashes and tokens length mismatch: %d vs %d", len(event.BlockHashes), len(event.Tokens))
+         .          .    336:	}
+         .          .    337:
+         .          .    338:	ctx := ModelContext{
+         .          .    339:		ModelName: event.ModelName,
+         .          .    340:		LoraID:    event.LoraID,
+         .          .    341:	}
+         .          .    342:	if event.LoraName != "" {
+         .          .    343:		ctx.LoraID = LoraIDFromName(event.LoraName)
+         .          .    344:	}
+         .          .    345:
+         .          .    346:	// Get or create context data
+         .          .    347:	contextData := s.getOrCreateContextData(ctx)
+         .          .    348:
+         .          .    349:	// First, acquire mapping lock to check what needs to be done
+         .          .    350:	contextData.mappingMu.Lock()
+         .          .    351:	defer contextData.mappingMu.Unlock()
+         .          .    352:
+         .          .    353:	// Eviction marks the context before snapshotting its block mappings.
+         .          .    354:	// A late store must not add reverse-index entries after that snapshot;
+         .          .    355:	// the context will be deleted, leaving those entries without an owner.
+         .          .    356:	if contextData.markedForEviction.Load() {
+         .          .    357:		klog.V(4).InfoS("Skipping block stored event for evicted context",
+         .          .    358:			"model", ctx.ModelName, "loraID", ctx.LoraID, "blocks", len(event.BlockHashes))
+         .          .    359:		return nil
+         .          .    360:	}
+         .          .    361:
+         .          .    362:	// Only GPU blocks set the size: offload tiers can use larger chunks. Partial-block
+         .          .    363:	// events (vLLM hybrid models) carry a single short block, so a multi-block
+         .          .    364:	// event's size wins, and the smaller one if groups differ. Until then the
+         .          .    365:	// longest single block wins, as a partial block is never the longer one.
+         .          .    366:	if size := int64(len(event.Tokens[0])); size > 0 && (event.Medium == "" || event.Medium == MediumGPU) {
+         .          .    367:		current := contextData.blockSize.Load()
+         .          .    368:		multi := len(event.Tokens) > 1
+         .          .    369:		fromMulti := contextData.blockSizeFromMulti
+         .          .    370:		if current == 0 || (multi && (!fromMulti || size < current)) || (!multi && !fromMulti && size > current) {
+         .          .    371:			contextData.blockSize.Store(size)
+         .          .    372:			contextData.blockSizeFromMulti = fromMulti || multi
+         .          .    373:			// Prefixes added with the old size can't match any more; eviction drops them.
+         .          .    374:			if size != current {
+         .          .    375:				klog.InfoS("sync prefix index uses the engine block size", "model", event.ModelName,
+         .          .    376:					"lora_id", event.LoraID, "block_size_bytes", size, "configured_bytes", s.blockSize)
+         .          .    377:			}
+         .          .    378:		}
+         .          .    379:	}
+         .          .    380:
+         .          .    381:	hashMapping := contextData.hashMapping
+         .          .    382:	prefixUpdates := make([]struct {
+         .          .    383:		hash uint64
+         .          .    384:		pod  string
+         .          .    385:	}, 0)
+         .          .    386:
+         .          .    387:	// ParentBlockHash is the parent of the first block only; each later block
+         .          .    388:	// chains from the one before it, matching GetPrefixHashes.
+         .          .    389:	parentAibrixHash := s.seed
+         .          .    390:	if event.ParentBlockHash != nil {
+         .          .    391:		ph, exists := hashMapping.engineToAibrix[*event.ParentBlockHash]
+         .          .    392:		if !exists {
+         .          .    393:			// Chaining from the seed would index this suffix as a full prefix, so skip it.
+         .          .    394:			klog.Warningf("block stored event has unknown parent, skipping: model=%s, lora_id=%d, parent=%d, blocks=%d",
+         .          .    395:				event.ModelName, event.LoraID, *event.ParentBlockHash, len(event.BlockHashes))
+         .          .    396:			return nil
+         .          .    397:		}
+         .          .    398:		parentAibrixHash = ph
+         .          .    399:	}
+         .          .    400:
+         .          .    401:	for i, engineBlockHash := range event.BlockHashes {
+         .          .    402:		// Check if already exists (idempotent)
+         .          .    403:		if existingHash, exists := hashMapping.engineToAibrix[engineBlockHash]; exists {
+         .          .    404:			// Just need to update pod info
+         .          .    405:			prefixUpdates = append(prefixUpdates, struct {
+         .          .    406:				hash uint64
+         .          .    407:				pod  string
+         .          .    408:			}{existingHash, event.SourcePod})
+         .          .    409:			parentAibrixHash = existingHash
+         .          .    410:			continue
+         .          .    411:		}
+         .          .    412:
+         .          .    413:		// Compute AIBrix hash
+         .          .    414:		blockTokens := s.getBlockTokens(event, i)
+         .          .    415:		aibrixHash := s.computeHash(parentAibrixHash, blockTokens)
+         .          .    416:		parentAibrixHash = aibrixHash
+         .          .    417:
+         .          .    418:		// Store mapping
+    1.35GB     1.35GB    419:		hashMapping.engineToAibrix[engineBlockHash] = aibrixHash
+         .          .    420:
+         .          .    421:		// Need to update prefix cache
+    1.50GB     1.50GB    422:		prefixUpdates = append(prefixUpdates, struct {
+         .          .    423:			hash uint64
+         .          .    424:			pod  string
+         .          .    425:		}{aibrixHash, event.SourcePod})
+         .          .    426:
+         .          .    427:		// Update reverse index
+         .     2.99GB    428:		s.updateBlockIndex(engineBlockHash, ctx, true)
+         .          .    429:	}
+         .          .    430:
+         .          .    431:	// Now update prefix store if needed
+         .          .    432:	if len(prefixUpdates) > 0 {
+         .          .    433:		contextData.prefixMu.Lock()
+         .          .    434:		defer contextData.prefixMu.Unlock()
+         .          .    435:
+         .          .    436:		prefixStore := contextData.prefixStore
+         .          .    437:		tier := tierBit(event.Medium, event.GroupIdx)
+         .          .    438:		for _, update := range prefixUpdates {
+         .     7.34GB    439:			s.addPrefixToPodLocked(prefixStore, update.hash, update.pod, tier)
+         .          .    440:		}
+         .          .    441:		// A context fed only by KV events (no AddPrefix/MatchPrefix caller)
+         .          .    442:		// still needs its own lastAccess refreshed, or enforceContextLimit
+         .          .    443:		// ranks it as idle since creation and evicts it first regardless of
+         .          .    444:		// how much real traffic it is carrying.

@@ -1,0 +1,93 @@
+Total: 679.57MB
+ROUTINE ======================== github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/prefixcache.matchPrefixWithKeySet in github.com/vllm-project/aibrix/pkg/plugins/gateway/algorithms/prefixcache/seeded_match.go
+         0   645.56MB (flat, cum) 95.00% of Total
+         .          .     83:func matchPrefixWithKeySet(ctx *types.RoutingContext, pods []*v1.Pod, cachedKeys map[string]struct{}, index any, model string, loraID int64, remember bool,
+         .          .     84:	read func(map[string]struct{}) (map[string]int, []uint64),
+         .          .     85:) (map[string]int, []uint64) {
+         .          .     86:	result := prefixMatchLookup
+         .          .     87:	if snapshot := ctx.SeededPrefixMatch(); snapshot != nil {
+         .          .     88:		result = prefixMatchIdentityFallback
+         .          .     89:		if snapshot.Index == index && snapshot.Model == model && snapshot.LoRAID == loraID {
+         .          .     90:			covered := true
+         .          .     91:			matches := make(map[string]int, min(len(pods), len(snapshot.Matches)))
+         .          .     92:			for _, pod := range pods {
+         .          .     93:				key := utils.GeneratePodKey(pod.Namespace, pod.Name)
+         .          .     94:				if _, ok := snapshot.Pods[key]; !ok {
+         .          .     95:					covered = false
+         .          .     96:					break
+         .          .     97:				}
+         .          .     98:				if percent, ok := snapshot.Matches[key]; ok {
+         .          .     99:					matches[key] = percent
+         .          .    100:				}
+         .          .    101:			}
+         .          .    102:			if covered {
+         .          .    103:				recordPrefixMatchOperation(ctx.Model, prefixMatchReuse)
+         .          .    104:				return matches, snapshot.Hashes[:len(snapshot.Hashes):len(snapshot.Hashes)]
+         .          .    105:			}
+         .          .    106:			result = prefixMatchCoverageFallback
+         .          .    107:		}
+         .          .    108:		klog.V(4).InfoS("seeded prefix match fallback", "request_id", ctx.RequestID, "model", ctx.Model, "reason", result, "pods", len(pods))
+         .          .    109:	}
+         .          .    110:
+         .          .    111:	ready := cachedKeys
+         .          .    112:	if ready == nil && len(pods) > 0 {
+         .          .    113:		ready = make(map[string]struct{}, len(pods))
+         .          .    114:		for _, pod := range pods {
+         .          .    115:			ready[utils.GeneratePodKey(pod.Namespace, pod.Name)] = struct{}{}
+         .          .    116:		}
+         .          .    117:	}
+         .   645.56MB    118:	matches, hashes := read(ready)
+         .          .    119:	recordPrefixMatchOperation(ctx.Model, result)
+         .          .    120:	// Consumers must not overwrite hash elements. Restrict capacity so appending
+         .          .    121:	// to a returned slice cannot modify the backing array retained by seeding.
+         .          .    122:	hashes = hashes[:len(hashes):len(hashes)]
+         .          .    123:	if remember {
+ROUTINE ======================== github.com/vllm-project/aibrix/pkg/utils/prefixcacheindexer.(*PrefixHashTable).MatchPrefix in github.com/vllm-project/aibrix/pkg/utils/prefixcacheindexer/hash.go
+         0   645.56MB (flat, cum) 95.00% of Total
+         .          .    141:func (c *PrefixHashTable) MatchPrefix(tokens []byte, model string, readyPods map[string]struct{}) (map[string]int, []uint64) {
+         .   345.38MB    142:	prefixHashes := getPrefixHashes(c.seed, tokens)
+         .   300.18MB    143:	return c.seqSearchPrefix(prefixHashes, model, readyPods)
+         .          .    144:}
+         .          .    145:
+         .          .    146:func (c *PrefixHashTable) seqSearchPrefix(prefixHashes []uint64, model string, readyPods map[string]struct{}) (map[string]int, []uint64) {
+         .          .    147:	c.mu.RLock()
+         .          .    148:	defer c.mu.RUnlock()
+ROUTINE ======================== github.com/vllm-project/aibrix/pkg/utils/prefixcacheindexer.getPrefixHashes in github.com/vllm-project/aibrix/pkg/utils/prefixcacheindexer/hash.go
+  345.38MB   345.38MB (flat, cum) 50.82% of Total
+         .          .    261:func getPrefixHashes(seed uint64, tokens []byte) []uint64 {
+         .          .    262:	numBlocks := len(tokens) / prefixCacheBlockSize
+  345.38MB   345.38MB    263:	prefixHashes := make([]uint64, 0, numBlocks)
+         .          .    264:	digest := xxhash.NewWithSeed(seed)
+         .          .    265:
+         .          .    266:	// Use seed as the initial parent hash (equivalent to NONE_HASH in Python)
+         .          .    267:	parentHash := seed
+         .          .    268:
+ROUTINE ======================== github.com/vllm-project/aibrix/pkg/utils/prefixcacheindexer.matchPods in github.com/vllm-project/aibrix/pkg/utils/prefixcacheindexer/hash.go
+   77.04MB   293.18MB (flat, cum) 43.14% of Total
+         .          .    227:func matchPods(blockPods map[string]time.Time, alive map[string]struct{}, owned bool, prefixMatchPods map[string]int, prefixMatchPercent int, staleBefore time.Time) map[string]struct{} {
+         .          .    228:	if owned && len(alive) <= len(blockPods) {
+         .          .    229:		for pod := range alive {
+         .          .    230:			if accessed, ok := blockPods[pod]; ok && !accessed.Before(staleBefore) {
+         .          .    231:				prefixMatchPods[pod] = prefixMatchPercent
+         .          .    232:			} else {
+         .          .    233:				delete(alive, pod)
+         .          .    234:			}
+         .          .    235:		}
+         .          .    236:		return alive
+         .          .    237:	}
+   77.04MB    77.04MB    238:	next := make(map[string]struct{}, min(len(blockPods), len(alive)))
+         .          .    239:	keep := func(pod string, accessed time.Time) {
+         .          .    240:		if !accessed.Before(staleBefore) {
+         .          .    241:			prefixMatchPods[pod] = prefixMatchPercent
+         .          .    242:			next[pod] = struct{}{}
+         .          .    243:		}
+         .          .    244:	}
+         .          .    245:	if len(blockPods) < len(alive) {
+         .          .    246:		for pod, accessed := range blockPods {
+         .          .    247:			if _, ok := alive[pod]; ok {
+         .   216.14MB    248:				keep(pod, accessed)
+         .          .    249:			}
+         .          .    250:		}
+         .          .    251:	} else {
+         .          .    252:		for pod := range alive {
+         .          .    253:			if accessed, ok := blockPods[pod]; ok {
