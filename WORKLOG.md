@@ -2,6 +2,49 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-09 — M4 captured a second time, on a quiet laptop
+
+The first capture of M4 (entry below) began about 1.5 minutes after the kind node's start, on a busy laptop, with nothing about the host recorded by the capture. M4 was captured again under amendment E4 of `docs/design.md`, section 5.17. Capture: `bench/testdata/vllm-0.34-cpu-metrics-2/`; analysis: `results/scrape/m4-20865462-2/` (table `table.md`), at main `20865462`.
+
+**Which capture the later steps use, and why it was fixed beforehand.** E4 fixed, before the second capture ran, that it is the one item 3's estimate, M1 on the captured payload and M2 use if it is usable under E2 and the host settled by E4's bounds; otherwise no capture would be chosen by the scripts. Fixing it beforehand keeps the choice from following whichever result looks better. Both conditions held, so the second capture is used; the first is reported beside it.
+
+**Conditions**
+
+- *Before the capture.* The node was started at 21:34:40Z and watched for about 9 minutes without capturing. It peaked at 300 % CPU about 70 s after its start, its engines were Ready at 82 s, and it then held 70 to 78 % CPU and 8.0 to 8.1 of 9.7 GiB. The laptop's 1-minute load was 1.9 to 3.3, and the summed CPU outside the Docker VM about 15 % (11 to 38 %, three single samples of 52 to 63 %). The load overlapped the 2.4 to 3.8 seen earlier with other work running, so the share outside the VM became the bound (E4).
+- *The settle wait.* Bounds: every engine pod Ready; in each of the last 5 samples, 15 s apart, the node at 120 % or less and the share outside the VM at 50 % or less; the 1-minute load at 4.0 or less at the last sample. Settled after 91 s and 7 samples: the second sample had 68.3 % outside the VM, and the next five were at 10.6 to 18.3 %, the node at 74 to 76 %, the load 2.37 to 3.06.
+- *The host at each phase's start and end* (1-minute load; node CPU; share outside the VM; other processes above 10 %): idle start 3.06, 76 %, 14.5 %, 0; idle end 2.84, 75 %, 12.4 %, 0; load start 2.84, 816 %, 36.4 %, 1; load end 6.42, 820 %, 10.0 %, 0. Under load the engine's inference takes the node to about 8 cores.
+- The capture began at 21:46:07Z and ended at 21:49:56Z; the node was stopped at 21:50:27Z. The engine pod was the same as in the first capture, restarted with the node at 21:34:45Z; its process start time was the same in every scrape.
+
+**The two captures side by side** (first capture, then second)
+
+| | first | second |
+|---|---:|---:|
+| host before the idle phase | busy, not recorded (by hand, during load: 1-minute load 8.2 to 9.2, browser about 170 %) | settled after 91 s |
+| idle: scrapes, missed slots, dropped pairs | 1,199, 1, 2 (0.2 %) | 1,200, 0, 0 (0.0 %) |
+| load: scrapes, missed slots, dropped pairs | 1,196, 4, 8 (0.7 %) | 1,200, 0, 0 (0.0 %) |
+| usable under E2 | both phases | both phases |
+| Content-Encoding to `Accept-Encoding: gzip` | none on all 1,199 + 1,196 | none on all 1,200 + 1,200 |
+| response time under load, median / p99 / max, ms | 8.0 / 57.2 / 110.5 | 5.8 / 12.0 / 20.8 |
+| finished requests in the load window (engine's counter) | 45, 0.75 a second | 94, 1.57 a second |
+| unchanged share of the read bytes under load: ratio of sums / median / every-pair floor | 90.1 / 86.6 / 8.8 % | 84.5 / 86.6 / 8.8 % |
+| idle: every read family unchanged in every pair | yes | yes |
+
+- The engine finished twice as many requests a second on the quiet laptop, with the same replay (one request in flight). So the families that change with requests changed about twice as often, and the ratio of sums fell from 90.1 to 84.5 %. The median scrape and the every-pair floor did not move: the families that never change hold the same bytes.
+- Per family under load, rows that moved by more than a point: the request-level histograms, `http_request_duration_*`, the prompt-token and prefix-cache counters 96.1 to 96.3 % → 92.2 to 92.5 %; `vllm:kv_cache_usage_perc` and `vllm:num_requests_running` 92.4 → 84.3 %; `vllm:inter_token_latency_seconds` 50.0 → 32.4 %; `vllm:iteration_tokens_total` and `vllm:generation_tokens_total` 46.7 → 29.2 %. `vllm:cache_config_info`, `vllm:engine_sleep_state`, the external prefix-cache counters and `vllm:num_requests_waiting` stayed unchanged in every pair in both captures.
+- The rate on a GPU engine under load would be higher still, so these unchanged shares remain an upper side for such an engine (S-C (b)).
+
+**How it was checked**
+
+- The table was recomputed from the capture without the harness's code, with the gateway's line filter ported by hand, as for the first capture: every figure agreed, and the Go split matched the port in all 2,400 scrapes. The settle record was checked against E4's bounds sample by sample: the bounds first held at the seventh sample (90 s), and not earlier, because the window before it held the 68.3 % sample.
+- No engine restart during the capture: the engine's process start time was the same in all 2,400 scrapes, and none of 385 counter and histogram series went down.
+- The median of the response times is the mean of the two middle values when their number is even; the table's note calls its percentiles nearest-rank. Under load it is 5.8 ms by the first, 5.7 ms by the second. No share depends on it.
+- `capture.json` records the harness as `95b4172` with uncommitted changes: a change to `harness/scrapeimport.py`'s import of failed sessions was in progress, outside the functions the capture and the analysis use. The analysis was made again from the committed capture with a clean tree (`ef3742b`).
+- Privacy: the capture's files and the results were searched for the laptop's user and host names, the git identity, local paths, `.internal`, `metadata.google`, IPv4 addresses and the names of the programs running on the laptop: no hit. The only program names in them are the Docker and Apple names that the rule for the Docker VM's processes matches, written as the rule.
+
+**Next**
+
+- M1 at main on the second capture's `payload-load.txt` and M2 on upstream's sample and on that payload, in one session on the rented machine.
+
 ## 2026-12-09 — M4: how much of a scrape changes between scrapes
 
 M4 of `docs/design.md`, section 5.17 (with E2), on one vLLM 0.34 CPU engine of the kind cluster. Capture: `bench/testdata/vllm-0.34-cpu-metrics/` (`bench/capture_metrics.py`); analysis: `results/scrape/m4-20865462/` (`bench/run-scrape-change.sh`, at main `20865462`); table: `results/scrape/m4-20865462/table.md`.
