@@ -658,5 +658,6 @@ def test_the_first_capture_s_table_is_unchanged_but_for_the_not_recorded_lines(t
     at = new.index(block[0])
     assert new[at - 2].startswith("| finished requests a second |") and new[at - 1] == ""
     assert new[at:at + 4] == block
-    # Every other line, numbers included, is byte-identical to the committed table.
-    assert new[:at] + new[at + 4:] == committed
+    # The committed table was made again with these lines (and the median note),
+    # so regenerating it gives it back byte for byte, numbers included.
+    assert new == committed

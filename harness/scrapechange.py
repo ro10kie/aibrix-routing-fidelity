@@ -33,8 +33,9 @@ Definitions used here and printed in the table:
   scrape; the "every-pair floor", the share of the read bytes in families
   unchanged in every pair of the load phase, which does not depend on how
   busy the CPU engine was; and the engine's finished requests a second.
-- Percentiles are nearest-rank: the value at rank ceil(q * n) of the sorted
-  values.
+- A median is the middle value, or the mean of the two middle values when
+  their number is even (statistics.median). The other percentiles (p10, p90,
+  p99) are nearest-rank: the value at rank ceil(q * n) of the sorted values.
 - Every share is an exact fraction of integer counts (bytes, pairs, M1's
   samples), printed and judged by harness.scrapebench's one rule: percent to
   one decimal, rounded half up, and a threshold is reached when the printed
@@ -429,8 +430,9 @@ def ratio_of_sums(rows: list[dict]) -> Fraction | None:
 
 
 def response_summary(ms: list[float]) -> dict:
-    """The scrapes' response times in ms: n, median, p90, p99 (nearest-rank)
-    and max. Context only; no verdict depends on them."""
+    """The scrapes' response times in ms: n, the median (the mean of the two
+    middle values when n is even), p90 and p99 (nearest-rank) and max.
+    Context only; no verdict depends on them."""
     if not ms:
         return {"n": 0, "median": None, "p90": None, "p99": None, "max": None}
     return {"n": len(ms), "median": statistics.median(ms), "p90": nearest_rank(ms, 0.90),
@@ -806,7 +808,8 @@ def table(capture: Path, out: Path, m1_dir: Path | None = None) -> str:
         "- The CPU engine finishes few requests a second, so its families change less often than a busy "
         "GPU engine's: the unchanged shares here are too high for such an engine (S-C (b)). The rate of "
         "finished requests is given beside the shares.",
-        "- Percentiles are nearest-rank. Shares are exact fractions of integer counts, printed to one "
+        "- A median is the middle value, or the mean of the two middle values when their number is even; "
+        "p10, p90 and p99 are nearest-rank. Shares are exact fractions of integer counts, printed to one "
         "decimal rounded half up as M1's tables print them, and judged on the figure as printed.", "",
         "## The phases", "",
         "| | idle | load |", "|---|---:|---:|",
