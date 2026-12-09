@@ -16,7 +16,7 @@
 #   - m2-sample:  M2 on upstream's sample;
 #   - m2-payload: M2 on the payload.
 #   It holds the files of every measurement it uses, and the payload. A
-#   session with an m2 step needs --m2-encoding: the fake engine's encoding
+#   session with an m2 step takes --m2-encoding (default plain, amendment E5): the fake engine's encoding
 #   (bench/scrape/run-scrape-loop.sh, M2_ENGINE_ENCODING), recorded in BUNDLE
 #   and, by the runner, in each M2 run's meta.txt. Only plain is accepted:
 #   amendment E5 says quoted numbers use plain, and harness/scrapeimport.py
@@ -34,7 +34,7 @@
 # - Prints the commands the owner types (this script runs none of them).
 #
 # Usage: bench/make-scrape-bundle.sh m1|m2 [payload path]
-#        bench/make-scrape-bundle.sh session <payload path> --m2-encoding plain
+#        bench/make-scrape-bundle.sh session <payload path> [--m2-encoding plain]
 #                                    [--steps "m1-payload m2-sample m2-payload"]
 # Env:   OUT (runs/rf-scrape-bundle.tar.gz, or runs/rf-scrape-bundle-session.tar.gz
 #        for a session; runs/ is git-ignored)
@@ -59,7 +59,7 @@ DEFAULT_STEPS="m1-payload m2-sample m2-payload"
 
 usage() {
   echo "usage: bench/make-scrape-bundle.sh m1|m2 [payload path]" >&2
-  echo "       bench/make-scrape-bundle.sh session <payload path> --m2-encoding plain [--steps \"$DEFAULT_STEPS\"]" >&2
+  echo "       bench/make-scrape-bundle.sh session <payload path> [--m2-encoding plain] [--steps \"$DEFAULT_STEPS\"]" >&2
   exit 2
 }
 
@@ -164,13 +164,13 @@ if [ "$M" = session ]; then
     PLAN="${PLAN}  step $N: $text"$'\n'
   done
   [ "$N" -gt 0 ] || { echo "a session needs at least one step" >&2; exit 2; }
-  # The engine encoding: required with an m2 step, and refused without one,
-  # so that BUNDLE never records an encoding that no step used. Only plain
-  # (amendment E5): the import refuses to place a gzip run.
+  # The engine encoding: plain unless given (amendment E5), and refused when
+  # given without an m2 step, so that BUNDLE never records an encoding that
+  # no step used. Only plain: the import refuses to place a gzip run.
   if [ "$HAS_M2" = 1 ]; then
+    ENCODING="${ENCODING:-plain}"
     case "$ENCODING" in
       plain) ;;
-      "") echo "--m2-encoding plain is required for a bundle with an m2 step" >&2; exit 2 ;;
       gzip) echo "--m2-encoding gzip is refused: amendment E5 quotes M2 with plain only, and the import refuses a gzip run" >&2; exit 2 ;;
       *) echo "--m2-encoding must be plain, not $ENCODING" >&2; exit 2 ;;
     esac

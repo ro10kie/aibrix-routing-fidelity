@@ -283,13 +283,11 @@ def test_maker_session_with_some_steps_only(repo):
 
 
 @pytest.mark.parametrize("args,message", [
-    ([], "--m2-encoding plain is required for a bundle with an m2 step"),
     (["--m2-encoding", "br"], "--m2-encoding must be plain"),
-    (["--steps", "m2-sample"], "--m2-encoding plain is required"),
     (["--m2-encoding", "plain", "--steps", "m1-payload"], "no step is an m2 step"),
     # Amendment E5: quoted M2 numbers use plain, and the import refuses gzip.
     (["--m2-encoding", "gzip"], "--m2-encoding gzip is refused: amendment E5"),
-], ids=["no encoding", "unknown encoding", "m2 step only", "encoding without an m2 step", "gzip"])
+], ids=["unknown encoding", "encoding without an m2 step", "gzip"])
 def test_maker_session_needs_the_encoding_exactly_with_an_m2_step(repo, args, message):
     res = make(repo, "session", PAYLOAD, *args)
     assert res.returncode == 2
@@ -1478,3 +1476,10 @@ def test_mask_own_text_masks_a_sessions_own_names(tmp_path):
     text = (f"{SESSION_ARCHIVE}.tar.gz {SESSION_ARCHIVE}-FAILED.tar.gz rf-scrape-bundle-session.tar.gz "
             f"rf-scrape-sessions-{STAMP}.tar.gz\n")
     assert mask(tmp_path, text.encode()).decode() == f"# # # rf-scrape-sessions-{STAMP}.tar.gz\n"
+
+
+def test_session_encoding_defaults_to_plain(repo):
+    # Amendment E5: a session's M2 steps use plain unless told otherwise.
+    res = make(repo, "session", PAYLOAD)
+    assert res.returncode == 0, res.stderr
+    assert "m2 encoding: plain" in res.stdout
