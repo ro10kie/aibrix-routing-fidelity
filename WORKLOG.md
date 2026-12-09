@@ -2,6 +2,45 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-09 — M4: how much of a scrape changes between scrapes
+
+M4 of `docs/design.md`, section 5.17 (with E2), on one vLLM 0.34 CPU engine of the kind cluster. Capture: `bench/testdata/vllm-0.34-cpu-metrics/` (`bench/capture_metrics.py`); analysis: `results/scrape/m4-20865462/` (`bench/run-scrape-change.sh`, at main `20865462`); table: `results/scrape/m4-20865462/table.md`.
+
+**Conditions**
+
+- The kind node was started at 20:17:00Z; both engine pods were Ready at 20:18:35Z, and the capture began at 20:18:42Z, about 1.5 minutes after the node's start, without a wait for the node's own start-up to settle. The gateway and the envoy pods had restarted with the node and were running.
+- The capture itself recorded nothing about the host. Taken by hand in another session, inside the load phase: at 20:20:07Z the laptop's 1-minute load was 8.16 (10 cores, 4 of them performance cores), the kind node at 785 % CPU and 8.0 of 9.7 GiB in `docker stats`, a browser at about 170 %; at 20:20:52Z the 1-minute load was 9.15. Nothing was taken for the idle phase.
+- The engine: pod `vllm-smollm2-…-2pzch`, image `vllm/vllm-openai-cpu:v0.34.0-arm64`, model SmolLM2-135M-Instruct; its container had started at 20:17:05Z. `process_start_time_seconds` was the same in all 2,395 scrapes, and no counter went down: no restart during the capture.
+- A scrape every 50 ms for 60 s per phase, with the gateway's request (`GET /metrics HTTP/1.1`, `User-Agent: Go-http-client/1.1`, `Accept-Encoding: gzip`), through `kubectl port-forward`, on one kept-alive connection per phase. Load phase: the harness's replay straight to the engine, one request in flight (12 sessions, 3 prefixes, 4 turns, 40 facts, 16 tokens).
+
+**What the capture shows**
+
+- *Slots:* idle 1,199 scrapes of 1,200, 1 slot missed, 2 of 1,199 pairs dropped (0.2 %); load 1,196, 4 missed, 8 dropped (0.7 %). Both phases are usable under E2.
+- *Compression:* none. To the request with `Accept-Encoding: gzip`, all 1,199 idle and 1,196 load responses came with no `Content-Encoding` header and no `Transfer-Encoding`, with `Content-Type: text/plain; version=1.0.0; charset=utf-8` and a `Content-Length` equal to the bytes received. Median body 51,491 bytes idle, 56,560 under load; of them the gateway's filter passes 28,260 and 29,236 to the parser.
+- *Load:* the engine's own counter of finished requests (`vllm:request_success_total`, over its labels) went from 0 to 0 in the idle phase and from 1 to 46 in the load phase's 60.0 s: 45 requests, 0.75 a second. The replay sent 47, all answered.
+- *Response times* through the port-forward, median / p99 / maximum: 4.2 / 9.7 / 139.2 ms idle, 8.0 / 57.2 / 110.5 ms under load. Context only, not an in-cluster latency.
+
+**How much changes** (shares of consecutive pairs, at 0.00 finished requests a second idle and 0.75 under load)
+
+- Idle: every family the gateway reads was unchanged in every pair (100.0 %).
+- Load: 90.1 % of the bytes the gateway reads lay in families unchanged from the previous scrape (ratio of sums over 1,191 pairs; median per scrape 86.6 %, minimum 19.2 %). Only 8.8 % lay in families unchanged in every pair of the phase.
+- Families that change with every generated token: `vllm:inter_token_latency_seconds` (unchanged in 50.0 % of pairs), `vllm:iteration_tokens_total` and `vllm:generation_tokens_total` (46.7 %).
+- Families that change once per request: the request-level histograms (time to first token, inference, prefill, decode, queue, end-to-end, time per output token, prompt and generation tokens) and `http_request_duration_*`, each unchanged in 96.2 % of pairs, that is 45 changed pairs for 45 finished requests; the prefix-cache and prompt-token counters likewise (96.1 to 96.3 %). `vllm:kv_cache_usage_perc` and `vllm:num_requests_running` change when a request starts and when it ends (92.4 %).
+- Families that never changed: `vllm:cache_config_info`, `vllm:engine_sleep_state`, the two external prefix-cache counters, and `vllm:num_requests_waiting`, which stayed 0 with one request in flight.
+- 17 of the 41 families in the set are absent from this engine's response, among them the two `vllm_omni:` families, `sglang:max_total_num_tokens` and the NIXL families.
+- The CPU engine finishes few requests a second, so per-request families change less often than on a busy GPU engine; these unchanged shares are too high for such an engine (S-C (b)). A busy host can lower the request rate; it does not enter the byte comparison.
+- Item 3's estimate needs M1's parsing share on `payload-load.txt`; it is not made yet.
+
+**How it was checked**
+
+- Recomputed from the capture without the harness's code, with the gateway's line filter (`pkg/metrics/family_filter.go` at main) ported by hand: every figure of the table agreed, and every record's split matched the Go output exactly. A second recomputation, which split the text at `# HELP` lines, agreed on the pair counts, both ratios of sums, the every-pair floor and the finished requests.
+- Neither the gateway's scrapes nor the capture's own change a family the gateway reads: vLLM's HTTP instrumentator records no `/metrics` requests (no such handler series in any scrape), and every read family was unchanged in every idle pair.
+- Privacy: the capture's files and the results were searched for the laptop's user and host names, the git identity, `/Users/`, `/home/`, `/var/folders/`, `/private/`, `/opt/scrape-bench`, `.internal`, `metadata.google` and IPv4 addresses: no hit; the only address is 127.0.0.1, the port-forward.
+
+**Next**
+
+- M1 at main on `payload-load.txt`, for item 3's estimate.
+
 ## 2026-12-09 — M1 on the rented machine: one scrape at the pin and at main
 
 M1 of `docs/design.md`, section 5.17 (with amendments E1 to E3), ran once on the rented machine. Results: `results/scrape/`; the table: `results/scrape/m1-table.md`; pin against main: `results/scrape/m1-compare.txt`.
