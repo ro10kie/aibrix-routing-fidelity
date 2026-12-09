@@ -10,6 +10,7 @@ import gzip
 import hashlib
 import io
 import json
+import shutil
 import subprocess
 import tarfile
 from pathlib import Path
@@ -610,6 +611,10 @@ SCRIPTS_M2 = {
 }
 
 
+# The runner's `engine encoding:` line; amendment E5 allows only plain.
+ENCODING_LINE = "engine encoding: plain (M2_ENGINE_ENCODING; amendment E5)"
+
+
 def m2_meta(harness: str) -> str:
     return "\n".join([
         "measurement: M2, docs/design.md 5.17",
@@ -634,7 +639,7 @@ def m2_meta(harness: str) -> str:
 def m2_record() -> str:
     record = {f: 1 for f in scrapeloop.FIELDS}
     record.update(round=1, pods=8, gomaxprocs=1, cpus_allowed="2-3", payload_model="m", payload_sha256="ab" * 32,
-                  engine_encoding="gzip")
+                  engine_encoding="plain")
     return json.dumps(record) + "\n"
 
 
@@ -664,7 +669,7 @@ def make_m2_archive(tmp_path, repo, mutate=None) -> Path:
         f"{hashlib.sha256((path / f).read_bytes()).hexdigest()}  {f}\n" for f in files))
     run = stage / "m2-20865462"
     run.mkdir()
-    (run / "meta.txt").write_text(m2_meta(commit))
+    (run / "meta.txt").write_text(m2_meta(commit) + ENCODING_LINE + "\n")
     (run / "raw.jsonl").write_text(m2_record())
     (run / "startup-log.txt").write_text("klog of the first case\n")
     (run / "engine-log.txt").write_text("")  # normally empty
@@ -690,9 +695,137 @@ def test_an_m2_archive_is_imported_with_its_table(tmp_path, repo_m2):
     (_edit("m2-20865462/meta.txt", "measurement: M2", "measurement: M1"), "measurement 'M1, "),
     (_edit("m2-20865462/meta.txt", "linux/amd64", "darwin/arm64"), "expected 'go version go1.22.6 linux/amd64'"),
     (lambda s: (s / "m2-20865462" / "raw.jsonl").write_text('{"round": 1}\n'), "no table: line 1: missing"),
-], ids=["extra file", "meta measurement", "meta go", "raw.jsonl field missing"])
+    # Amendment E5: a gzip run is refused even though a single bundle records
+    # no encoding (the records are changed too, so that only the import's own
+    # encoding check can stop it).
+    (lambda s: [_edit("m2-20865462/meta.txt", "engine encoding: plain", "engine encoding: gzip")(s),
+                _edit("m2-20865462/raw.jsonl", '"engine_encoding": "plain"', '"engine_encoding": "gzip"')(s)],
+     "engine encoding \\['gzip'\\], expected \\['plain'\\] \\(amendment E5"),
+    (_edit("m2-20865462/meta.txt", ENCODING_LINE + "\n", ""), "engine encoding \\[\\], expected \\['plain'\\]"),
+], ids=["extra file", "meta measurement", "meta go", "raw.jsonl field missing", "gzip", "no encoding line"])
 def test_a_bad_m2_archive_places_nothing(tmp_path, repo_m2, mutate, match):
     with pytest.raises(si.Stop, match=match) as e:
         do_import(repo_m2, make_m2_archive(tmp_path, repo_m2, mutate))
     assert e.value.code == 2
     assert placed(repo_m2) == []
+
+
+# --- A session: several steps in one archive -----------------------------------
+
+SESSION_NAME = f"rf-scrape-session-payload-load-{STAMP}.tar.gz"
+SESSION_RUNS = ["m1-20865462-payload-load", "m2-20865462", "m2-20865462-payload-load"]
+
+
+@pytest.fixture
+def repo_session(repo_m2):
+    """The M1 and M2 files and the payload, committed (repo_m2 has them all)."""
+    return repo_m2
+
+
+def _m2_run(stage: Path, name: str, harness: str, payload: str = "", encoding_line: str = ENCODING_LINE) -> None:
+    """One M2 run directory, as bench/scrape/run-scrape-loop.sh writes it."""
+    run = stage / name
+    run.mkdir()
+    meta = m2_meta(harness) + encoding_line + "\n"
+    if payload:
+        meta = meta.replace("upstream sample pkg/metrics/testdata/vllm_metrics.txt", payload)
+    (run / "meta.txt").write_text(meta)
+    (run / "raw.jsonl").write_text(m2_record())
+    (run / "startup-log.txt").write_text("klog of the first case\n")
+    (run / "engine-log.txt").write_text("")
+    (run / "lscpu.txt").write_text("Architecture: x86_64\n")
+
+
+def make_session_archive(tmp_path, repo, mutate=None, name=SESSION_NAME) -> Path:
+    """A complete, valid session archive: M1 on the payload, M2 on the
+    sample, M2 on the payload, all ok."""
+    path, commit = repo
+    stage = build_stage(tmp_path / "machine", commit, path, PAYLOAD)  # the M1 step's run and the top level
+    (stage / "STATUS").write_text("\n".join([
+        "status: ok", "measurement: session", f"payload: {PAYLOAD}", "step: done", "exit: 0 (done)",
+        "m2 encoding: plain", "step 1: m1-payload-load ok", "step 2: m2-sample ok", "step 3: m2-payload-load ok",
+        "failed step: none", "not run: none", f"bundle commit: {commit}",
+        "started: 2026-12-09T12:00:00Z  ended: 2026-12-09T13:00:00Z", "privacy: ok", "console privacy: ok"]) + "\n")
+    (stage / "bundle" / "BUNDLE").write_text(
+        f"bundle: rf-scrape\nrepository commit: {commit}\nmeasurements: session\npayload: {PAYLOAD}\n"
+        f"m2 encoding: plain\nstep: m1 {PAYLOAD}\nstep: m2 none\nstep: m2 {PAYLOAD}\n")
+    files = [*SCRIPTS, *SCRIPTS_M2, PAYLOAD]
+    (stage / "bundle" / "SHA256SUMS").write_text("".join(
+        f"{hashlib.sha256((path / f).read_bytes()).hexdigest()}  {f}\n" for f in files))
+    _m2_run(stage, "m2-20865462", commit)
+    _m2_run(stage, "m2-20865462-payload-load", commit, PAYLOAD)
+    if mutate:
+        mutate(stage)
+    write_sums(stage)
+    return pack(stage, tmp_path / name)
+
+
+def test_a_session_archive_is_imported_with_each_steps_run_and_table(tmp_path, repo_session, shares_fake):
+    tools = FakeTools()
+    do_import(repo_session, make_session_archive(tmp_path, repo_session), tools)
+    assert placed(repo_session) == ["m1-20865462-payload-load", "m1-payload-load-table.md",
+                                    "m2-20865462", "m2-20865462-payload-load"]
+    results = repo_session[0] / "results" / "scrape"
+    # M1: its reports, shares and benchstat, at main only; the table of its step.
+    assert {"cpu.list.txt", "shares.json", "benchstat.txt", "report-meta.txt"} <= \
+        {p.name for p in (results / "m1-20865462-payload-load").iterdir()}
+    assert shares_fake["tables"] == [["m1-20865462-payload-load"]]
+    archives = [c for c, _, _ in tools.calls if c[:2] == ["git", "-C"] and c[3] == "archive"]
+    assert [c[-1] for c in archives] == [MAIN]
+    # M2: each run with its own table, and nothing else added.
+    for name in ("m2-20865462", "m2-20865462-payload-load"):
+        assert {p.name for p in (results / name).iterdir()} == si.RUN_FILES_M2 | {"table.md"}
+    assert not (results / "m1-compare.txt").exists()
+    staging = repo_session[0] / "runs" / f"scrape-import-{SESSION_NAME.removesuffix('.tar.gz')}"
+    assert (staging / "rf-scrape-result" / "STATUS").exists()
+
+
+def _remove_run(name):
+    return lambda s: shutil.rmtree(s / name)
+
+
+@pytest.mark.parametrize("mutate,match", [
+    (_remove_run("m2-20865462-payload-load"), "directories"),
+    (_edit("STATUS", "step 3: m2-payload-load ok\n", ""), "STATUS: step 3 is None"),
+    (_edit("bundle/BUNDLE", f"step: m2 {PAYLOAD}\n", ""), "STATUS names steps that BUNDLE does not list"),
+    (_edit("STATUS", "step 2: m2-sample ok", "step 2: m2-sample FAILED"), "STATUS: step 2"),
+    (_edit("STATUS", "status: ok", "status: failed"), "STATUS: status"),
+    (_edit("bundle/BUNDLE", "step: m2 none", "step: m1 none"), "unknown step 'm1 none'"),
+    (lambda s: (s / "m2-20865462" / "notes.txt").write_text("x\n"), "m2-20865462: missing \\[\\], extra \\['notes.txt'\\]"),
+    (lambda s: (s / "m1-20865462-payload-load" / "table.md").write_text("x\n"), "extra \\['table.md'\\]"),
+    (_edit("m2-20865462-payload-load/meta.txt", "engine encoding: plain", "engine encoding: gzip"),
+     "m2-20865462-payload-load/meta.txt: engine encoding \\['gzip'\\], expected \\['plain'\\]"),
+    (_edit("bundle/BUNDLE", "m2 encoding: plain\n", ""), "BUNDLE: m2 encoding None, expected plain"),
+    # Amendment E5: a session whose BUNDLE and runs all say gzip is refused.
+    (lambda s: [_edit("bundle/BUNDLE", "m2 encoding: plain", "m2 encoding: gzip")(s),
+                _edit("STATUS", "m2 encoding: plain", "m2 encoding: gzip")(s),
+                *[_edit(f"{r}/{f}", a, b)(s) for r in ("m2-20865462", "m2-20865462-payload-load")
+                  for f, a, b in (("meta.txt", "engine encoding: plain", "engine encoding: gzip"),
+                                  ("raw.jsonl", '"engine_encoding": "plain"', '"engine_encoding": "gzip"'))]],
+     "BUNDLE: m2 encoding \\['gzip'\\], expected plain .*amendment E5"),
+], ids=["a step's run missing", "a step missing in STATUS", "a step missing in BUNDLE", "a failed step",
+        "a failed run", "an unknown step", "an extra file in an M2 run", "an extra file in the M1 run",
+        "another encoding", "no encoding in BUNDLE", "a gzip session"])
+def test_a_bad_session_archive_places_nothing(tmp_path, repo_session, shares_fake, mutate, match):
+    archive = make_session_archive(tmp_path, repo_session, mutate)
+    with pytest.raises(si.Stop, match=match) as e:
+        do_import(repo_session, archive)
+    assert e.value.code == 2
+    assert placed(repo_session) == []
+
+
+def test_a_failed_session_archive_is_refused_by_its_name(tmp_path, repo_session, shares_fake):
+    name = SESSION_NAME.replace(".tar.gz", "-FAILED.tar.gz")
+    with pytest.raises(si.Stop, match="marked this run as failed") as e:
+        do_import(repo_session, make_session_archive(tmp_path, repo_session, name=name))
+    assert e.value.code == 2
+    assert placed(repo_session) == []
+
+
+def test_a_session_with_an_existing_destination_places_nothing(tmp_path, repo_session, shares_fake):
+    (repo_session[0] / "results" / "scrape" / "m2-20865462").mkdir(parents=True)
+    with pytest.raises(si.Stop, match="already in .*\\['m2-20865462'\\]; nothing placed") as e:
+        do_import(repo_session, make_session_archive(tmp_path, repo_session))
+    assert e.value.code == 2
+    assert placed(repo_session) == ["m2-20865462"]
+    assert not any((repo_session[0] / "results" / "scrape" / "m2-20865462").iterdir())

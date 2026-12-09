@@ -45,11 +45,13 @@
 #   IDENTITY_CHECK bench/vm/bootstrap.sh, called with --identity-check after the build (empty: skipped)
 #   AIBRIX_RF_SAMPLE_JITTER  1 (default): each read at a random offset inside its 100 ms
 #                  slot; 0: at the start of each slot. Read before AIBRIX_* are unset.
-#   M2_ENGINE_ENCODING  gzip (default): the fake engine answers the gateway's
-#                  request for gzip with the copy compressed once at start; plain:
-#                  it never compresses (as a vLLM engine that does not compress
-#                  /metrics). Amendment E2: which one quoted numbers use is decided
-#                  after M4. Recorded in meta.txt and in every line of raw.jsonl.
+#   M2_ENGINE_ENCODING  plain (default): the fake engine never compresses, as
+#                  the vLLM engine M4 measured did not; gzip: it answers the
+#                  gateway's request for gzip with the copy compressed once at
+#                  start. Amendment E5: quoted numbers use plain, and
+#                  harness/scrapeimport.py refuses to place a gzip run; gzip is
+#                  for runs that are not quoted. Recorded in meta.txt and in
+#                  every line of raw.jsonl.
 #   SMOKE          1 allows macOS and these overrides: PODS (4), PROCS (1), ROUNDS (1),
 #                  WARMUP (1s), WINDOW (2s)
 #
@@ -72,7 +74,7 @@ SMOKE="${SMOKE:-0}"
 # test reads. It is read here because every AIBRIX_* variable is unset below.
 SAMPLE_JITTER="${AIBRIX_RF_SAMPLE_JITTER:-1}"
 # The fake engine's encoding switch (see the header).
-ENCODING="${M2_ENGINE_ENCODING:-gzip}"
+ENCODING="${M2_ENGINE_ENCODING:-plain}"
 
 stop() { echo "run-scrape-loop: $2" >&2; exit "$1"; }
 
@@ -282,7 +284,7 @@ fi
   else
     echo "served: the payload as one engine's /metrics on $MAXPODS ports, one per pod; never compressed, although the gateway's client asks for gzip; no delay"
   fi
-  echo "engine encoding: $ENCODING (M2_ENGINE_ENCODING; amendment E2: which encoding quoted numbers use is decided after M4)"
+  echo "engine encoding: $ENCODING (M2_ENGINE_ENCODING; amendment E5: quoted numbers use plain)"
   echo "pinning: $PINNING"
   echo "settings: interval 50 ms (AIBRIX_POD_METRIC_REFRESH_INTERVAL_MS=50), 10 workers, queue 100, fetch timeout 5 s (asserted by the test); pods $PODS; GOMAXPROCS $PROCS; warm-up $WARMUP; window $WINDOW; rounds $ROUNDS; order: rounds outermost, then GOMAXPROCS, then pods"
   echo "sampling: every pod's KV-cache usage record (vllm:kv_cache_usage_perc, read under the payload's model name; written with the scrape's time on every successful scrape), once in each 100 ms slot of the window, $WHEN; age at the time of the read; nearest-rank percentiles"

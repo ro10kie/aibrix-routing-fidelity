@@ -4,10 +4,11 @@
 # bench/make-scrape-bundle.sh makes, and run on a GCP n2-standard-8 VM
 # (Debian 12, x86_64, --threads-per-core=1).
 #
-# - `bootstrap.sh m1` (or m2) starts a run detached from the SSH session, so a
-#   dropped window does not stop it, and follows its log. Each run gets its
-#   own directory, /opt/scrape-bench/runs/<UTC stamp>-<m>, and runs from a
-#   copy of the bundle there, so re-extracting the upload cannot touch it.
+# - `bootstrap.sh m1` (or m2, or session) starts a run detached from the SSH
+#   session, so a dropped window does not stop it, and follows its log. Each
+#   run gets its own directory, /opt/scrape-bench/runs/<UTC stamp>-<m>, and
+#   runs from a copy of the bundle there, so re-extracting the upload cannot
+#   touch it.
 # - The detached child (`--child <m> <run dir>`) checks the bundle and the
 #   machine, stops Debian's apt timers and unattended upgrades for this boot
 #   (and records that in machine.txt), installs what is missing (git, curl,
@@ -15,17 +16,28 @@
 #   from the public repository, and calls the measurement's runner:
 #   - m1: bench/run-scrape-bench.sh;
 #   - m2: bench/scrape/run-scrape-loop.sh.
+# - A session bundle (BUNDLE says "measurements: session") lists several
+#   steps, one "step: <m> <payload path or none>" line each. The child does
+#   the checks, the installs, the fetch and the reading of the identity
+#   strings once, then calls one runner per step, in the listed order, each
+#   with its own work directory ($RUN/work-<n>) and its own run directory in
+#   the result (the runner names it: m1-20865462-<payload>, m2-20865462,
+#   m2-20865462-<payload>). Each runner waits for an idle machine itself. A
+#   step that fails stops the steps after it: the archive is then -FAILED,
+#   and STATUS names the failed step and the steps that did not run.
 # - On exit, success or not, it scans every result file for this machine's
 #   identity strings (user, home, host, instance, project, IPs), after
 #   masking this run's own paths and names in a copy (mask_own_text), writes
 #   STATUS and SHA256SUMS, and packs one archive into /opt/scrape-bench/out:
 #   - rf-scrape-<m>[-<payload>]-<stamp>.tar.gz when the run and the scan
-#     passed;
+#     passed (<m> is m1, m2 or session);
 #   - the same name ending in -FAILED.tar.gz otherwise.
 #   The archive is written under a ".partial-" name and renamed at the very
 #   end, so a half-written archive never carries a final name.
 # - `bootstrap.sh status` says whether the latest run is running, finished
-#   ok, FAILED (and at which step), or died without writing STATUS.
+#   ok, FAILED (and at which step), or died without writing STATUS. For a
+#   session it also lists the steps, what each is, its rough duration, and
+#   which one runs now.
 # - `bootstrap.sh --identity-check <file>...` is called back by the runners
 #   right after their build: it stops early (exit 2) if an identity string
 #   occurs in the test binaries or the payload, before any timed work.
@@ -37,7 +49,7 @@
 # failed; 3 fewer than 2,000 CPU samples under the focus (from the M1
 # runner). Runner settings such as M1_ORDER pass through the environment.
 #
-# Usage: bash rf-scrape-bundle/bench/vm/bootstrap.sh m1|m2|status
+# Usage: bash rf-scrape-bundle/bench/vm/bootstrap.sh m1|m2|session|status
 set -euo pipefail
 
 # Constants (docs/design.md 5.17 and its amendment E1).
@@ -62,14 +74,23 @@ OWN_NAMES=(
   bench/vm/bootstrap.sh bench/vm/common.sh bench/scrape/loop_test.go
   bench/scrape/fakeengine/main.go bench/scrape/fakeengine/main_test.go
   run-scrape-bench.sh run-scrape-loop.sh make-scrape-bundle.sh bootstrap.sh common.sh
-  rf-scrape-bundle.tar.gz rf-scrape-bundle rf-scrape-result
+  rf-scrape-bundle.tar.gz rf-scrape-bundle-session.tar.gz rf-scrape-bundle rf-scrape-result
 )
 # Debian's background package jobs, stopped before the run (stop_apt_units).
 # The timers first, so that nothing new starts while the services stop.
 APT_UNITS=(apt-daily.timer apt-daily-upgrade.timer apt-daily.service apt-daily-upgrade.service unattended-upgrades.service)
+# Rough durations on the n2-standard-8 machine, in minutes. They are only
+# printed (the plan of a session, and status); nothing waits on them.
+# bench/make-scrape-bundle.sh prints the same numbers.
+SETUP_MIN=5        # checks, packages, Go and AIBrix, on a bare image
+IDLE_MAX_MIN=10    # each runner waits at most this long for an idle machine
+IDLE_LAST_MIN=3    # how long that wait took last time
+M1_PAYLOAD_MIN=3   # M1 on a payload at main only
+M2_MIN=22          # M2's cases (12 cases x 5 rounds x about 21 s)
+M2_BUILD_MIN=2     # M2's build and pre-checks
 
 # State of one run, set by run_child (and by the tests).
-M=""             # m1 or m2
+M=""             # m1, m2 or session
 RUN=""           # the run directory
 STAGE=""         # the directory that is packed: $RUN/rf-scrape-result
 B=""             # the bundle copy the child runs from
@@ -79,6 +100,9 @@ STOP_REASON=""
 HARNESS_COMMIT=""
 PAYLOAD=""       # the payload's repository path, or empty
 COMMITS=""       # the AIBrix commits of this run, separated by spaces
+STEPS=()         # the steps, "<m> <payload path or none>" each; one for m1 or m2
+STEP_INDEX=0     # the session step that runs now (1, 2, ...); 0 before the first
+M2_ENCODING=""   # a session's "m2 encoding:" (gzip or plain); empty otherwise
 APT_STOP="not tried"  # what stop_apt_units did; the "apt units:" line of machine.txt
 
 # The identity strings: kind, how to match it ("word" or "fixed"), value.
@@ -88,7 +112,7 @@ ID_VALUE=()
 IDS_LOADED=0
 
 usage() {
-  echo "usage: bootstrap.sh m1|m2|status" >&2
+  echo "usage: bootstrap.sh m1|m2|session|status" >&2
   exit 2
 }
 
@@ -214,6 +238,173 @@ verify_bundle() {
   fi
 }
 
+# ---------------------------------------------------------- the session
+
+# read_steps <BUNDLE file>: the "step: <m> <payload path or none>" lines, in
+# order, into STEPS (one "<m> <payload>" string each).
+read_steps() {
+  local line
+  STEPS=()
+  while IFS= read -r line; do
+    [ -z "$line" ] || STEPS+=("$line")
+  done <<< "$(sed -n 's/^step: //p' "$1")"
+}
+
+# The measurement and the payload of one STEPS entry. The payload is printed
+# empty for "none" (upstream's sample).
+step_m() {
+  echo "${1%% *}"
+}
+step_payload() {
+  local p="${1#* }"
+  [ "$p" = none ] || echo "$p"
+}
+
+# A short name for a step: m1-<payload base>, m2-sample, m2-<payload base>.
+step_label() {
+  if [ -n "$2" ]; then
+    echo "$1-$(payload_base "$2")"
+  else
+    echo "$1-sample"
+  fi
+}
+
+# The AIBrix commits a step measures: M1 on upstream's sample compares the
+# pin with main; everything else runs at main only.
+step_commits() {
+  if [ "$1" = m1 ] && [ -z "$2" ]; then
+    echo "$PIN $MAIN"
+  else
+    echo "$MAIN"
+  fi
+}
+
+# check_session_steps: reads a session's steps from the bundle copy and stops
+# (exit 2) on a list that this script cannot run. The known steps are the
+# ones bench/make-scrape-bundle.sh writes:
+#   m1 <payload>   M1 on the bundle's payload, at main
+#   m2 none        M2 on upstream's sample
+#   m2 <payload>   M2 on the bundle's payload
+# Any m2 step needs the engine encoding from BUNDLE ("m2 encoding:").
+check_session_steps() {
+  local s seen="|" has_m2=0
+  [ -n "$PAYLOAD" ] || stop 2 "this session bundle names no payload"
+  read_steps "$B/BUNDLE"
+  [ "${#STEPS[@]}" -gt 0 ] || stop 2 "this session bundle lists no steps"
+  for s in "${STEPS[@]}"; do
+    # The quotes make the payload a literal string, not a pattern.
+    case "$s" in
+      "m1 $PAYLOAD" | "m2 none" | "m2 $PAYLOAD") ;;
+      *) stop 2 "BUNDLE lists an unknown step: $s" ;;
+    esac
+    case "$seen" in
+      *"|$s|"*) stop 2 "BUNDLE lists a step twice: $s" ;;
+    esac
+    seen="$seen$s|"
+    [ "$(step_m "$s")" != m2 ] || has_m2=1
+  done
+  if [ "$has_m2" = 1 ]; then
+    case "$M2_ENCODING" in
+      gzip | plain) ;;
+      *) stop 2 "BUNDLE has an m2 step but no 'm2 encoding: gzip' or 'm2 encoding: plain' line" ;;
+    esac
+  fi
+}
+
+# What a step is and roughly how long it takes, on one line.
+step_text() {
+  local m="$1" p="$2" c8="${MAIN:0:8}" wait base
+  wait="an idle wait of up to $IDLE_MAX_MIN min (about $IDLE_LAST_MIN min last time)"
+  base="$(payload_base "$p")"
+  case "$m:${p:+payload}" in
+    m1:payload)
+      echo "M1 on the captured payload $base, at main $c8 only, into m1-$c8-$base: about $M1_PAYLOAD_MIN min, plus $wait" ;;
+    m2:)
+      echo "M2 on upstream's sample, engine encoding $M2_ENCODING, into m2-$c8: about $M2_BUILD_MIN min of build and $M2_MIN min of cases, plus $wait" ;;
+    m2:payload)
+      echo "M2 on the captured payload $base, engine encoding $M2_ENCODING, into m2-$c8-$base: about $M2_BUILD_MIN min of build and $M2_MIN min of cases, plus $wait" ;;
+    *)
+      # Not a step of a session (check_session_steps refuses it).
+      echo "$m, payload ${p:-none}" ;;
+  esac
+}
+
+# A number of minutes rounded to the nearest 5 ("about").
+about5() {
+  echo $((($1 + 2) / 5 * 5))
+}
+
+# session_plan [<current step>]: the setup, each step with what it is and
+# how long it takes, and the whole session. With a current step (0 for the
+# setup, n for step n, a number past the last step when done), each line
+# also says whether it is done, running now, or not started.
+session_plan() {
+  local cur="${1:-}" i=0 n="${#STEPS[@]}" s m p work state
+  work="$SETUP_MIN"
+  state=""
+  if [ -n "$cur" ]; then
+    if [ "$cur" = 0 ]; then state=" (running now)"; else state=" (done)"; fi
+  fi
+  echo "  setup$state: machine checks, packages, Go 1.22.6, AIBrix fetched once for all steps: about $SETUP_MIN min on a bare image"
+  for s in ${STEPS[@]+"${STEPS[@]}"}; do
+    i=$((i + 1))
+    m="$(step_m "$s")"
+    p="$(step_payload "$s")"
+    if [ "$m" = m1 ]; then
+      work=$((work + M1_PAYLOAD_MIN))
+    else
+      work=$((work + M2_MIN + M2_BUILD_MIN))
+    fi
+    state=""
+    if [ -n "$cur" ]; then
+      if [ "$i" -lt "$cur" ]; then
+        state=" (done)"
+      elif [ "$i" = "$cur" ]; then
+        state=" (RUNNING NOW)"
+      else
+        state=" (not started)"
+      fi
+    fi
+    echo "  step $i of $n$state: $(step_text "$m" "$p")"
+  done
+  echo "  whole session: about $(about5 "$work") min, plus the idle wait in each step (about $(about5 $((work + n * IDLE_LAST_MIN)))" \
+    "min in all if each wait takes about $IDLE_LAST_MIN min as last time; at most about $(about5 $((work + n * IDLE_MAX_MIN))) min)"
+}
+
+# The session's lines of STATUS, for finish: one line per step with its
+# state (ok, FAILED, not run), then the failed step and the steps that did
+# not run. $1 is the run's status (ok or failed).
+session_status_lines() {
+  local status="$1" i=0 s m p label state failed="" notrun=""
+  if [ "${#STEPS[@]}" = 0 ]; then
+    echo "failed step: setup ($STEP)"
+    echo "not run: every step (the list of steps was not read)"
+    return 0
+  fi
+  for s in "${STEPS[@]}"; do
+    i=$((i + 1))
+    m="$(step_m "$s")"
+    p="$(step_payload "$s")"
+    label="$(step_label "$m" "$p")"
+    if [ "$status" = ok ] || [ "$STEP" = done ] || [ "$i" -lt "$STEP_INDEX" ]; then
+      state=ok
+    elif [ "$i" = "$STEP_INDEX" ]; then
+      state=FAILED
+      failed="$i $label"
+    else
+      state="not run"
+      notrun="${notrun:+$notrun, }$i $label"
+    fi
+    echo "step $i: $label $state"
+  done
+  # A failure before the first step (STEP_INDEX 0) is in the setup.
+  if [ "$status" != ok ] && [ -z "$failed" ] && [ "$STEP" != done ]; then
+    failed="setup ($STEP)"
+  fi
+  echo "failed step: ${failed:-none}"
+  echo "not run: ${notrun:-none}"
+}
+
 # ------------------------------------------------- privacy (identity strings)
 
 add_identity() {
@@ -266,7 +457,7 @@ skipped_kinds() {
 
 # What mask_own_text masks, as one line for STATUS and the identity check.
 masked_list() {
-  echo "$RF and every path under it; ${OWN_NAMES[*]}; rf-scrape-m1|m2[-<payload>]-<stamp>[-FAILED].tar.gz"
+  echo "$RF and every path under it; ${OWN_NAMES[*]}; rf-scrape-m1|m2|session[-<payload>]-<stamp>[-FAILED].tar.gz"
 }
 
 # mask_own_text <file> [profile]: prints the file with this run's own text
@@ -293,10 +484,11 @@ masked_list() {
 #      path there need not be followed by a separator, so "up to the first
 #      non-path character" could run on into the next string and hide it.
 #      Only the test binaries' own paths are masked (a fixed pattern: run
-#      stamp, m1|m2, commit), then $RF itself, so that the rest of any other
-#      path stays searched.
+#      stamp, m1|m2 with work/, or session with work-<n>/, commit), then $RF
+#      itself, so that the rest of any other path stays searched.
 # 2. OWN_NAMES: the bundle's file names and paths, as whole tokens.
-# 3. The archive names that finish() gives (rf-scrape-m1-<stamp>.tar.gz ...).
+# 3. The archive names that finish() gives (rf-scrape-m1-<stamp>.tar.gz,
+#    rf-scrape-session-<payload>-<stamp>.tar.gz ...).
 # Everything else stays, so every identity kind is still searched in it: a
 # personal user or instance name elsewhere is still found, and so is
 # "scrape-bench" where the machine itself wrote it (for example a host name
@@ -359,7 +551,7 @@ mask_own_text() {
 
     # 1. The work directory and the paths under it.
     if ($t =~ /\0/) {
-      $t =~ s{\Q$rf\E/runs/[0-9]{8}T[0-9]{6}Z-m[12]/work/(?:bin/cache-[0-9a-f]{8}\.test|m2/bin/(?:cache\.test|fake-engine))}{#}g;
+      $t =~ s{\Q$rf\E/runs/[0-9]{8}T[0-9]{6}Z-(?:m[12]/work|session/work-[0-9]+)/(?:bin/cache-[0-9a-f]{8}\.test|m2/bin/(?:cache\.test|fake-engine))}{#}g;
       $t =~ s{\Q$rf\E$end}{#}g;
     } else {
       # A part ".." would climb out of $RF, so the masked path stops before it.
@@ -371,7 +563,7 @@ mask_own_text() {
     my $alt = join("|", map { quotemeta } @names);
     $t =~ s{$start(?:$alt)$end}{#}g;
     # 3. The archive names. The optional part is the payload file name.
-    $t =~ s{${start}rf-scrape-m[12](?:-[A-Za-z0-9._-]+?)?-[0-9]{8}T[0-9]{6}Z(?:-FAILED)?\.tar\.gz$end}{#}g;
+    $t =~ s{${start}rf-scrape-(?:m[12]|session)(?:-[A-Za-z0-9._-]+?)?-[0-9]{8}T[0-9]{6}Z(?:-FAILED)?\.tar\.gz$end}{#}g;
     print $t;
   ' "$@"
 }
@@ -508,6 +700,10 @@ print_outcome() {
     echo "FAILED at $step (exit $code, $meaning): $RF/out/$name"
     sed -n 's/^\(reason: .*\)$/  \1/p' "$f"
   fi
+  # A session: each step's state, the failed step and the steps not run
+  # (single measurements have none of these lines).
+  sed -n -e 's/^\(step [0-9][0-9]*: .*\)$/  \1/p' -e 's/^\(failed step: .*\)$/  \1/p' \
+    -e 's/^\(not run: .*\)$/  \1/p' "$f"
   echo "Download it on the laptop:"
   echo "  gcloud compute scp $INSTANCE_HINT:$RF/out/$name runs/ --zone=$ZONE_HINT"
   if [ "${name%-FAILED.tar.gz}" = "$name" ]; then
@@ -517,6 +713,24 @@ print_outcome() {
   echo "  gcloud compute instances stop $INSTANCE_HINT --zone=$ZONE_HINT"
   echo "After the last run, delete it:"
   echo "  gcloud compute instances delete $INSTANCE_HINT --zone=$ZONE_HINT"
+}
+
+# session_progress <run dir> <current step name>: for a running session,
+# the plan with the state of each step. Prints nothing for a single
+# measurement. Reads the run's own bundle copy.
+session_progress() {
+  local b="$1/bundle/BUNDLE" now="$2" cur=0
+  [ -f "$b" ] && [ "$(file_value measurements "$b")" = session ] || return 0
+  PAYLOAD="$(file_value payload "$b")"
+  M2_ENCODING="$(file_value "m2 encoding" "$b")"
+  read_steps "$b"
+  # Step names are run-<n>-<label> (run_session_steps); anything else is a
+  # setup step, or done.
+  case "$now" in
+    run-[0-9]*) cur="${now#run-}"; cur="${cur%%-*}" ;;
+    done) cur=$((${#STEPS[@]} + 1)) ;;
+  esac
+  session_plan "$cur"
 }
 
 # status: the state of the latest run (reads $RF/runs/latest only).
@@ -531,6 +745,7 @@ status() {
   [ -s "$run/pid" ] && pid="$(cat "$run/pid")"
   if [ -n "$pid" ] && pid_is_ours "$pid"; then
     echo "running: step $(last_step "$stage/steps.txt"), started ${real##*/}"
+    session_progress "$run" "$(last_step "$stage/steps.txt")"
     return 0
   fi
   if [ -f "$stage/STATUS" ]; then
@@ -608,6 +823,15 @@ check_bundle() {
   [ "$PAYLOAD" != none ] || PAYLOAD=""
   if [ -n "$PAYLOAD" ] && [ ! -f "$B/$PAYLOAD" ]; then
     stop 2 "the payload named in BUNDLE is not in the bundle"
+  fi
+  # A single measurement is one step. A session lists its steps in BUNDLE.
+  if [ "$M" = session ]; then
+    M2_ENCODING="$(file_value "m2 encoding" "$B/BUNDLE")"
+    check_session_steps
+    echo "session of ${#STEPS[@]} steps, one after another (rough times on the n2-standard-8 machine):"
+    session_plan
+  else
+    STEPS=("$M ${PAYLOAD:-none}")
   fi
   mkdir "$STAGE/bundle"
   cp "$B/BUNDLE" "$B/SHA256SUMS" "$STAGE/bundle/"
@@ -812,11 +1036,12 @@ go_env() {
 }
 
 fetch_aibrix() {
-  local c got commits
-  case "$M" in
-    m1) if [ -n "$PAYLOAD" ]; then COMMITS="$MAIN"; else COMMITS="$PIN $MAIN"; fi ;;
-    m2) COMMITS="$MAIN" ;;
-  esac
+  local c got commits s
+  # Every step needs main; M1 on upstream's sample needs the pin too, first.
+  COMMITS="$MAIN"
+  for s in "${STEPS[@]}"; do
+    [ "$s" != "m1 none" ] || COMMITS="$PIN $MAIN"
+  done
   [ -d "$RF/aibrix.git" ] || git init -q --bare "$RF/aibrix.git"
   read -r -a commits <<< "$COMMITS"
   GIT_TERMINAL_PROMPT=0 git -C "$RF/aibrix.git" fetch --quiet --depth 1 --no-tags "$AIBRIX_URL" "${commits[@]}" ||
@@ -828,31 +1053,73 @@ fetch_aibrix() {
   echo "AIBrix: $COMMITS"
 }
 
-# One call of the measurement's runner for all commits. Its exit code
-# passes through (set -e), and the EXIT trap records it.
-run_measurement() {
-  local runner name="$PAYLOAD"
-  case "$M" in
+# run_runner <m> <payload path or ""> <commits> <work dir> <m2 encoding or "">:
+# one call of a measurement's runner, for all of its commits. Returns the
+# runner's exit code.
+run_runner() {
+  local m="$1" name="$2" commits="$3" work="$4" enc="$5" runner
+  case "$m" in
     m1) runner="$B/bench/run-scrape-bench.sh" ;;
     m2) runner="$B/bench/scrape/run-scrape-loop.sh" ;;
   esac
-  # WORK does not exist yet: the runner creates it (the M1 runner insists on a
-  # new directory). The identity strings are not passed: the runner calls back
-  # "bootstrap.sh --identity-check", which reads them again.
-  # PAYLOAD_NAME comes from $name, not $PAYLOAD: bash performs these
-  # assignments left to right, so a later one would see the new PAYLOAD.
-  AIBRIX="$RF/aibrix.git" COMMITS="$COMMITS" OUT_PARENT="$STAGE" WORK="$RUN/work" \
-    HARNESS_COMMIT="$HARNESS_COMMIT" PAYLOAD="${name:+$B/$name}" PAYLOAD_NAME="$name" \
-    MACHINE_FILE="$STAGE/machine.txt" LSCPU_FILE="$STAGE/lscpu.txt" RF_COMMON="$B/bench/vm/common.sh" \
-    IDENTITY_CHECK="$B/bench/vm/bootstrap.sh" \
-    bash "$runner"
+  # In a subshell, so that the export below reaches this runner only.
+  (
+    # The M2 runner reads its engine encoding from M2_ENGINE_ENCODING. A
+    # session sets it from BUNDLE; a single m2 run leaves it as it is (the
+    # runner's default, plain, unless the caller's environment sets it). The
+    # import on the laptop places only plain runs (amendment E5).
+    [ -z "$enc" ] || export M2_ENGINE_ENCODING="$enc"
+    # WORK does not exist yet: the runner creates it (the M1 runner insists on
+    # a new directory). The identity strings are not passed: the runner calls
+    # back "bootstrap.sh --identity-check", which reads them again.
+    # PAYLOAD_NAME comes from $name, not $PAYLOAD: bash performs these
+    # assignments left to right, so a later one would see the new PAYLOAD.
+    AIBRIX="$RF/aibrix.git" COMMITS="$commits" OUT_PARENT="$STAGE" WORK="$work" \
+      HARNESS_COMMIT="$HARNESS_COMMIT" PAYLOAD="${name:+$B/$name}" PAYLOAD_NAME="$name" \
+      MACHINE_FILE="$STAGE/machine.txt" LSCPU_FILE="$STAGE/lscpu.txt" RF_COMMON="$B/bench/vm/common.sh" \
+      IDENTITY_CHECK="$B/bench/vm/bootstrap.sh" \
+      bash "$runner"
+  )
+}
+
+# A single measurement: one call of its runner. Its exit code passes through
+# (set -e), and the EXIT trap records it.
+run_measurement() {
+  run_runner "$M" "$PAYLOAD" "$COMMITS" "$RUN/work" ""
+}
+
+# A session: one runner call per step, in the order of BUNDLE. Each step is a
+# step of its own in steps.txt (run-<n>-<label>), has its own work directory,
+# and writes its own run directory into the result. The first step that fails
+# stops the run here: finish then marks it FAILED and the later steps "not
+# run". The exit code is checked here rather than left to set -e, so that a
+# failing step stops the loop wherever this function is called from.
+run_session_steps() {
+  local s m p label rc enc n="${#STEPS[@]}"
+  STEP_INDEX=0
+  for s in "${STEPS[@]}"; do
+    STEP_INDEX=$((STEP_INDEX + 1))
+    m="$(step_m "$s")"
+    p="$(step_payload "$s")"
+    label="$(step_label "$m" "$p")"
+    step "run-$STEP_INDEX-$label"
+    echo "step $STEP_INDEX of $n: $(step_text "$m" "$p")"
+    # The engine encoding is for the M2 runner only.
+    enc=""
+    [ "$m" != m2 ] || enc="$M2_ENCODING"
+    rc=0
+    run_runner "$m" "$p" "$(step_commits "$m" "$p")" "$RUN/work-$STEP_INDEX" "$enc" || rc=$?
+    if [ "$rc" != 0 ]; then
+      stop "$rc" "step $STEP_INDEX of $n ($label) failed with exit $rc; the steps after it did not run"
+    fi
+  done
 }
 
 # run_child <m> <run dir>: the detached run, step by step.
 run_child() {
   M="$1"
   RUN="$2"
-  case "$M" in m1 | m2) ;; *) usage ;; esac
+  case "$M" in m1 | m2 | session) ;; *) usage ;; esac
   [ -d "$RUN" ] || usage
   export LC_ALL=C
   echo "$$" > "$RUN/pid"
@@ -881,8 +1148,12 @@ run_child() {
   go_env
   step fetch-aibrix
   fetch_aibrix
-  step "run-$M"
-  run_measurement
+  if [ "$M" = session ]; then
+    run_session_steps
+  else
+    step "run-$M"
+    run_measurement
+  fi
   step done
 }
 
@@ -996,6 +1267,10 @@ finish() {
     echo "step: $STEP"
     echo "exit: $code ($(exit_meaning "$code"))"
     [ -z "$STOP_REASON" ] || echo "reason: $STOP_REASON"
+    if [ "$M" = session ]; then
+      echo "m2 encoding: ${M2_ENCODING:-none}"
+      session_status_lines "$status"
+    fi
     echo "bundle commit: ${HARNESS_COMMIT:-unknown}"
     echo "started: ${STARTED:-unknown}  ended: $ended"
     echo "$privacy"
@@ -1026,7 +1301,7 @@ finish() {
 
 main() {
   case "${1:-}" in
-    m1 | m2)
+    m1 | m2 | session)
       [ "$#" = 1 ] || usage
       start "$1"
       ;;

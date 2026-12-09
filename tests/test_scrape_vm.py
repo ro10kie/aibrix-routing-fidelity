@@ -228,6 +228,95 @@ def test_maker_refuses_the_laptops_home_and_does_not_print_it(repo):
     assert not bundle_path(repo).exists()
 
 
+# ------------------------------------------------------- session bundles
+
+SESSION_BUNDLE = "runs/rf-scrape-bundle-session.tar.gz"
+SESSION_FILES = M2_FILES[:2] + ["bench/run-scrape-bench.sh"] + M2_FILES[2:] + [PAYLOAD]
+
+
+def test_maker_session_lists_its_steps_and_holds_every_file_they_need(repo):
+    res = make(repo, "session", PAYLOAD, "--m2-encoding", "plain")
+    assert res.returncode == 0, res.stderr
+    out = repo[0] / SESSION_BUNDLE
+    assert set(members(out)) == expected_names(SESSION_FILES)
+    assert not bundle_path(repo).exists()  # its own name, next to a single bundle's
+    sums = read_member(out, f"{PREFIX}/SHA256SUMS").decode()
+    assert [ln.split("  ", 1)[1] for ln in sums.splitlines()] == SESSION_FILES
+    commit = git(repo[0], "rev-parse", "HEAD", env=repo[1])
+    assert read_member(out, f"{PREFIX}/BUNDLE").decode() == (
+        f"bundle: rf-scrape\nrepository commit: {commit}\nmeasurements: session\npayload: {PAYLOAD}\n"
+        f"m2 encoding: plain\nstep: m1 {PAYLOAD}\nstep: m2 none\nstep: m2 {PAYLOAD}\n")
+    # The printed plan: each step, its run directory, its rough time, the
+    # whole session; then the owner's commands with the session's file name.
+    lines = res.stdout.splitlines()
+    assert "  setup: machine checks, packages, Go 1.22.6, AIBrix fetched once for all steps: about 5 min on a bare image" in lines
+    assert any(ln.startswith("  step 1: M1 on the captured payload payload-load, at main 20865462 only, "
+                             "into m1-20865462-payload-load: about 3 min, plus an idle wait of up to 10 min") for ln in lines)
+    assert any(ln.startswith("  step 2: M2 on upstream's sample, engine encoding plain, into m2-20865462: "
+                             "about 2 min of build and 22 min of cases") for ln in lines)
+    assert any(ln.startswith("  step 3: M2 on the captured payload payload-load, engine encoding plain, "
+                             "into m2-20865462-payload-load:") for ln in lines)
+    assert "  whole session: about 55 min, plus the idle wait in each step (about 65 min in all if each wait " \
+           "takes about 3 min as last time; at most about 85 min)" in lines
+    assert f"gcloud compute scp {SESSION_BUNDLE} scrape-bench:~/ --zone=us-central1-a" in lines
+    assert ("gcloud compute ssh scrape-bench --zone=us-central1-a --command='rm -rf rf-scrape-bundle && "
+            "tar -xzf rf-scrape-bundle-session.tar.gz && bash rf-scrape-bundle/bench/vm/bootstrap.sh session'") in lines
+    for cmd in ("instances start", "instances stop", "instances delete"):
+        assert f"gcloud compute {cmd} scrape-bench --zone=us-central1-a" in lines
+    assert "gcloud compute ssh scrape-bench --zone=us-central1-a --command='bash rf-scrape-bundle/bench/vm/bootstrap.sh status'" in lines
+
+
+def test_maker_session_with_some_steps_only(repo):
+    # Only the M1 step: no M2 files, and no encoding (none is needed).
+    res = make(repo, "session", PAYLOAD, "--steps", "m1-payload")
+    assert res.returncode == 0, res.stderr
+    out = repo[0] / SESSION_BUNDLE
+    assert set(members(out)) == expected_names(M1_FILES + [PAYLOAD])
+    bundle = read_member(out, f"{PREFIX}/BUNDLE").decode()
+    assert bundle.endswith(f"m2 encoding: none\nstep: m1 {PAYLOAD}\n")
+    # M2 on the payload, then on the sample: the order given is kept.
+    res = make(repo, "session", PAYLOAD, "--m2-encoding", "plain", "--steps", "m2-payload m2-sample")
+    assert res.returncode == 0, res.stderr
+    bundle = read_member(repo[0] / SESSION_BUNDLE, f"{PREFIX}/BUNDLE").decode()
+    assert bundle.endswith(f"m2 encoding: plain\nstep: m2 {PAYLOAD}\nstep: m2 none\n")
+    assert set(members(repo[0] / SESSION_BUNDLE)) == expected_names(M2_FILES + [PAYLOAD])
+
+
+@pytest.mark.parametrize("args,message", [
+    ([], "--m2-encoding plain is required for a bundle with an m2 step"),
+    (["--m2-encoding", "br"], "--m2-encoding must be plain"),
+    (["--steps", "m2-sample"], "--m2-encoding plain is required"),
+    (["--m2-encoding", "plain", "--steps", "m1-payload"], "no step is an m2 step"),
+    # Amendment E5: quoted M2 numbers use plain, and the import refuses gzip.
+    (["--m2-encoding", "gzip"], "--m2-encoding gzip is refused: amendment E5"),
+], ids=["no encoding", "unknown encoding", "m2 step only", "encoding without an m2 step", "gzip"])
+def test_maker_session_needs_the_encoding_exactly_with_an_m2_step(repo, args, message):
+    res = make(repo, "session", PAYLOAD, *args)
+    assert res.returncode == 2
+    assert message in res.stderr
+    assert not (repo[0] / SESSION_BUNDLE).exists()
+
+
+@pytest.mark.parametrize("steps,message", [
+    ("m1-payload m3-sample", "unknown step: m3-sample"),
+    ("m1-sample", "unknown step: m1-sample"),   # M1 on the sample is the single m1 bundle
+    ("m2-sample m2-sample", "step m2-sample is listed twice"),
+    ("", "a session needs at least one step"),
+])
+def test_maker_session_refuses_an_unknown_or_repeated_step(repo, steps, message):
+    res = make(repo, "session", PAYLOAD, "--m2-encoding", "plain", "--steps", steps)
+    assert res.returncode == 2
+    assert message in res.stderr
+    assert not (repo[0] / SESSION_BUNDLE).exists()
+
+
+@pytest.mark.parametrize("args", [["session"], ["session", PAYLOAD, "--bogus"], ["m1", PAYLOAD, "extra"]])
+def test_maker_refuses_wrong_arguments(repo, args):
+    res = make(repo, *args)
+    assert res.returncode == 2
+    assert "usage" in res.stderr
+
+
 # ---------------------------------------------------- bootstrap, sourced
 
 
@@ -730,9 +819,9 @@ def status_of(tmp_path, setup=""):
     return sh(script, T=tmp_path)
 
 
-def fake_run(tmp_path, pid, status_text=None, archive=None):
+def fake_run(tmp_path, pid, status_text=None, archive=None, kind="m1"):
     rf = tmp_path / "rf"
-    run = rf / "runs" / f"{STAMP}-m1"
+    run = rf / "runs" / f"{STAMP}-{kind}"
     stage = run / "rf-scrape-result"
     stage.mkdir(parents=True)
     (rf / "out").mkdir()
@@ -1182,3 +1271,210 @@ def test_the_run_step_passes_every_input_the_runner_needs(tmp_path, m, payload):
     # The payload reaches the runner as a file in the bundle and by its repository path.
     assert env["PAYLOAD_NAME"] == payload
     assert env["PAYLOAD"] == (f"{b}/{payload}" if payload else "")
+
+
+# ------------------------------------------------ the session on the machine
+
+# Stand-ins for the two runners, committed in the test repository and bundled
+# by the real maker. Each logs one line (its step, its inputs) into $STEP_LOG,
+# creates its work directory and its run directory as the real runner does,
+# and exits 1 if $FAIL_AT names its step.
+STANDIN_M1 = r'''label="m1-$(basename "$PAYLOAD_NAME" .txt)"
+echo "$label commits=$COMMITS payload=$PAYLOAD_NAME work=$WORK encoding=${M2_ENGINE_ENCODING:-unset}" >> "$STEP_LOG"
+[ "$FAIL_AT" != "$label" ] || exit 1
+[ -f "$PAYLOAD" ] && [ ! -e "$WORK" ] || exit 9
+mkdir -p "$WORK" "$OUT_PARENT/m1-${COMMITS:0:8}-$(basename "$PAYLOAD_NAME" .txt)"
+echo "measurement: M1" > "$OUT_PARENT/m1-${COMMITS:0:8}-$(basename "$PAYLOAD_NAME" .txt)/meta.txt"
+'''
+STANDIN_M2 = r'''label=m2-sample; suffix=""
+if [ -n "$PAYLOAD_NAME" ]; then label="m2-$(basename "$PAYLOAD_NAME" .txt)"; suffix="-$(basename "$PAYLOAD_NAME" .txt)"; fi
+echo "$label commits=$COMMITS payload=$PAYLOAD_NAME work=$WORK encoding=${M2_ENGINE_ENCODING:-unset}" >> "$STEP_LOG"
+[ "$FAIL_AT" != "$label" ] || exit 1
+[ -z "$PAYLOAD" ] || [ -f "$PAYLOAD" ] || exit 9
+mkdir -p "$WORK/m2" "$OUT_PARENT/m2-${COMMITS:0:8}$suffix"
+echo "measurement: M2" > "$OUT_PARENT/m2-${COMMITS:0:8}$suffix/meta.txt"
+'''
+MAIN = "20865462417ca930ba112fea19ce46ed590b743e"
+SESSION_STEPS = ["lock", "check-bundle", "check-machine", "stop-apt-units", "install-packages", "check-gce",
+                 "install-go", "go-env", "fetch-aibrix"]
+SESSION_RUN = f"{STAMP}-session"
+SESSION_ARCHIVE = f"rf-scrape-session-payload-load-{STAMP}"
+
+# The machine's steps that need a real VM, replaced: the checks pass, nothing
+# is installed, the identity strings are a made-up user, and git (the fetch)
+# only answers rev-parse with the commit it was asked for.
+VM_STANDINS = r'''
+flock() { return 0; }
+check_machine() { :; }
+stop_apt_units() { :; }
+install_packages() { :; }
+load_identity() { ID_KIND=(user); ID_MODE=(word); ID_VALUE=(zqxuser); IDS_LOADED=1; }
+check_gce() { load_identity; }
+install_go() { :; }
+go_env() { :; }
+git() { case "$*" in *rev-parse*) local a="${!#}"; echo "${a%%^*}" ;; esac; }
+'''
+
+
+@pytest.fixture
+def session_bundle(repo, tmp_path):
+    """A session bundle with the stand-in runners, made by the real maker
+    and extracted, as the machine sees the upload."""
+    r, env = repo
+    (r / "bench/run-scrape-bench.sh").write_text(STANDIN_M1)
+    (r / "bench/scrape/run-scrape-loop.sh").write_text(STANDIN_M2)
+    git(r, "commit", "-q", "-a", "-m", "stand-in runners", env=env)
+    res = make(repo, "session", PAYLOAD, "--m2-encoding", "plain")
+    assert res.returncode == 0, res.stderr
+    with tarfile.open(r / SESSION_BUNDLE) as t:
+        t.extractall(tmp_path / "up", filter="data")
+    return tmp_path / "up" / PREFIX
+
+
+def run_session(tmp_path, bundle, setup="", **env):
+    """run_child session on a copy of the bundle, as `start` leaves it.
+    Returns (result, run dir, step log lines)."""
+    run = tmp_path / "rf" / "runs" / SESSION_RUN
+    run.mkdir(parents=True)
+    shutil.copytree(bundle, run / "bundle")
+    log = tmp_path / "steps.log"
+    log.write_text("")
+    script = (VM_STANDINS + setup + '\nRF="$T/rf"\n'
+              'rc=0; (run_child session "$R") > "$R/console.log" 2>&1 || rc=$?\necho "rc=$rc"\n')
+    res = sh(script, T=tmp_path, R=run, STEP_LOG=log, **{"FAIL_AT": "", **env})
+    return res, run, log.read_text().splitlines()
+
+
+def test_the_session_runs_its_steps_in_order_and_packs_one_archive(tmp_path, session_bundle):
+    res, run, log = run_session(tmp_path, session_bundle)
+    assert res.stdout.strip() == "rc=0", res.stderr + (run / "console.log").read_text()
+    # One runner call per step, in BUNDLE's order, each with its own work
+    # directory; the commits once for all; the encoding for the M2 steps only.
+    assert log == [
+        f"m1-payload-load commits={MAIN} payload={PAYLOAD} work={run}/work-1 encoding=unset",
+        f"m2-sample commits={MAIN} payload= work={run}/work-2 encoding=plain",
+        f"m2-payload-load commits={MAIN} payload={PAYLOAD} work={run}/work-3 encoding=plain",
+    ]
+    name = f"{SESSION_ARCHIVE}.tar.gz"
+    assert archives(tmp_path / "rf") == [name]
+    files = check_sums(tmp_path / "rf" / "out" / name)
+    steps = [ln.split(" ", 1)[1] for ln in files["rf-scrape-result/steps.txt"].decode().splitlines()]
+    assert steps == SESSION_STEPS + ["run-1-m1-payload-load", "run-2-m2-sample", "run-3-m2-payload-load", "done"]
+    # Each step's run directory, side by side in the one archive.
+    for d in ("m1-20865462-payload-load", "m2-20865462", "m2-20865462-payload-load"):
+        assert f"rf-scrape-result/{d}/meta.txt" in files
+    status = files["rf-scrape-result/STATUS"].decode()
+    for line in ("status: ok", "measurement: session", f"payload: {PAYLOAD}", "step: done", "exit: 0 (done)",
+                 "m2 encoding: plain", "step 1: m1-payload-load ok", "step 2: m2-sample ok",
+                 "step 3: m2-payload-load ok", "failed step: none", "not run: none", "privacy: ok"):
+        assert line in status.splitlines(), line
+    console = (run / "console.log").read_text()
+    assert "session of 3 steps, one after another" in console
+    assert "step 2 of 3: M2 on upstream's sample, engine encoding plain, into m2-20865462:" in console
+    assert f"finished ok: {tmp_path}/rf/out/{name}" in console
+    assert "  step 3: m2-payload-load ok" in console
+
+
+def test_a_failed_session_step_stops_the_steps_after_it(tmp_path, session_bundle):
+    res, run, log = run_session(tmp_path, session_bundle, FAIL_AT="m2-sample")
+    assert res.stdout.strip() == "rc=1", res.stderr
+    assert [ln.split(" ", 1)[0] for ln in log] == ["m1-payload-load", "m2-sample"]  # step 3 never started
+    name = f"{SESSION_ARCHIVE}-FAILED.tar.gz"
+    assert archives(tmp_path / "rf") == [name]
+    files = check_sums(tmp_path / "rf" / "out" / name)
+    steps = files["rf-scrape-result/steps.txt"].decode()
+    assert steps.splitlines()[-1].endswith(" run-2-m2-sample") and "run-3" not in steps
+    status = files["rf-scrape-result/STATUS"].decode().splitlines()
+    for line in ("status: failed", "step: run-2-m2-sample", "exit: 1 (other failure)",
+                 "reason: step 2 of 3 (m2-sample) failed with exit 1; the steps after it did not run",
+                 "step 1: m1-payload-load ok", "step 2: m2-sample FAILED", "step 3: m2-payload-load not run",
+                 "failed step: 2 m2-sample", "not run: 3 m2-payload-load"):
+        assert line in status, line
+    console = (run / "console.log").read_text()
+    assert f"FAILED at run-2-m2-sample (exit 1, other failure): {tmp_path}/rf/out/{name}" in console
+    assert "  failed step: 2 m2-sample\n  not run: 3 m2-payload-load\n" in console
+    assert "scrapeimport" not in console
+
+
+def test_a_session_that_fails_in_the_setup_runs_no_step(tmp_path, session_bundle):
+    res, _, log = run_session(tmp_path, session_bundle, setup='check_machine() { stop 2 "5 CPUs online, not 4"; }')
+    assert res.stdout.strip() == "rc=2", res.stderr
+    assert log == []
+    files = check_sums(tmp_path / "rf" / "out" / f"{SESSION_ARCHIVE}-FAILED.tar.gz")
+    status = files["rf-scrape-result/STATUS"].decode().splitlines()
+    for line in ("step: check-machine", "step 1: m1-payload-load not run", "step 3: m2-payload-load not run",
+                 "failed step: setup (check-machine)",
+                 "not run: 1 m1-payload-load, 2 m2-sample, 3 m2-payload-load"):
+        assert line in status, line
+
+
+@pytest.mark.parametrize("steps,encoding,message", [
+    (["m1 none"], "gzip", "unknown step: m1 none"),
+    (["m3 none"], "gzip", "unknown step: m3 none"),
+    ([f"m2 {PAYLOAD}x"], "gzip", f"unknown step: m2 {PAYLOAD}x"),
+    (["m2 none", "m2 none"], "gzip", "a step twice: m2 none"),
+    (["m2 none"], "", "no 'm2 encoding: gzip' or 'm2 encoding: plain' line"),
+    ([], "gzip", "lists no steps"),
+], ids=["m1 on the sample", "unknown measurement", "another payload", "twice", "no encoding", "no steps"])
+def test_check_session_steps_refuses_a_list_it_cannot_run(tmp_path, steps, encoding, message):
+    b = tmp_path / "b"
+    b.mkdir()
+    (b / "BUNDLE").write_text("".join(f"step: {s}\n" for s in steps))
+    res = sh(f'B="$T/b"; PAYLOAD={PAYLOAD}; M2_ENCODING="{encoding}"\n'
+             'rc=0; (check_session_steps) || rc=$?; echo "rc=$rc"', T=tmp_path)
+    assert res.stdout.strip() == "rc=2"
+    assert message in res.stderr
+
+
+def test_check_session_steps_accepts_the_known_steps(tmp_path):
+    b = tmp_path / "b"
+    b.mkdir()
+    (b / "BUNDLE").write_text(f"step: m1 {PAYLOAD}\nstep: m2 none\nstep: m2 {PAYLOAD}\n")
+    res = sh(f'B="$T/b"; PAYLOAD={PAYLOAD}; M2_ENCODING=plain\ncheck_session_steps\n'
+             'printf "%s\\n" "${STEPS[@]}"', T=tmp_path)
+    assert res.returncode == 0, res.stderr
+    assert res.stdout.splitlines() == [f"m1 {PAYLOAD}", "m2 none", f"m2 {PAYLOAD}"]
+
+
+def test_status_of_a_running_session_shows_the_step_that_runs(tmp_path):
+    fake = tmp_path / "fake" / "bootstrap.sh"
+    fake.parent.mkdir()
+    fake.write_text("sleep 30\n")
+    proc = subprocess.Popen(["bash", str(fake)])
+    try:
+        time.sleep(0.2)
+        rf = fake_run(tmp_path, proc.pid, kind="session")
+        run = rf / "runs" / SESSION_RUN
+        (run / "bundle").mkdir()
+        (run / "bundle" / "BUNDLE").write_text(
+            f"bundle: rf-scrape\nmeasurements: session\npayload: {PAYLOAD}\nm2 encoding: gzip\n"
+            f"step: m1 {PAYLOAD}\nstep: m2 none\nstep: m2 {PAYLOAD}\n")
+        with open(run / "rf-scrape-result" / "steps.txt", "a") as f:
+            f.write("2026-12-09T00:10:00Z run-1-m1-payload-load\n2026-12-09T00:16:00Z run-2-m2-sample\n")
+        lines = status_of(tmp_path).stdout.splitlines()
+        assert lines[0] == f"running: step run-2-m2-sample, started {SESSION_RUN}"
+        assert lines[1].startswith("  setup (done): machine checks")
+        assert lines[2].startswith("  step 1 of 3 (done): M1 on the captured payload payload-load")
+        assert lines[3].startswith("  step 2 of 3 (RUNNING NOW): M2 on upstream's sample, engine encoding gzip, "
+                                   "into m2-20865462: about 2 min of build and 22 min of cases")
+        assert lines[4].startswith("  step 3 of 3 (not started): M2 on the captured payload payload-load")
+        assert lines[5].startswith("  whole session: about 55 min")
+        # Before the first step, the setup is what runs.
+        with open(run / "rf-scrape-result" / "steps.txt", "w") as f:
+            f.write("2026-12-09T00:00:00Z install-go\n")
+        lines = status_of(tmp_path).stdout.splitlines()
+        assert lines[0] == f"running: step install-go, started {SESSION_RUN}"
+        assert lines[1].startswith("  setup (running now):")
+        assert lines[2].startswith("  step 1 of 3 (not started):")
+    finally:
+        proc.kill()
+        proc.wait()
+
+
+def test_mask_own_text_masks_a_sessions_own_names(tmp_path):
+    binary = f"/opt/scrape-bench/runs/{SESSION_RUN}/work-2/m2/bin/cache.test"
+    data = b"\x00" + binary.encode() + b"2S\x00/opt/scrape-bench/runs/x/work-2/m2/bin/cache.test\x00"
+    assert mask(tmp_path, data) == b"\x00#2S\x00#/runs/x/work-2/m2/bin/cache.test\x00"
+    text = (f"{SESSION_ARCHIVE}.tar.gz {SESSION_ARCHIVE}-FAILED.tar.gz rf-scrape-bundle-session.tar.gz "
+            f"rf-scrape-sessions-{STAMP}.tar.gz\n")
+    assert mask(tmp_path, text.encode()).decode() == f"# # # rf-scrape-sessions-{STAMP}.tar.gz\n"

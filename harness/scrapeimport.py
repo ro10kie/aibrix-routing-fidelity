@@ -29,6 +29,21 @@ set and meta keys, no profiles, pprof reports, shares or benchstat, and then
 the table of harness/scrapeloop.py (`table.md` in its run directory), the scan
 of step 7 and the placing.
 
+Every M2 run placed here must have run with the fake engine's plain encoding
+(amendment E5 of 5.17: the quoted numbers use no gzip). The run directory's
+name does not carry the encoding, so a gzip run would land where the quoted
+M2 number is read from; the import refuses it, for a single M2 archive and
+for each M2 run of a session alike.
+
+A session archive (bench/make-scrape-bundle.sh session) holds the run
+directories of several steps, which the machine ran one after another. BUNDLE
+lists the steps (`step: <m> <payload path or none>`) and STATUS gives each
+one's state (`step <n>: <label> ok`); every step must be ok. Each run
+directory is checked against its own measurement's file set and meta keys,
+and BUNDLE's `m2 encoding:` must be plain, as each M2 run's is. Then each M1
+run gets steps 4-6 and each M2 run its table, as above, and one scan (step 7)
+covers everything before anything is placed.
+
 Exit status (as on the machine): 0 done; 1 another failure; 2 a check of the
 input or a precondition failed; 3 fewer than MIN_FOCUS_SAMPLES samples under
 the focus, or pprof's count differs from Python's; 4 a share disagrees with
@@ -96,6 +111,10 @@ RUN_FILES = {"meta.txt", "lscpu.txt", "raw.txt", "startup-log.txt", "bench-profi
 # What one M2 run directory holds (bench/scrape/run-scrape-loop.sh);
 # engine-log.txt is normally empty.
 RUN_FILES_M2 = {"meta.txt", "lscpu.txt", "raw.jsonl", "startup-log.txt", "engine-log.txt"}
+# The steps a session may list (bench/make-scrape-bundle.sh), as
+# (measurement, whether it reads the bundle's payload): M1 on the payload,
+# M2 on upstream's sample, M2 on the payload.
+SESSION_STEP_KINDS = {("m1", True), ("m2", False), ("m2", True)}
 # Keys every meta.txt has exactly once (docs/design.md 5.17's fixed keys).
 COMMON_META_KEYS = ("measurement", "aibrix", "harness", "payload", "go", "binary", "machine", "os",
                     "kernel", "gce", "unset variables", "done")
@@ -229,15 +248,16 @@ def read_status(stage: Path, archive_name: str) -> dict[str, list[str]]:
     # A hit in the console log only does not fail the run (the console log is
     # never placed), but the owner should see it.
     print(f"console privacy on the machine: {', '.join(status.get('console privacy', ['?']))}")
-    if status.get("measurement") not in (["m1"], ["m2"]):
+    if status.get("measurement") not in (["m1"], ["m2"], ["session"]):
         raise Stop(2, f"STATUS: measurement {status.get('measurement')}")
     return status
 
 
 # --- 5. Bundle trace: the scripts the machine ran are committed here ----------
 
-def check_bundle(stage: Path, repo: Path, status: dict[str, list[str]]) -> tuple[str, str]:
-    """Return the bundle's commit and its payload path ("" for upstream's sample)."""
+def check_bundle(stage: Path, repo: Path, status: dict[str, list[str]]) -> tuple[str, str, dict[str, list[str]]]:
+    """Return the bundle's commit, its payload path ("" for upstream's
+    sample), and BUNDLE's fields (for a session's steps)."""
     bundle_dir = stage / "bundle"
     if not bundle_dir.is_dir() or {p.name for p in bundle_dir.iterdir()} != BUNDLE_FILES:
         raise Stop(2, f"bundle/ must hold exactly {sorted(BUNDLE_FILES)}")
@@ -260,7 +280,63 @@ def check_bundle(stage: Path, repo: Path, status: dict[str, list[str]]) -> tuple
         shown = _git(repo, "show", f"{commit}:{m.group(2)}")
         if shown.returncode or _sha256(shown.stdout) != m.group(1):
             raise Stop(2, f"bundle file {m.group(2)} differs from commit {commit[:8]}")
-    return commit, "" if payload == "none" else payload
+    return commit, "" if payload == "none" else payload, bundle
+
+
+def step_label(measurement: str, payload: str) -> str:
+    """A step's short name, as bench/vm/bootstrap.sh writes it into STATUS:
+    m1-<payload base>, m2-sample, m2-<payload base>."""
+    return f"{measurement}-{payload_base(payload) if payload else 'sample'}"
+
+
+def read_steps(status: dict[str, list[str]], bundle: dict[str, list[str]], payload: str
+               ) -> list[tuple[str, str]]:
+    """The steps of the archive, in order, as (measurement, payload path or
+    ""). A single measurement is one step. A session's steps come from
+    BUNDLE's `step:` lines; each must be a known step, listed once, and
+    STATUS must name each one, in the same order, as ok, and no other."""
+    measurement = status["measurement"][0]
+    if measurement != "session":
+        return [(measurement, payload)]
+    steps: list[tuple[str, str]] = []
+    for line in bundle.get("step", []):
+        m, _, p = line.partition(" ")
+        p = "" if p == "none" else p
+        if (m, bool(p)) not in SESSION_STEP_KINDS or (p and p != payload):
+            raise Stop(2, f"BUNDLE: unknown step {line!r}")
+        if (m, p) in steps:
+            raise Stop(2, f"BUNDLE: step {line!r} is listed twice")
+        steps.append((m, p))
+    if not steps:
+        raise Stop(2, "BUNDLE: a session with no steps")
+    for i, (m, p) in enumerate(steps, 1):
+        want = f"{step_label(m, p)} ok"
+        if status.get(f"step {i}") != [want]:
+            raise Stop(2, f"STATUS: step {i} is {status.get(f'step {i}')}, expected [{want!r}]")
+    extra = sorted(k for k in status if re.fullmatch(r"step \d+", k) and int(k.split()[1]) > len(steps))
+    if extra:
+        raise Stop(2, f"STATUS names steps that BUNDLE does not list: {extra}")
+    return steps
+
+
+# The only engine encoding an M2 run placed under results/ may have
+# (amendment E5): the fake engine sends the payload uncompressed, as the vLLM
+# engine M4 measured did. The runner's gzip switch is not used for quoted numbers.
+M2_ENCODING = "plain"
+
+
+def session_encoding(bundle: dict[str, list[str]], steps: list[tuple[str, str]]) -> str:
+    """BUNDLE's `m2 encoding:`, which a session with an M2 step must have,
+    and which must be plain (amendment E5); "" for a session without an M2
+    step and for a single bundle (a single M2 bundle records none: its
+    encoding is only in the run's meta.txt, which check_encoding reads)."""
+    if bundle.get("measurements") != ["session"] or not any(m == "m2" for m, _ in steps):
+        return ""
+    value = bundle.get("m2 encoding")
+    if value != [M2_ENCODING]:
+        raise Stop(2, f"BUNDLE: m2 encoding {value}, expected {M2_ENCODING} for a session with an M2 step "
+                      f"(amendment E5: M2's quoted numbers use no gzip)")
+    return value[0]
 
 
 # --- 6. Layout and meta -------------------------------------------------------
@@ -281,7 +357,21 @@ def expected_runs(payload: str, measurement: str = "m1") -> dict[str, str]:
     return {f"m1-{PIN[:8]}": PIN, f"m1-{MAIN[:8]}": MAIN}
 
 
-def check_layout(stage: Path, runs: dict[str, str], run_files: set[str] = RUN_FILES) -> None:
+def runs_of_steps(steps: list[tuple[str, str]]) -> dict[str, tuple[str, str]]:
+    """Run directory name -> (measurement, AIBrix commit), over every step."""
+    runs: dict[str, tuple[str, str]] = {}
+    for m, p in steps:
+        for name, commit in expected_runs(p, m).items():
+            if name in runs:
+                raise Stop(2, f"two steps write the run directory {name}")
+            runs[name] = (m, commit)
+    return runs
+
+
+def check_layout(stage: Path, runs: dict[str, str], run_files: set[str] | dict[str, set[str]] = RUN_FILES) -> None:
+    """The top level and each run directory hold exactly the expected files.
+    `run_files` is one file set for every run, or a set per run name (a
+    session holds M1 and M2 runs)."""
     files = {p.name for p in stage.iterdir() if p.is_file()}
     dirs = {p.name for p in stage.iterdir() if p.is_dir()}
     if dirs != set(runs) | {"bundle"}:
@@ -292,8 +382,9 @@ def check_layout(stage: Path, runs: dict[str, str], run_files: set[str] = RUN_FI
     for name in runs:
         run = stage / name
         found = {p.name for p in run.iterdir()}
-        if found != run_files:
-            raise Stop(2, f"{name}: missing {sorted(run_files - found)}, extra {sorted(found - run_files)}")
+        want = run_files[name] if isinstance(run_files, dict) else run_files
+        if found != want:
+            raise Stop(2, f"{name}: missing {sorted(want - found)}, extra {sorted(found - want)}")
 
 
 def check_meta(run: Path, commit: str, bundle_commit: str, measurement: str = "m1") -> None:
@@ -319,6 +410,18 @@ def check_meta(run: Path, commit: str, bundle_commit: str, measurement: str = "m
         raise Stop(2, f"{run.name}/meta.txt: empty done")
     if measurement == "m1" and not re.fullmatch(r"\d+", value[FLOOR_KEY]):
         raise Stop(2, f"{run.name}/meta.txt: {FLOOR_KEY} {value[FLOOR_KEY]!r} is not a number")
+
+
+def check_encoding(run: Path) -> None:
+    """An M2 run's meta.txt has one `engine encoding:` line, whose first word
+    is plain (amendment E5). For a session, session_encoding has already
+    checked that BUNDLE says plain too. (harness/scrapeloop.py checks later
+    that every record in raw.jsonl names the same encoding as meta.txt.)"""
+    values = _fields((run / "meta.txt").read_text()).get("engine encoding", [])
+    found = [v.split(" ", 1)[0] for v in values]
+    if found != [M2_ENCODING]:
+        raise Stop(2, f"{run.name}/meta.txt: engine encoding {found}, expected [{M2_ENCODING!r}] "
+                      f"(amendment E5: M2's quoted numbers use no gzip)")
 
 
 # --- 7. Scrub the work directory out of the profiles --------------------------
@@ -579,47 +682,66 @@ def import_archive(archive: Path, repo: Path, results: Path, aibrix: Path, run=r
     check_integrity(stage)
     status = read_status(stage, archive.name)
     measurement = status["measurement"][0]
-    bundle_commit, payload = check_bundle(stage, repo, status)
-    runs = expected_runs(payload, measurement)
-    check_layout(stage, runs, RUN_FILES if measurement == "m1" else RUN_FILES_M2)
-    for name, c in runs.items():
-        check_meta(stage / name, c, bundle_commit, measurement)
+    bundle_commit, payload, bundle = check_bundle(stage, repo, status)
+    # One step for m1 or m2; a session's steps from BUNDLE and STATUS.
+    steps = read_steps(status, bundle, payload)
+    session_encoding(bundle, steps)  # a session's BUNDLE must say plain
+    runs = runs_of_steps(steps)
+    check_layout(stage, {name: c for name, (_, c) in runs.items()},
+                 {name: RUN_FILES if m == "m1" else RUN_FILES_M2 for name, (m, _) in runs.items()})
+    for name, (m, c) in runs.items():
+        check_meta(stage / name, c, bundle_commit, m)
+        if m == "m2":
+            check_encoding(stage / name)  # single or session: plain only
     print(f"checks passed: {measurement}, bundle commit {bundle_commit}, "
           f"payload {payload or 'upstream sample'}, runs {', '.join(runs)}")
 
-    if measurement == "m2":
-        # No profiles, reports, shares or benchstat: the table, then the scan.
-        for name in runs:
+    placed = list(runs)
+    m1_runs = {name: c for name, (m, c) in runs.items() if m == "m1"}
+    if m1_runs:
+        placed += m1_reports(stage, staging, repo, archive, aibrix, steps, m1_runs, run)
+    # M2: no profiles, reports, shares or benchstat; its table in its run directory.
+    for name, (m, _) in runs.items():
+        if m == "m2":
             try:
                 scrapeloop.table(stage / name)
             except ValueError as e:  # a missing field, a repeated case, no records
                 raise Stop(2, f"{name}: no table: {e}")
-        scan_and_place(stage, staging, repo, results, list(runs))
-        return
+    scan_and_place(stage, staging, repo, results, placed)
 
-    for name in runs:
+
+def m1_reports(stage: Path, staging: Path, repo: Path, archive: Path, aibrix: Path,
+               steps: list[tuple[str, str]], m1_runs: dict[str, str], run=run_command) -> list[str]:
+    """Steps 4-6 for every M1 run directory: scrub, pprof reports, shares,
+    benchstat, report meta; then, per M1 step, its table, and for M1 on
+    upstream's sample the pin-against-main comparison. Returns the names of
+    the files written next to the run directories (comparison, tables)."""
+    for name in m1_runs:
         scrub_profiles(stage / name)
 
-    commits = sorted(set(runs.values()), key=[PIN, MAIN].index)
+    commits = sorted(set(m1_runs.values()), key=[PIN, MAIN].index)
     laptop_go, pprof_go = check_tools(aibrix, commits, run)
     for c in commits:
         export_source(aibrix, c, staging / "src" / c[:8], run)
-    for name, c in runs.items():
+    for name, c in m1_runs.items():
         make_reports(stage / name, c, staging / "src" / c[:8], run)
 
     importer = importer_commit(repo)
     archive_sha = _sha256(archive.read_bytes())
-    for name in runs:
+    for name in m1_runs:
         shares(stage / name)
         benchstat(stage / name, run)
         write_report_meta(stage / name, archive_sha, laptop_go, pprof_go, importer)
-    placed = list(runs)
-    if not payload:
-        placed.append(compare(stage, run).name)
-    table = stage / table_name(payload)
-    table.write_text(scrapebench.table([stage / name for name in runs]))
-    placed.append(table.name)
-    scan_and_place(stage, staging, repo, results, placed)
+    written = []
+    for m, payload in steps:
+        if m != "m1":
+            continue
+        if not payload:
+            written.append(compare(stage, run).name)
+        table = stage / table_name(payload)
+        table.write_text(scrapebench.table([stage / name for name in expected_runs(payload)]))
+        written.append(table.name)
+    return written
 
 
 def scan_and_place(stage: Path, staging: Path, repo: Path, results: Path, placed: list[str]) -> None:

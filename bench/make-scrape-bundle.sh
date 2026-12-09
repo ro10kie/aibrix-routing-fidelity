@@ -9,8 +9,23 @@
 #   - m2: bench/scrape/run-scrape-loop.sh, bench/scrape/loop_test.go and the
 #     fake engine, bench/scrape/fakeengine/{main,main_test}.go;
 #   - the payload, if one is given (a tracked file, for example M4's capture).
+# - A session bundle holds several measurement steps, which the machine runs
+#   one after another in one start (bench/vm/bootstrap.sh session). Its steps,
+#   in order (the default; --steps picks some of them):
+#   - m1-payload: M1 on the payload, at main only;
+#   - m2-sample:  M2 on upstream's sample;
+#   - m2-payload: M2 on the payload.
+#   It holds the files of every measurement it uses, and the payload. A
+#   session with an m2 step needs --m2-encoding: the fake engine's encoding
+#   (bench/scrape/run-scrape-loop.sh, M2_ENGINE_ENCODING), recorded in BUNDLE
+#   and, by the runner, in each M2 run's meta.txt. Only plain is accepted:
+#   amendment E5 says quoted numbers use plain, and harness/scrapeimport.py
+#   refuses a gzip run, so a gzip bundle would be a paid run that cannot be
+#   placed.
 # - Adds two generated files:
-#   - BUNDLE: the repository commit, the measurement and the payload;
+#   - BUNDLE: the repository commit, the measurement and the payload; for a
+#     session also the encoding and one "step: <m> <payload or none>" line
+#     per step, in order;
 #   - SHA256SUMS: the checksum of each file as committed, which the machine
 #     checks before it runs anything and the import checks against git.
 # - Checks the archive: exactly the expected members, and none of the
@@ -19,19 +34,32 @@
 # - Prints the commands the owner types (this script runs none of them).
 #
 # Usage: bench/make-scrape-bundle.sh m1|m2 [payload path]
-# Env:   OUT (runs/rf-scrape-bundle.tar.gz; runs/ is git-ignored)
+#        bench/make-scrape-bundle.sh session <payload path> --m2-encoding plain
+#                                    [--steps "m1-payload m2-sample m2-payload"]
+# Env:   OUT (runs/rf-scrape-bundle.tar.gz, or runs/rf-scrape-bundle-session.tar.gz
+#        for a session; runs/ is git-ignored)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
-OUT="${OUT:-runs/rf-scrape-bundle.tar.gz}"
 PREFIX=rf-scrape-bundle
 # The rented VM, as created by the owner. Only used in the printed commands.
 INSTANCE=scrape-bench
 ZONE=us-central1-a
+# Rough durations on the n2-standard-8 machine, in minutes, for the printed
+# plan of a session only. The same numbers as in bench/vm/bootstrap.sh.
+SETUP_MIN=5        # checks, packages, Go and AIBrix, on a bare image
+IDLE_MAX_MIN=10    # each runner waits at most this long for an idle machine
+IDLE_LAST_MIN=3    # how long that wait took last time
+M1_PAYLOAD_MIN=3   # M1 on a payload at main only
+M2_MIN=22          # M2's cases (12 cases x 5 rounds x about 21 s)
+M2_BUILD_MIN=2     # M2's build and pre-checks
+MAIN8=20865462     # main, as the run directories name it
+DEFAULT_STEPS="m1-payload m2-sample m2-payload"
 
 usage() {
   echo "usage: bench/make-scrape-bundle.sh m1|m2 [payload path]" >&2
+  echo "       bench/make-scrape-bundle.sh session <payload path> --m2-encoding plain [--steps \"$DEFAULT_STEPS\"]" >&2
   exit 2
 }
 
@@ -47,17 +75,119 @@ sha256_stdin() {
   echo "${out%% *}"
 }
 
-[ "$#" -ge 1 ] && [ "$#" -le 2 ] || usage
+# A number of minutes rounded to the nearest 5 ("about").
+about5() {
+  echo $((($1 + 2) / 5 * 5))
+}
+
+# The arguments. A single measurement: m1|m2 [payload]. A session: the
+# payload, the engine encoding, and optionally the steps.
+[ "$#" -ge 1 ] || usage
 M="$1"
-PAYLOAD="${2:-}"
+shift
+PAYLOAD=""
+ENCODING=""
+STEP_NAMES="$DEFAULT_STEPS"
+case "$M" in
+  m1 | m2)
+    [ "$#" -le 1 ] || usage
+    PAYLOAD="${1:-}"
+    ;;
+  session)
+    [ "$#" -ge 1 ] && [ -n "$1" ] || usage
+    PAYLOAD="$1"
+    shift
+    while [ "$#" -gt 0 ]; do
+      case "$1" in
+        --m2-encoding) [ "$#" -ge 2 ] || usage; ENCODING="$2"; shift 2 ;;
+        --steps) [ "$#" -ge 2 ] || usage; STEP_NAMES="$2"; shift 2 ;;
+        *) usage ;;
+      esac
+    done
+    ;;
+  *) usage ;;
+esac
+# The output file, unless OUT names one. A session bundle has its own name,
+# so that it never overwrites a single-measurement bundle.
+if [ -z "${OUT:-}" ]; then
+  if [ "$M" = session ]; then
+    OUT=runs/rf-scrape-bundle-session.tar.gz
+  else
+    OUT=runs/rf-scrape-bundle.tar.gz
+  fi
+fi
+
+# A session's steps: the BUNDLE lines, what each step is, and which
+# measurements it needs. A step name that is not known, or one that comes
+# twice, stops here.
+HAS_M1=0
+HAS_M2=0
+STEP_LINES=""   # "step: <m> <payload path or none>" lines, for BUNDLE
+PLAN=""         # one printed line per step
+WORK_MIN="$SETUP_MIN"   # the setup and the steps, without the idle waits
+N=0
+if [ "$M" = session ]; then
+  BASE="$(basename "$PAYLOAD" .txt)"
+  WAIT="an idle wait of up to $IDLE_MAX_MIN min (about $IDLE_LAST_MIN min last time)"
+  SEEN=" "
+  for s in $STEP_NAMES; do
+    case "$SEEN" in
+      *" $s "*) echo "step $s is listed twice" >&2; exit 2 ;;
+    esac
+    SEEN="$SEEN$s "
+    N=$((N + 1))
+    case "$s" in
+      m1-payload)
+        HAS_M1=1
+        line="m1 $PAYLOAD"
+        text="M1 on the captured payload $BASE, at main $MAIN8 only, into m1-$MAIN8-$BASE: about $M1_PAYLOAD_MIN min, plus $WAIT"
+        WORK_MIN=$((WORK_MIN + M1_PAYLOAD_MIN))
+        ;;
+      m2-sample)
+        HAS_M2=1
+        line="m2 none"
+        text="M2 on upstream's sample, engine encoding $ENCODING, into m2-$MAIN8: about $M2_BUILD_MIN min of build and $M2_MIN min of cases, plus $WAIT"
+        WORK_MIN=$((WORK_MIN + M2_MIN + M2_BUILD_MIN))
+        ;;
+      m2-payload)
+        HAS_M2=1
+        line="m2 $PAYLOAD"
+        text="M2 on the captured payload $BASE, engine encoding $ENCODING, into m2-$MAIN8-$BASE: about $M2_BUILD_MIN min of build and $M2_MIN min of cases, plus $WAIT"
+        WORK_MIN=$((WORK_MIN + M2_MIN + M2_BUILD_MIN))
+        ;;
+      *)
+        echo "unknown step: $s (known steps: $DEFAULT_STEPS)" >&2
+        exit 2
+        ;;
+    esac
+    STEP_LINES="${STEP_LINES}step: $line"$'\n'
+    PLAN="${PLAN}  step $N: $text"$'\n'
+  done
+  [ "$N" -gt 0 ] || { echo "a session needs at least one step" >&2; exit 2; }
+  # The engine encoding: required with an m2 step, and refused without one,
+  # so that BUNDLE never records an encoding that no step used. Only plain
+  # (amendment E5): the import refuses to place a gzip run.
+  if [ "$HAS_M2" = 1 ]; then
+    case "$ENCODING" in
+      plain) ;;
+      "") echo "--m2-encoding plain is required for a bundle with an m2 step" >&2; exit 2 ;;
+      gzip) echo "--m2-encoding gzip is refused: amendment E5 quotes M2 with plain only, and the import refuses a gzip run" >&2; exit 2 ;;
+      *) echo "--m2-encoding must be plain, not $ENCODING" >&2; exit 2 ;;
+    esac
+  elif [ -n "$ENCODING" ]; then
+    echo "--m2-encoding is given, but no step is an m2 step" >&2
+    exit 2
+  fi
+fi
 
 FILES=(bench/vm/bootstrap.sh bench/vm/common.sh)
 case "$M" in
-  m1) FILES+=(bench/run-scrape-bench.sh) ;;
-  m2) FILES+=(bench/scrape/run-scrape-loop.sh bench/scrape/loop_test.go
-    bench/scrape/fakeengine/main.go bench/scrape/fakeengine/main_test.go) ;;
-  *) usage ;;
+  m1) HAS_M1=1 ;;
+  m2) HAS_M2=1 ;;
 esac
+[ "$HAS_M1" = 0 ] || FILES+=(bench/run-scrape-bench.sh)
+[ "$HAS_M2" = 0 ] || FILES+=(bench/scrape/run-scrape-loop.sh bench/scrape/loop_test.go
+  bench/scrape/fakeengine/main.go bench/scrape/fakeengine/main_test.go)
 [ -z "$PAYLOAD" ] || FILES+=("$PAYLOAD")
 
 # Each file must be tracked under exactly this path (so no absolute path,
@@ -87,6 +217,10 @@ repository commit: $COMMIT
 measurements: $M
 payload: ${PAYLOAD:-none}
 "
+if [ "$M" = session ]; then
+  BUNDLE="${BUNDLE}m2 encoding: ${ENCODING:-none}
+$STEP_LINES"
+fi
 
 mkdir -p "$(dirname "$OUT")"
 rm -f "$OUT"
@@ -151,6 +285,18 @@ echo "Bundle: $OUT ($SIZE bytes)"
 echo "sha256: $(sha256_stdin < "$OUT")"
 echo "repository commit: $COMMIT"
 echo "measurement: $M, payload: ${PAYLOAD:-none}"
+if [ "$M" = session ]; then
+  echo "m2 encoding: ${ENCODING:-none}"
+  echo
+  echo "The session's steps, run one after another by one start on the VM"
+  echo "(rough times on the n2-standard-8 machine):"
+  echo "  setup: machine checks, packages, Go 1.22.6, AIBrix fetched once for all steps: about $SETUP_MIN min on a bare image"
+  printf '%s' "$PLAN"
+  echo "  whole session: about $(about5 "$WORK_MIN") min, plus the idle wait in each step (about $(about5 $((WORK_MIN + N * IDLE_LAST_MIN)))" \
+    "min in all if each wait takes about $IDLE_LAST_MIN min as last time; at most about $(about5 $((WORK_MIN + N * IDLE_MAX_MIN))) min)"
+  echo "A step that fails stops the steps after it: the archive then ends in"
+  echo "-FAILED.tar.gz, and its STATUS names the failed step and the steps that did not run."
+fi
 cat << EOF
 
 The VM exists as $INSTANCE in $ZONE. It is stopped between runs. On the

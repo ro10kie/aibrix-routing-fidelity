@@ -241,7 +241,8 @@ def test_runner_passes_the_encoding_to_the_engine_and_the_test():
     test's expectation and meta.txt (read from the script: running it needs a
     build)."""
     text = RUNNER.read_text()
-    assert 'ENCODING="${M2_ENGINE_ENCODING:-gzip}"' in text
+    # Amendment E5: the default is plain, the encoding quoted numbers use.
+    assert 'ENCODING="${M2_ENGINE_ENCODING:-plain}"' in text
     assert '-encoding "$ENCODING"' in text
     assert '[ "$ready_encoding" = "$ENCODING" ]' in text
     assert 'AIBRIX_RF_EXPECT_ENCODING="$ENCODING"' in text
