@@ -32,7 +32,8 @@ of step 7 and the placing.
 Exit status (as on the machine): 0 done; 1 another failure; 2 a check of the
 input or a precondition failed; 3 fewer than MIN_FOCUS_SAMPLES samples under
 the focus, or pprof's count differs from Python's; 4 a share disagrees with
-pprof's report, or a sample's stack reaches the profiler's depth limit (see
+pprof's report, or the samples outside the focus whose stacks the profiler
+may have cut weigh more than one thousandth of the focus (see
 harness/scrapebench.py, "Cut stacks").
 
 The go, pprof, benchstat and AIBrix-export calls all go through one function,
@@ -407,8 +408,9 @@ def make_reports(run: Path, commit: str, src: Path, run_cmd=run_command) -> None
 def shares(run: Path) -> None:
     """write_shares checks the floor (MIN_FOCUS_SAMPLES, exit 3), pprof's count
     in floor.txt against Python's (exit 3), the shares against pprof's
-    focus reports and each stack's depth against the profiler's limit
-    (exit 4), and writes shares.json only if all pass."""
+    focus reports, and the possibly cut stacks outside the focus against one
+    thousandth of the focus (exit 4), and writes shares.json only if all
+    pass."""
     code = scrapebench.write_shares(run)
     if code:
         raise Stop(code if code in (3, 4) else 1, f"{run.name}: the share step exited with {code}")

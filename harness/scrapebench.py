@@ -14,8 +14,9 @@ here:
   passed; `shares-check.txt` is always written. Exit status 3: fewer than
   MIN_FOCUS_SAMPLES CPU samples under the focus, or our count differs from
   pprof's in `floor.txt`. Exit status 4: our shares disagree with pprof's
-  focus reports, or a report has another focus, or a sample's stack reaches
-  the profiler's depth limit (see "Cut stacks" below).
+  focus reports, or a report has another focus, or the samples that may have
+  lost the worker's frame to the profiler's depth limit weigh more than one
+  thousandth of the focus (see "Cut stacks" below).
 - `table(dirs)` returns the markdown table over exactly the run directories
   it is given.
 
@@ -63,15 +64,25 @@ The rules of amendment E2, item 4 (docs/design.md 5.17), confirmed 2026-12-09:
 shares.json holds only the integer counts (`value`, `focus_total`, `total`),
 no percentages: every share is computed from them by `share`, in one way.
 
-Cut stacks. go1.22.6 keeps at most CPU_STACK_LIMIT frames of a CPU sample's
-stack and MEM_STACK_LIMIT frames of a heap sample's stack, and drops the rest:
-the frames nearest the goroutine's start. A stack cut that way can lose the
-worker's frame, and the sample then falls outside the focus without any sign.
-pprof reads the same cut stacks, so the cross-check cannot see it. So
-`write_shares` counts each sample's frames (`stack_depth`), writes the
-deepest stack of each profile and the limit into shares-check.txt, and fails
-with exit status 4 if any sample reaches its limit. `stack_depth` explains
-what is counted, and the one kind of cut heap stack the count cannot see.
+Cut stacks (amendment E3, docs/design.md 5.17). go1.22.6 keeps at most
+CPU_STACK_LIMIT frames of a CPU sample's stack and MEM_STACK_LIMIT frames of a
+heap sample's stack, and drops the rest: the frames nearest the goroutine's
+start. A stack cut that way can lose the worker's frame, and the sample then
+falls outside the focus without any sign. pprof reads the same cut stacks, so
+the cross-check cannot see it. So `write_shares`:
+
+- counts each sample's frames (`stack_depth`) and calls a sample "possibly
+  cut" if its depth is at least CPU_CUT_DEPTH (CPU) or MEM_CUT_DEPTH (heap);
+- counts only the possibly cut samples that do not show the worker's frame
+  (`cut_stacks`). A sample that shows it kept every frame between the worker
+  and the leaf, so its groups are complete. c is their value, n the focus's
+  total, per profile;
+- fails with exit status 4 if 1000 * c > n in either profile; otherwise it
+  records the count, c, n and the bound c/n in shares-check.txt and
+  shares.json, with the deepest stack of each profile;
+- re-judges every verdict with the cut samples added (`case_share`, `robust`,
+  `together_if_cut`); the table marks a verdict that changes "not robust to
+  cut stacks". The run does not fail for that.
 
 Usage: uv run python -m harness.scrapebench shares <run directory>
        uv run python -m harness.scrapebench table <run directory>...
@@ -116,9 +127,39 @@ TOGETHER_THRESHOLD = 20
 #   the buffer sigprof fills (runtime/proc.go:5345).
 # - Heap profile: maxStack = 32 (runtime/mprof.go:46), the buffer mProf_Malloc
 #   fills (runtime/mprof.go:426) and MemProfileRecord.Stack0's size.
-# A sample whose depth (stack_depth) reaches its limit may have been cut.
 CPU_STACK_LIMIT = 64
 MEM_STACK_LIMIT = 32
+# The depth (stack_depth) from which a sample counts as possibly cut
+# (amendment E3).
+# - CPU: the limit itself.
+# - Heap: the limit less a margin of HEAP_HIDDEN_FRAMES. pprof drops the
+#   leading runtime.* frames of a heap stack after the runtime counted them
+#   toward the 32 (see stack_depth), so a cut heap stack can show fewer than
+#   32 frames. The margin of 5 is an allowance for those hidden frames, not a
+#   proof: a cut stack that lost more than 5 hidden frames shows fewer than 27
+#   and is not counted.
+HEAP_HIDDEN_FRAMES = 5
+CPU_CUT_DEPTH = CPU_STACK_LIMIT
+MEM_CUT_DEPTH = MEM_STACK_LIMIT - HEAP_HIDDEN_FRAMES
+# The tolerance: the run stops (exit 4) if the possibly cut samples outside
+# the focus weigh more than 1 / CUT_TOLERANCE of the focus's total, that is if
+# CUT_TOLERANCE * c > n. One thousandth is a tenth of a percentage point, the
+# table's resolution.
+CUT_TOLERANCE = 1000
+
+# The two ways of re-judging a verdict with the possibly cut samples (value c)
+# added (amendment E3). A share k/n of the focus becomes:
+# - ITEM_AND_FOCUS: (k + c) / (n + c), if the cut samples were the worker's
+#   and lay under the group;
+# - FOCUS_ONLY: k / (n + c), if they were the worker's and lay under no group.
+# Any other split (a part d <= c of them the worker's, a part of that under
+# the group) gives a share between these two, so a verdict that comes out the
+# same in both cases (and plain) comes out the same in every case.
+PLAIN = "plain"
+ITEM_AND_FOCUS = "item_and_focus"
+FOCUS_ONLY = "focus_only"
+CUT_CASES = (ITEM_AND_FOCUS, FOCUS_ONLY)
+NOT_ROBUST = "not robust to cut stacks"
 
 _M = r"/pkg/metrics\."
 
@@ -294,16 +335,19 @@ def stack_depth(lines_per_location: list[int]) -> int:
       exactly limit - 1 frames plus goexit therefore shows limit - 1.
     - A cut stack can show more lines than the limit: pprof re-adds the inlined
       callers of the last PC kept (runtime_expandFinalInlineFrame,
-      runtime/symtab.go:192). So the test is depth >= limit, not ==.
+      runtime/symtab.go:192). So the test is depth >= a cut depth, not ==.
     - A complete stack of exactly `limit` frames without goexit (possible on a
-      system stack) also reaches the limit and fails: it cannot be told apart.
+      system stack) also reaches the limit and counts as possibly cut: it
+      cannot be told apart.
 
     The gap (heap profile only): pprof drops the leading runtime.* frames of
     each heap stack before writing it (writeHeapProto's hideRuntime,
     runtime/pprof/protomem.go), for example runtime.mapassign under a map
     insert. The runtime counted those frames toward the 32, so a heap stack
-    cut with h such frames shows 32 - h lines and passes this check. Nothing in
-    the profile says how many were dropped."""
+    cut with h such frames shows 32 - h lines. Nothing in the profile says how
+    many were dropped. MEM_CUT_DEPTH (27) allows for h up to
+    HEAP_HIDDEN_FRAMES (5); a cut heap stack with more hidden frames is not
+    seen."""
     return sum(max(1, n) for n in lines_per_location)
 
 
@@ -415,13 +459,59 @@ def group_share(result: dict, key: str) -> Fraction:
     return share(result["groups"][key]["value"], result["focus_total"])
 
 
-def listed_items(cpu: dict, mem: dict) -> list[str]:
+def case_share(k: int, n: int, c: int, case: str) -> Fraction:
+    """A share k/n of the focus as it would be if the c possibly cut samples
+    outside the focus had been the worker's (amendment E3):
+
+    - PLAIN: k / n, as measured (c is not used);
+    - ITEM_AND_FOCUS: (k + c) / (n + c), the cut samples under this group too;
+    - FOCUS_ONLY: k / (n + c), the cut samples under no group.
+
+    These are the highest and the lowest the share can be (see CUT_CASES).
+    Neither moves k/n by more than c/n: the first by (n - k)c / (n(n + c)),
+    the second by kc / (n(n + c)), and both k and n - k are at most n."""
+    if case == PLAIN:
+        return share(k, n)
+    if case == ITEM_AND_FOCUS:
+        return share(k + c, n + c)
+    if case == FOCUS_ONLY:
+        return share(k, n + c)
+    raise ValueError(f"unknown case {case!r}")
+
+
+def robust(k: int, n: int, c: int, threshold: int) -> bool:
+    """Whether the verdict "k/n reaches the threshold" is the same in both
+    cut cases as it is plain. reaches() is monotone in the share and every
+    possible share lies between the two cases' shares, so if both agree with
+    the plain verdict, no split of the cut samples could change it."""
+    plain = reaches(share(k, n), threshold)
+    return all(reaches(case_share(k, n, c, case), threshold) == plain for case in CUT_CASES)
+
+
+def _cut_value(cut: dict | None, measure: str) -> int:
+    """c for one measure ("cpu" or "alloc_space") from a cut dict of
+    write_shares (each measure's cut_stacks() result), or 0 without one."""
+    return cut[measure]["value"] if cut else 0
+
+
+def listed_items(cpu: dict, mem: dict, cut: dict | None = None, case: str = PLAIN) -> list[str]:
     """Items 1, 2 and 4 that reach ITEM_THRESHOLD of the worker's CPU samples
     or of its allocated bytes, given the two results of shares(). An item
-    listed by one measure alone is listed (S-F's "or")."""
-    return [key for key in ITEMS
-            if reaches(group_share(cpu, key), ITEM_THRESHOLD)
-            or reaches(group_share(mem, key), ITEM_THRESHOLD)]
+    listed by one measure alone is listed (S-F's "or").
+
+    With `cut` ({"cpu": ..., "alloc_space": ...}, each a cut_stacks() result)
+    and a case of CUT_CASES, the items that would be listed in that case
+    (amendment E3): every item's share is moved as case_share says, in both
+    profiles. Under ITEM_AND_FOCUS the list can only grow, under FOCUS_ONLY it
+    can only shrink."""
+    c_cpu, c_mem = _cut_value(cut, "cpu"), _cut_value(cut, "alloc_space")
+    out = []
+    for key in ITEMS:
+        on_cpu = case_share(cpu["groups"][key]["value"], cpu["focus_total"], c_cpu, case)
+        on_mem = case_share(mem["groups"][key]["value"], mem["focus_total"], c_mem, case)
+        if reaches(on_cpu, ITEM_THRESHOLD) or reaches(on_mem, ITEM_THRESHOLD):
+            out.append(key)
+    return out
 
 
 def union(profile: Profile, sample_type: str, keys, focus: str = FOCUS, groups=GROUPS) -> dict:
@@ -433,6 +523,41 @@ def union(profile: Profile, sample_type: str, keys, focus: str = FOCUS, groups=G
     focus_total = sum(v for _, v in under)
     value = sum(v for names, v in under if any(in_group(g, names) for g in chosen))
     return {"value": value, "focus_total": focus_total}
+
+
+def together_if_cut(cpu_profile: Profile, mem_profile: Profile, cpu: dict, mem: dict, cut: dict) -> dict:
+    """The share of the listed items together (their union) in each cut
+    case, as integer counts (amendment E3). For each case of CUT_CASES:
+
+        {"listed": the items listed in that case,
+         "cpu": {"value": ..., "focus_total": ...},
+         "alloc_space": {"value": ..., "focus_total": ...}}
+
+    Two things move, not one:
+    - the listing rule itself: an item near ITEM_THRESHOLD may be listed in
+      one case and not in the other (listed_items with the case), and the
+      union is taken over the items listed in that case, from the profile;
+    - the cut samples: under ITEM_AND_FOCUS they may lie under a listed item,
+      so they join the union, once (a union counts a sample once, however
+      many items it lies under), but only if some item is listed; under
+      FOCUS_ONLY they join the focus only.
+    The focus's total grows by c in both cases.
+
+    So ITEM_AND_FOCUS gives the highest "together" any split of the cut
+    samples could give (the most items, the most value), FOCUS_ONLY the
+    lowest, and the verdict is robust if both agree with the plain one."""
+    out = {}
+    for case in CUT_CASES:
+        listed = listed_items(cpu, mem, cut, case)
+        entry: dict = {"listed": listed}
+        for measure, profile, sample_type in (("cpu", cpu_profile, "samples"),
+                                              ("alloc_space", mem_profile, "alloc_space")):
+            u = union(profile, sample_type, listed)
+            c = _cut_value(cut, measure)
+            added = c if (case == ITEM_AND_FOCUS and listed) else 0
+            entry[measure] = {"value": u["value"] + added, "focus_total": u["focus_total"] + c}
+        out[case] = entry
+    return out
 
 
 def parsing_and_listed(profile: Profile, sample_type: str, keys, focus: str = FOCUS, groups=GROUPS) -> int:
@@ -529,42 +654,94 @@ def floor_total(text: str) -> int | None:
     return int(m.group(1)) if m else None
 
 
-def depth_check(profile: Profile, sample_type: str, limit: int, heap: bool, focus: str = FOCUS) -> list[str]:
-    """Text lines for shares-check.txt on the stack depth of one profile. A
-    line starting with "DEPTH" fails the run (exit 4):
+def cut_stacks(profile: Profile, sample_type: str, cut_depth: int, focus: str = FOCUS) -> dict:
+    """The possibly cut samples of one profile (amendment E3), as integer
+    counts:
 
-    - one line, "ok depth ..." or "DEPTH ...": whether any sample's depth
-      (stack_depth) reaches `limit`. Every sample counts, whatever its value
-      and whether or not it shows the focus: a cut stack may have lost the
-      worker's frame, so "not under the focus" proves nothing.
+    - "count": how many samples have a depth of at least `cut_depth` and do
+      not show the focus. Their stacks may have lost the worker's frame.
+    - "value": c, the sum of their values (a sample of value 0 is counted in
+      "count" but adds nothing).
+    - "focus_total": n, the sum of the values of the samples under the focus.
+    - "complete_under_focus": how many samples have a depth of at least
+      `cut_depth` but show the focus. They are not counted: a stack that shows
+      the worker's frame kept every frame between the worker and the leaf (the
+      profiler drops the frames nearest the goroutine's start), so the groups
+      it lies under are all on it.
+    - "cut_depth": the depth used.
+
+    No share of the focus can be off by more than c / n (see case_share)."""
+    k = profile.index(sample_type)
+    deep = [s for s in profile.samples if s.depth >= cut_depth]
+    outside = [s for s in deep if not _any((focus,), s.names)]
+    return {
+        "cut_depth": cut_depth,
+        "count": len(outside),
+        "value": sum(s.values[k] for s in outside),
+        "focus_total": sum(s.values[k] for s in profile.samples if _any((focus,), s.names)),
+        "complete_under_focus": len(deep) - len(outside),
+    }
+
+
+def within_tolerance(cut: dict) -> bool:
+    """Whether the cut samples weigh at most one thousandth of the focus:
+    CUT_TOLERANCE * c <= n, in integers. 1000 * c == n passes."""
+    return CUT_TOLERANCE * cut["value"] <= cut["focus_total"]
+
+
+def bound_text(c: int, n: int) -> str:
+    """The bound c / n in percentage points, to the table's resolution (one
+    decimal), rounded UP: ceil(1000 * c / n) tenths. A bound printed lower
+    than it is would understate it, so it is not rounded half up as shares
+    are (tenths). Within the tolerance it prints 0.0 (c == 0) or 0.1. With no
+    focus (n == 0) there is no share to bound: "-" (or "0.0" if c == 0)."""
+    if n == 0:
+        return "0.0" if c == 0 else "-"
+    t = math.ceil(1000 * share(c, n))
+    return f"{t // 10}.{t % 10}"
+
+
+def depth_check(profile: Profile, sample_type: str, cut_depth: int, limit: int, heap: bool,
+                focus: str = FOCUS) -> tuple[list[str], dict]:
+    """Text lines for shares-check.txt on the cut stacks of one profile, and
+    its cut_stacks() result. A line starting with "DEPTH" fails the run
+    (exit 4):
+
+    - one line, "ok cut stacks ..." or "DEPTH ...": the possibly cut samples
+      outside the focus, their value c, the focus's total n and the bound
+      c/n; DEPTH if CUT_TOLERANCE * c > n (within_tolerance), or if the
+      profile has no sample;
+    - the deep samples that show the worker (not counted), one indented line;
     - the deepest stack, one indented line per frame, leaf first (the first
       such sample if several are equally deep);
     - for the heap profile (`heap`), a note on the frames pprof hides there
-      (see stack_depth).
-    """
+      (see stack_depth) and the margin for them.
+
+    `limit` is the runtime's limit (64 or 32), named in the text; `cut_depth`
+    is the depth from which a sample counts (64 or 27)."""
+    cut = cut_stacks(profile, sample_type, cut_depth, focus)
     if not profile.samples:
-        return [f"DEPTH {sample_type}: the profile has no sample"]
-    k = profile.index(sample_type)
+        return [f"DEPTH {sample_type}: the profile has no sample"], cut
+    c, n = cut["value"], cut["focus_total"]
+    what = (f"{sample_type}: {cut['count']:,} sample(s) outside the focus at {cut_depth} frames or more "
+            f"(possibly cut; go1.22.6 keeps {limit}); c = {c:,} of the focus's n = {n:,}; "
+            f"bound c/n = {c}/{n}, at most {bound_text(c, n)} percentage points")
+    if within_tolerance(cut):
+        lines = [f"ok cut stacks {what}"]
+    else:
+        lines = [f"DEPTH {what}: more than one thousandth of the focus ({CUT_TOLERANCE} * c > n)"]
+    lines.append(f"  {cut['complete_under_focus']:,} sample(s) at {cut_depth} frames or more show the "
+                 "worker's frame: complete under it, not counted")
     # max() returns the first of the deepest samples, so the choice is stable.
     deepest = max(profile.samples, key=lambda s: s.depth)
-    at_limit = [s for s in profile.samples if s.depth >= limit]
-    if at_limit:
-        value = sum(s.values[k] for s in at_limit)
-        total = sum(s.values[k] for s in profile.samples)
-        under = sum(s.values[k] for s in at_limit if _any((focus,), s.names))
-        lines = [f"DEPTH {sample_type}: {len(at_limit)} sample(s) reach the limit of {limit} frames "
-                 f"(go1.22.6) and may have been cut; {sample_type} {value:,} of {total:,}, "
-                 f"{under:,} of it under the focus"]
-    else:
-        lines = [f"ok depth {sample_type}: the deepest stack has {deepest.depth} frames, "
-                 f"below the limit of {limit} (go1.22.6)"]
     lines.append(f"  deepest {sample_type} stack: {deepest.depth} frames, leaf first")
     lines += [f"    {name}" for name in deepest.stack]
     if heap:
         lines.append("  note: pprof drops the leading runtime.* frames of a heap stack, which the runtime "
-                     f"counted toward the {limit}; a heap stack cut with such frames shows fewer than "
-                     f"{limit} and is not caught here (harness/scrapebench.py, stack_depth)")
-    return lines
+                     f"counted toward the {limit}; a heap sample counts as possibly cut from {cut_depth} "
+                     f"frames, a margin of {limit - cut_depth} for them, which is an allowance, not a proof "
+                     "(harness/scrapebench.py, stack_depth)")
+    return lines, cut
 
 
 def _read(path: Path) -> str:
@@ -597,9 +774,12 @@ def write_shares(run: Path) -> int:
         checks.append(f"ok floor: {n} CPU samples under the focus (floor {MIN_FOCUS_SAMPLES}); floor.txt agrees")
     checks += cross_check(cpu_profile, "samples", _read(run / "cpu.focus.txt"))
     checks += cross_check(mem_profile, "alloc_space", _read(run / "mem.focus.txt"))
-    # Cut stacks: the cross-check cannot see them (pprof reads the same stacks).
-    checks += depth_check(cpu_profile, "samples", CPU_STACK_LIMIT, heap=False)
-    checks += depth_check(mem_profile, "alloc_space", MEM_STACK_LIMIT, heap=True)
+    # Cut stacks (amendment E3): the cross-check cannot see them (pprof reads
+    # the same stacks). A DEPTH line (more than one thousandth of the focus,
+    # or an empty profile) fails the run; otherwise c is carried on.
+    cpu_lines, cpu_cut = depth_check(cpu_profile, "samples", CPU_CUT_DEPTH, CPU_STACK_LIMIT, heap=False)
+    mem_lines, mem_cut = depth_check(mem_profile, "alloc_space", MEM_CUT_DEPTH, MEM_STACK_LIMIT, heap=True)
+    checks += cpu_lines + mem_lines
     if status == 0 and any(c.startswith(("MISMATCH", "DEPTH")) for c in checks):
         status = 4
     checks.append(f"result: exit {status}")
@@ -611,6 +791,7 @@ def write_shares(run: Path) -> int:
         return status
 
     listed = listed_items(cpu, mem)
+    cut = {"cpu": cpu_cut, "alloc_space": mem_cut}
     result = {
         "focus": FOCUS,
         "min_focus_samples": MIN_FOCUS_SAMPLES,
@@ -621,6 +802,10 @@ def write_shares(run: Path) -> int:
                 "printed figure is at least the threshold; an item is listed if it reaches the item "
                 "threshold on CPU or bytes; together is the union of the listed items, per measure, and "
                 "reaches its threshold if either measure does (docs/design.md 5.17, amendment E2, item 4). "
+                "Cut stacks (amendment E3): c is the value of the samples outside the focus whose depth is "
+                "at least cut_depth; no share can be off by more than c/focus_total (bound); each verdict "
+                "is judged again with c added to the item and the focus (item_and_focus) and to the focus "
+                "only (focus_only), and is not robust to cut stacks if either differs. "
                 "The file holds only the integer counts the shares are made from",
         "groups": {g.key: {"label": g.label, "patterns": list(g.patterns), "excludes": list(g.excludes)}
                    for g in GROUPS} | {REST: {"label": REST_LABEL, "patterns": [], "excludes": []}},
@@ -633,6 +818,14 @@ def write_shares(run: Path) -> int:
         # estimate to "together" only if both are 0.
         "parsing_and_listed": {"cpu": parsing_and_listed(cpu_profile, "samples", listed),
                                "alloc_space": parsing_and_listed(mem_profile, "alloc_space", listed)},
+        # Cut stacks (amendment E3): per profile the count, c ("value"), n
+        # ("focus_total") and the bound c/n, exact; and "together" in each
+        # cut case, for the table's robustness marks. Item verdicts need no
+        # more than c and the counts above (case_share).
+        "cut_stacks": {
+            measure: cut[measure] | {"bound": f"{cut[measure]['value']}/{cut[measure]['focus_total']}"}
+            for measure in ("cpu", "alloc_space")
+        } | {"together": together_if_cut(cpu_profile, mem_profile, cpu, mem, cut)},
     }
     out.write_text(json.dumps(result, indent=2) + "\n")
     print(f"wrote {out}: {n} CPU samples under the focus; the cross-checks agree")
@@ -724,14 +917,66 @@ def upstream_check(stats: dict[tuple[int, str], Stat], shares_json: dict) -> lis
     return lines
 
 
-def _reach_cell(key: str, cpu_share: Fraction, mem_share: Fraction) -> str:
-    """The last cell of a group's row: which measures list the item."""
+def _not_robust_note(measures: list[str]) -> str:
+    """The mark a verdict cell gets when a cut case changes it, naming the
+    measures whose verdict changes; "" when none does."""
+    return f"; {NOT_ROBUST} ({', '.join(measures)})" if measures else ""
+
+
+def _reach_cell(key: str, cpu: dict, mem: dict, cut: dict) -> str:
+    """The last cell of a group's row: which measures list the item, and
+    which of those verdicts a cut case could change (amendment E3). `cpu`
+    and `mem` are shares.json's results of shares(), `cut` its cut_stacks."""
     if key in ITEMS:
-        which = [w for w, v in (("CPU", cpu_share), ("bytes", mem_share)) if reaches(v, ITEM_THRESHOLD)]
-        return "yes (" + ", ".join(which) + ")" if which else "no"
+        which, fragile = [], []
+        for label, result, measure in (("CPU", cpu, "cpu"), ("bytes", mem, "alloc_space")):
+            k, n, c = result["groups"][key]["value"], result["focus_total"], cut[measure]["value"]
+            if reaches(share(k, n), ITEM_THRESHOLD):
+                which.append(label)
+            if not robust(k, n, c, ITEM_THRESHOLD):
+                fragile.append(label)
+        return ("yes (" + ", ".join(which) + ")" if which else "no") + _not_robust_note(fragile)
     if key == "parsing":
         return "open until M4"
     return ""
+
+
+def _together_cell(s: dict) -> str:
+    """The verdict cell of the "listed items together" row: which measures
+    reach TOGETHER_THRESHOLD, and which of those verdicts a cut case could
+    change. The cut cases move both the union's value and the list of items
+    it is taken over (together_if_cut), so their counts come from
+    shares.json's cut_stacks.together, not from c alone."""
+    cpu, mem = s["cpu"], s["alloc_space"]
+    cases = s["cut_stacks"]["together"]
+    which, fragile = [], []
+    for label, measure, n in (("CPU", "cpu", cpu["focus_total"]), ("bytes", "alloc_space", mem["focus_total"])):
+        plain = reaches(share(s["together"][measure]["value"], n), TOGETHER_THRESHOLD)
+        if plain:
+            which.append(label)
+        if any(reaches(share(cases[case][measure]["value"], cases[case][measure]["focus_total"]),
+                       TOGETHER_THRESHOLD) != plain for case in CUT_CASES):
+            fragile.append(label)
+    if which:
+        verdict = f"{TOGETHER_THRESHOLD:g} % together: yes (" + ", ".join(which) + ")"
+    else:
+        verdict = f"{TOGETHER_THRESHOLD:g} % together: not reached by items 1, 2 and 4 alone; item 3 open until M4"
+    return verdict + _not_robust_note(fragile)
+
+
+def _cut_line(cut: dict) -> str:
+    """The line under the shares on cut stacks (amendment E3)."""
+    c_cpu, n_cpu = cut["cpu"]["value"], cut["cpu"]["focus_total"]
+    c_mem, n_mem = cut["alloc_space"]["value"], cut["alloc_space"]["focus_total"]
+    return (f"Cut stacks (go1.22.6 keeps {CPU_STACK_LIMIT} frames of a CPU sample, {MEM_STACK_LIMIT} of an "
+            f"allocation): outside the focus, {cut['cpu']['count']:,} CPU sample(s) at "
+            f"{cut['cpu']['cut_depth']} frames or more, c = {c_cpu:,} of the focus's {n_cpu:,} samples; "
+            f"{cut['alloc_space']['count']:,} heap sample(s) at {cut['alloc_space']['cut_depth']} frames or "
+            f"more, c = {c_mem:,} of the focus's {n_mem:,} bytes. No share above can be off by more than c/n: "
+            f"{bound_text(c_cpu, n_cpu)} percentage points on CPU ({c_cpu}/{n_cpu}), "
+            f"{bound_text(c_mem, n_mem)} on bytes ({c_mem}/{n_mem}), rounded up. A verdict that comes out "
+            f"differently with c added to the item and the focus, or to the focus only, is marked "
+            f"\"{NOT_ROBUST}\".")
 
 
 def run_table(run: Path) -> list[str]:
@@ -779,17 +1024,13 @@ def run_table(run: Path) -> list[str]:
         c_all = share(cpu["groups"][key]["value"], cpu["total"])
         b_all = share(mem["groups"][key]["value"], mem["total"])
         lines.append(f"| {g['label']} | {pct_text(c)} | {pct_text(c_all)} | "
-                     f"{pct_text(b)} | {pct_text(b_all)} | {_reach_cell(key, c, b)} |")
+                     f"{pct_text(b)} | {pct_text(b_all)} | {_reach_cell(key, cpu, mem, s['cut_stacks'])} |")
     listed = s["listed"]
     tc = share(s["together"]["cpu"]["value"], cpu["focus_total"])
     tb = share(s["together"]["alloc_space"]["value"], mem["focus_total"])
-    which = [w for w, v in (("CPU", tc), ("bytes", tb)) if reaches(v, TOGETHER_THRESHOLD)]
-    if which:
-        verdict = f"{TOGETHER_THRESHOLD:g} % together: yes (" + ", ".join(which) + ")"
-    else:
-        verdict = f"{TOGETHER_THRESHOLD:g} % together: not reached by items 1, 2 and 4 alone; item 3 open until M4"
     names = ", ".join(ITEM_NAMES[k] for k in listed) or f"none reaches {ITEM_THRESHOLD:g} %"
-    lines += [f"| listed items together ({names}) | {pct_text(tc)} | | {pct_text(tb)} | | {verdict} |", "",
+    lines += [f"| listed items together ({names}) | {pct_text(tc)} | | {pct_text(tb)} | | {_together_cell(s)} |",
+              "", _cut_line(s["cut_stacks"]), "",
               f"Samples in more than one group: {cpu['overlap']['value']:,} CPU samples "
               f"({pct_text(share(cpu['overlap']['value'], cpu['focus_total']))} %), "
               f"{mem['overlap']['value'] / 2**20:,.1f} MiB allocated "
@@ -826,6 +1067,9 @@ def table(dirs: list[Path]) -> str:
              f"allocated bytes; the listed items need {TOGETHER_THRESHOLD:g} % together, counted as the "
              "union of their samples in either measure. Shares are exact fractions of the integer "
              "counts, printed to one decimal rounded half up, and judged on the figure as printed.",
+             "- Cut stacks (amendment E3): samples outside the focus whose stacks may have been cut by the "
+             "profiler's depth limit, and so may have lost the worker's frame, are counted under each run's "
+             "shares; a verdict they could change is marked \"" + NOT_ROBUST + "\".",
              "- Item 3 is estimated by M4 and stays open here; the parsing share is the input to that "
              "estimate.",
              "- `mergeSGLangDPSeries`, the second merge, is in the rest.", ""]

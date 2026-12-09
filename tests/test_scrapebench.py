@@ -511,7 +511,7 @@ def test_write_shares_records_listed_items_and_together(tmp_path):
     assert sum(l.startswith("ok ") for l in check) == 1 + 2 * 9 + 2
 
 
-# --- Cut stacks: the depth limit of go1.22.6's profiler -----------------------------
+# --- Cut stacks: the depth limit of go1.22.6's profiler (amendment E3) ---------------
 
 def deep(frames: int, per_location: int = 1):
     """A stack of `frames` frames outside the focus, from runtime.main (the
@@ -525,6 +525,8 @@ def deep(frames: int, per_location: int = 1):
 def test_the_limits_are_go1_22_6s():
     # runtime/cpuprof.go:22 maxCPUProfStack and runtime/mprof.go:46 maxStack.
     assert sb.CPU_STACK_LIMIT == 64 and sb.MEM_STACK_LIMIT == 32
+    # Possibly cut from 64 (CPU) and from 32 less a margin of 5 (heap).
+    assert sb.CPU_CUT_DEPTH == 64 and sb.MEM_CUT_DEPTH == 27 and sb.CUT_TOLERANCE == 1000
 
 
 def test_depth_counts_frames_as_the_runtime_does_not_locations():
@@ -534,75 +536,301 @@ def test_depth_counts_frames_as_the_runtime_does_not_locations():
     assert sb.stack_depth([3, 1]) == 4
     # A location without lines still stood for one PC.
     assert sb.stack_depth([0, 2]) == 3
-    # 32 frames in 16 locations: 16 locations, but the heap limit is reached.
+    # 32 frames in 16 locations: 16 locations, but a depth of 32.
     p = sb.parse_profile(encode(["samples"], [(deep(32, per_location=2), [1])]))
     assert len(deep(32, per_location=2)) == 16
     assert p.samples[0].depth == 32 == sb.MEM_STACK_LIMIT
     assert len(p.samples[0].stack) == 32 and p.samples[0].stack[-1] == "runtime.main"
 
 
-def test_depth_check_below_the_limit_passes_and_reports_the_deepest_stack():
+def test_depth_check_below_the_cut_depth_passes_and_reports_the_deepest_stack():
     p = sb.parse_profile(encode(["samples"], [(fetch(M + "parseFamilies"), [5]), (deep(63), [1])]))
-    lines = sb.depth_check(p, "samples", sb.CPU_STACK_LIMIT, heap=False)
-    assert lines[0] == "ok depth samples: the deepest stack has 63 frames, below the limit of 64 (go1.22.6)"
-    assert lines[1] == "  deepest samples stack: 63 frames, leaf first"
-    assert lines[2] == "    example.com/deep.f62" and lines[-1] == "    runtime.main"
-    assert len(lines) == 2 + 63
+    lines, cut = sb.depth_check(p, "samples", sb.CPU_CUT_DEPTH, sb.CPU_STACK_LIMIT, heap=False)
+    assert cut == {"cut_depth": 64, "count": 0, "value": 0, "focus_total": 5, "complete_under_focus": 0}
+    assert lines[0] == ("ok cut stacks samples: 0 sample(s) outside the focus at 64 frames or more (possibly "
+                        "cut; go1.22.6 keeps 64); c = 0 of the focus's n = 5; bound c/n = 0/5, at most 0.0 "
+                        "percentage points")
+    assert lines[1] == "  0 sample(s) at 64 frames or more show the worker's frame: complete under it, not counted"
+    assert lines[2] == "  deepest samples stack: 63 frames, leaf first"
+    assert lines[3] == "    example.com/deep.f62" and lines[-1] == "    runtime.main"
+    assert len(lines) == 3 + 63
     assert not any(l.startswith("DEPTH") for l in lines)
 
 
-def test_depth_check_at_the_limit_fails_whatever_the_value_or_the_focus():
-    # A sample outside the focus may be a worker sample that lost the worker's
-    # frame; a sample of value 0 counts too.
+def test_a_deep_sample_outside_the_focus_passes_up_to_one_thousandth_of_the_focus():
+    # CPU: c = 1 sample at 64 frames (and at 70: a cut stack can show more).
+    # 1000 * c == n passes; 1000 * c == n + 1 fails.
     for frames in (64, 70):
-        p = sb.parse_profile(encode(["samples"], [(fetch(M + "parseFamilies"), [5]), (deep(frames), [0])]))
-        lines = sb.depth_check(p, "samples", sb.CPU_STACK_LIMIT, heap=False)
-        assert lines[0] == ("DEPTH samples: 1 sample(s) reach the limit of 64 frames (go1.22.6) and may have "
-                            "been cut; samples 0 of 5, 0 of it under the focus")
-        assert lines[1] == f"  deepest samples stack: {frames} frames, leaf first"
-    # A deep sample that still shows the worker is counted under the focus.
-    worker_deep = deep(31) + [[WORKER]]
-    p = sb.parse_profile(encode(["alloc_space"], [(worker_deep, [7]), (fetch(M + "parseFamilies"), [3])]))
-    lines = sb.depth_check(p, "alloc_space", sb.MEM_STACK_LIMIT, heap=True)
-    assert lines[0].startswith("DEPTH alloc_space: 1 sample(s) reach the limit of 32 frames")
-    assert lines[0].endswith("alloc_space 7 of 10, 7 of it under the focus")
-    # The heap profile's lines end with the note on the frames pprof hides.
-    assert lines[-1].startswith("  note: pprof drops the leading runtime.* frames of a heap stack")
+        p = sb.parse_profile(encode(["samples"], [(fetch(M + "parseFamilies"), [1000]), (deep(frames), [1])]))
+        lines, cut = sb.depth_check(p, "samples", sb.CPU_CUT_DEPTH, sb.CPU_STACK_LIMIT, heap=False)
+        assert (cut["count"], cut["value"], cut["focus_total"]) == (1, 1, 1000) and sb.within_tolerance(cut)
+        assert lines[0].startswith("ok cut stacks samples: 1 sample(s) outside the focus at 64 frames or more")
+        assert lines[0].endswith("c = 1 of the focus's n = 1,000; bound c/n = 1/1000, at most 0.1 percentage points")
+        assert lines[2] == f"  deepest samples stack: {frames} frames, leaf first"
+    p = sb.parse_profile(encode(["samples"], [(fetch(M + "parseFamilies"), [999]), (deep(64), [1])]))
+    lines, cut = sb.depth_check(p, "samples", sb.CPU_CUT_DEPTH, sb.CPU_STACK_LIMIT, heap=False)
+    assert not sb.within_tolerance(cut)
+    assert lines[0].startswith("DEPTH samples: 1 sample(s) outside the focus at 64 frames or more")
+    assert lines[0].endswith("more than one thousandth of the focus (1000 * c > n)")
+    # Heap: the same boundary in bytes, at 27 frames.
+    for focus_bytes, ok in ((27_000, True), (26_999, False)):
+        p = sb.parse_profile(encode(["alloc_space"], [(fetch(M + "parseFamilies"), [focus_bytes]), (deep(27), [27])]))
+        lines, cut = sb.depth_check(p, "alloc_space", sb.MEM_CUT_DEPTH, sb.MEM_STACK_LIMIT, heap=True)
+        assert sb.within_tolerance(cut) is ok
+        assert lines[0].startswith("ok cut stacks alloc_space" if ok else "DEPTH alloc_space")
+        # The heap profile's lines end with the note on the frames pprof hides.
+        assert lines[-1].startswith("  note: pprof drops the leading runtime.* frames of a heap stack")
+        assert "a margin of 5 for them, which is an allowance, not a proof" in lines[-1]
 
 
-def test_write_shares_reports_the_depth_and_passes_below_the_limits(tmp_path):
+def test_a_deep_sample_of_value_0_is_counted_but_weighs_nothing():
+    p = sb.parse_profile(encode(["samples"], [(fetch(M + "parseFamilies"), [5]), (deep(64), [0])]))
+    lines, cut = sb.depth_check(p, "samples", sb.CPU_CUT_DEPTH, sb.CPU_STACK_LIMIT, heap=False)
+    assert (cut["count"], cut["value"]) == (1, 0) and lines[0].startswith("ok cut stacks")
+
+
+def test_a_deep_sample_under_the_focus_is_not_counted_even_at_the_limit():
+    # It shows the worker's frame, so every frame from the worker to the leaf
+    # was kept: its groups are complete. Even a weight that would fail as c.
+    for frames in (63, 70):  # with the worker's frame: 64 and 71 frames
+        worker_deep = deep(frames) + [[WORKER]]
+        p = sb.parse_profile(encode(["samples"], [(worker_deep, [10**6]), (fetch(M + "parseFamilies"), [3])]))
+        assert p.samples[0].depth >= sb.CPU_STACK_LIMIT
+        lines, cut = sb.depth_check(p, "samples", sb.CPU_CUT_DEPTH, sb.CPU_STACK_LIMIT, heap=False)
+        assert cut == {"cut_depth": 64, "count": 0, "value": 0, "focus_total": 10**6 + 3, "complete_under_focus": 1}
+        assert lines[0].startswith("ok cut stacks samples: 0 sample(s)")
+        assert lines[1].startswith("  1 sample(s) at 64 frames or more show the worker's frame")
+
+
+def test_a_heap_sample_counts_from_27_frames_not_26():
+    for frames, count in ((26, 0), (27, 1), (32, 1)):
+        p = sb.parse_profile(encode(["alloc_space"], [(fetch(M + "parseFamilies"), [10]), (deep(frames), [10**6])]))
+        lines, cut = sb.depth_check(p, "alloc_space", sb.MEM_CUT_DEPTH, sb.MEM_STACK_LIMIT, heap=True)
+        assert cut["count"] == count
+        assert lines[0].startswith("DEPTH" if count else "ok cut stacks")
+
+
+def test_bound_text_rounds_up_to_a_tenth():
+    assert sb.bound_text(0, 8000) == "0.0"
+    assert sb.bound_text(1, 10**6) == "0.1"       # 0.0001 points, printed up, never 0.0
+    assert sb.bound_text(8, 8000) == "0.1"        # exactly 0.1
+    assert sb.bound_text(9, 8000) == "0.2"        # 0.1125, up
+    assert sb.bound_text(0, 0) == "0.0" and sb.bound_text(1, 0) == "-"
+
+
+def test_write_shares_reports_the_depth_and_passes_below_the_cut_depths(tmp_path):
     run = _run_dir(tmp_path, scaled(100), cpu_extra=[(deep(63), [1, 10])],
-                   mem_extra=[(deep(16, per_location=2), [1, 5, 0, 0])])
+                   mem_extra=[(deep(26), [1, 10**9, 0, 0])])     # 26 frames: not counted, whatever its weight
     assert sb.write_shares(run) == 0
     check = (run / "shares-check.txt").read_text()
-    assert "ok depth samples: the deepest stack has 63 frames, below the limit of 64 (go1.22.6)\n" in check
-    assert "ok depth alloc_space: the deepest stack has 16 frames, below the limit of 32 (go1.22.6)\n" in check
+    assert "ok cut stacks samples: 0 sample(s) outside the focus at 64 frames or more" in check
+    assert "ok cut stacks alloc_space: 0 sample(s) outside the focus at 27 frames or more" in check
     assert "  deepest samples stack: 63 frames, leaf first\n" in check
-    assert (run / "shares.json").exists()
+    assert "  deepest alloc_space stack: 26 frames, leaf first\n" in check
+    s = json.loads((run / "shares.json").read_text())
+    assert s["cut_stacks"]["cpu"] == {"cut_depth": 64, "count": 0, "value": 0, "focus_total": 8000,
+                                      "complete_under_focus": 0, "bound": "0/8000"}
 
 
-def test_write_shares_fails_with_exit_4_when_a_stack_reaches_the_limit(tmp_path):
-    # CPU: 64 frames (in 32 locations).
-    run = _run_dir(tmp_path / "cpu", scaled(100), cpu_extra=[(deep(64, per_location=2), [1, 10])])
+def test_write_shares_at_the_tolerance_passes_and_one_over_fails(tmp_path):
+    # CPU: n = 8,000 under the focus; one sample of 64 frames (in 32
+    # locations) outside it, of value c = 8: 1000 * 8 == 8,000 passes.
+    run = _run_dir(tmp_path / "cpu-ok", scaled(100), cpu_extra=[(deep(64, per_location=2), [8, 80])])
+    assert sb.write_shares(run) == 0
+    s = json.loads((run / "shares.json").read_text())
+    assert s["cut_stacks"]["cpu"] == {"cut_depth": 64, "count": 1, "value": 8, "focus_total": 8000,
+                                      "complete_under_focus": 0, "bound": "8/8000"}
+    assert s["cut_stacks"]["alloc_space"]["value"] == 0
+    check = (run / "shares-check.txt").read_text()
+    assert ("ok cut stacks samples: 1 sample(s) outside the focus at 64 frames or more (possibly cut; go1.22.6 "
+            "keeps 64); c = 8 of the focus's n = 8,000; bound c/n = 8/8000, at most 0.1 percentage points\n") in check
+    # n = 7,999 (one sample fewer in the worker's own frame): 1000 * 8 == n + 1 fails.
+    rows = scaled(100)
+    rows[-1] = (rows[-1][0], [999, 9990])
+    run = _run_dir(tmp_path / "cpu-over", rows, cpu_extra=[(deep(64, per_location=2), [8, 80])])
     assert sb.write_shares(run) == 4
     assert not (run / "shares.json").exists()
     check = (run / "shares-check.txt").read_text()
-    assert "DEPTH samples: 1 sample(s) reach the limit of 64 frames" in check
-    assert "ok depth alloc_space" in check and check.endswith("result: exit 4\n")
-    # Heap: 32 frames reach the heap limit; 31 do not.
-    run = _run_dir(tmp_path / "mem31", scaled(100), mem_extra=[(deep(31), [1, 5, 0, 0])])
+    assert "DEPTH samples: 1 sample(s) outside the focus at 64 frames or more" in check
+    assert "ok cut stacks alloc_space" in check and check.endswith("result: exit 4\n")
+    # Heap: n = 8,000,000 bytes; c = 8,000 bytes at 27 frames passes, 8,001 fails.
+    run = _run_dir(tmp_path / "mem-ok", scaled(100), mem_extra=[(deep(27), [1, 8000, 0, 0])])
     assert sb.write_shares(run) == 0
-    run = _run_dir(tmp_path / "mem32", scaled(100), mem_extra=[(deep(32), [1, 5, 0, 0])])
+    assert json.loads((run / "shares.json").read_text())["cut_stacks"]["alloc_space"]["bound"] == "8000/8000000"
+    run = _run_dir(tmp_path / "mem-over", scaled(100), mem_extra=[(deep(27), [1, 8001, 0, 0])])
     assert sb.write_shares(run) == 4
-    assert "DEPTH alloc_space: 1 sample(s) reach the limit of 32 frames" in (run / "shares-check.txt").read_text()
+    assert "DEPTH alloc_space: 1 sample(s) outside the focus at 27 frames or more" in (
+        run / "shares-check.txt").read_text()
 
 
 def test_write_shares_keeps_exit_3_and_still_reports_the_depth(tmp_path):
     # The floor fails first (exit 3, as before); the depth lines are still written.
-    run = _run_dir(tmp_path, scaled(100), floor=1, cpu_extra=[(deep(64), [1, 10])])
+    run = _run_dir(tmp_path, scaled(100), floor=1, cpu_extra=[(deep(64), [9, 90])])
     assert sb.write_shares(run) == 3
     check = (run / "shares-check.txt").read_text()
     assert "DEPTH samples" in check and check.endswith("result: exit 3\n")
+
+
+# --- Re-judging the verdicts with the cut samples (amendment E3) -----------------------
+
+def test_case_share_moves_a_share_by_at_most_c_over_n():
+    for n in (7, 100, 1000):
+        for c in (0, 1, 3):
+            for k in range(n + 1):
+                plain = sb.share(k, n)
+                up = sb.case_share(k, n, c, sb.ITEM_AND_FOCUS)
+                down = sb.case_share(k, n, c, sb.FOCUS_ONLY)
+                assert sb.case_share(k, n, c, sb.PLAIN) == plain
+                # The two cases exactly: c joins the focus's total in both.
+                assert up == Fraction(k + c, n + c) and down == Fraction(k, n + c)
+                assert down <= plain <= up
+                assert up - plain <= Fraction(c, n) and plain - down <= Fraction(c, n)
+                # Every other split (d of c the worker's, e of d under the
+                # group) lies between the two cases.
+                for d in range(c + 1):
+                    for e in range(d + 1):
+                        assert down <= Fraction(k + e, n + d) <= up
+
+
+def test_robust_marks_a_verdict_within_the_bound_of_its_threshold():
+    # n = 10,000 and c = 10 (exactly the tolerance): the bound is 0.1 points.
+    # 4.95 % prints 5.0 and reaches 5; with c in the focus only, 495/10,010 =
+    # 4.945 % prints 4.9: not robust.
+    assert sb.reaches(sb.share(495, 10000), 5) and not sb.reaches(sb.case_share(495, 10000, 10, sb.FOCUS_ONLY), 5)
+    assert not sb.robust(495, 10000, 10, 5)
+    # 4.94 % prints 4.9; with c in the item and the focus, 504/10,010 =
+    # 5.035 % prints 5.0: not robust either way.
+    assert not sb.robust(494, 10000, 10, 5)
+    # Well clear of the threshold: robust.
+    assert sb.robust(1000, 10000, 10, 5) and sb.robust(300, 10000, 10, 5)
+    # 4.85 % prints 4.9. With c in the item and the focus, 495/10,010 =
+    # 4.945 % still prints 4.9: robust. (c added to the item but not to the
+    # focus, 495/10,000, would print 5.0: the focus grows by c as well.)
+    assert sb.robust(485, 10000, 10, 5)
+    # With no cut sample every verdict is robust.
+    assert sb.robust(495, 10000, 0, 5) and sb.robust(494, 10000, 0, 5)
+
+
+def test_listed_items_in_the_cut_cases():
+    cpu, mem = _groups(item1=1000, item2=494, item4=495), _groups(item1=1000)
+    cut = {"cpu": {"value": 10}, "alloc_space": {"value": 0}}
+    assert sb.listed_items(cpu, mem) == ["item1", "item4"]
+    # More items can be listed with c in the items and the focus, fewer with
+    # c in the focus only.
+    assert sb.listed_items(cpu, mem, cut, sb.ITEM_AND_FOCUS) == ["item1", "item2", "item4"]
+    assert sb.listed_items(cpu, mem, cut, sb.FOCUS_ONLY) == ["item1"]
+    # Listed by bytes, where c is 0: stays listed.
+    assert sb.listed_items(cpu, _groups(item1=1000, item4=495), cut, sb.FOCUS_ONLY) == ["item1", "item4"]
+    # The bytes profile's own c moves the bytes shares: item 2 at 4.94 % and
+    # item 4 at 4.95 % of bytes, c = 10 bytes over n = 10,000, CPU c = 0.
+    cpu, mem = _groups(), _groups(item2=494, item4=495)
+    cut = {"cpu": {"value": 0}, "alloc_space": {"value": 10}}
+    assert sb.listed_items(cpu, mem) == ["item4"]
+    assert sb.listed_items(cpu, mem, cut, sb.ITEM_AND_FOCUS) == ["item2", "item4"]
+    assert sb.listed_items(cpu, mem, cut, sb.FOCUS_ONLY) == []
+
+
+def _together_inputs(rows):
+    """shares.json's parts that _together_cell reads, from rows of (stack, CPU
+    samples, bytes), as write_shares computes them."""
+    cpu_p, mem_p = _pair(rows)
+    cpu, mem = sb.shares(cpu_p, "samples"), sb.shares(mem_p, "alloc_space")
+    listed = sb.listed_items(cpu, mem)
+    cut = {"cpu": sb.cut_stacks(cpu_p, "samples", sb.CPU_CUT_DEPTH),
+           "alloc_space": sb.cut_stacks(mem_p, "alloc_space", sb.MEM_CUT_DEPTH)}
+    s = {"cpu": cpu, "alloc_space": mem, "listed": listed,
+         "together": {"cpu": sb.union(cpu_p, "samples", listed),
+                      "alloc_space": sb.union(mem_p, "alloc_space", listed)},
+         "cut_stacks": cut | {"together": sb.together_if_cut(cpu_p, mem_p, cpu, mem, cut)}}
+    return s
+
+
+NOT_REACHED = "20 % together: not reached by items 1, 2 and 4 alone; item 3 open until M4"
+
+
+def test_together_is_not_robust_when_an_item_could_be_listed():
+    # Item 1 at 15.0 % is listed; item 2 at 4.94 % is not. One CPU sample of
+    # weight c = 10 at 64 frames outside the focus (n = 10,000; bytes c = 0).
+    s = _together_inputs([
+        (emit(M + "GetHistogramValue"), 1500, 1500),
+        (emit(M + "buildMetricLabels"), 494, 100),
+        (fetch(M + "parseFamilies"), 8006, 8400),
+        (deep(64), 10, 0),
+    ])
+    assert s["listed"] == ["item1"] and s["together"]["cpu"] == {"value": 1500, "focus_total": 10000}
+    cases = s["cut_stacks"]["together"]
+    # With c in the items and the focus, item 2 is listed (504/10,010 =
+    # 5.035 %), and its samples and c join the union: 2,004/10,010 = 20.02 %.
+    # Adding c to the plain union alone (1,510/10,010 = 15.1 %) would miss it.
+    assert cases[sb.ITEM_AND_FOCUS] == {"listed": ["item1", "item2"],
+                                        "cpu": {"value": 2004, "focus_total": 10010},
+                                        "alloc_space": {"value": 1600, "focus_total": 10000}}
+    assert cases[sb.FOCUS_ONLY] == {"listed": ["item1"],
+                                    "cpu": {"value": 1500, "focus_total": 10010},
+                                    "alloc_space": {"value": 1500, "focus_total": 10000}}
+    assert sb._together_cell(s) == NOT_REACHED + "; not robust to cut stacks (CPU)"
+
+
+def test_together_adds_c_to_the_union_only_if_some_item_is_listed():
+    # Item 1 at 3 %: listed in no case. The cut samples then join the focus
+    # only, in both cases: a union over no item is empty.
+    s = _together_inputs([
+        (emit(M + "GetHistogramValue"), 300, 300),
+        (fetch(M + "parseFamilies"), 9700, 9700),
+        (deep(64), 10, 0),
+    ])
+    assert s["listed"] == []
+    for case in sb.CUT_CASES:
+        assert s["cut_stacks"]["together"][case] == {"listed": [],
+                                                     "cpu": {"value": 0, "focus_total": 10010},
+                                                     "alloc_space": {"value": 0, "focus_total": 10000}}
+    assert sb._together_cell(s) == NOT_REACHED
+
+
+def test_together_is_not_robust_within_the_bound_and_robust_well_clear_of_it():
+    # Item 1 alone at 19.95 % of CPU prints 20.0 and reaches 20; with c in the
+    # focus only, 1,995/10,010 = 19.93 % prints 19.9.
+    rows = [(emit(M + "GetHistogramValue"), 1995, 100), (fetch(M + "parseFamilies"), 8005, 9900), (deep(64), 10, 0)]
+    assert sb._together_cell(_together_inputs(rows)) == "20 % together: yes (CPU); not robust to cut stacks (CPU)"
+    # Item 1 at 30 %: not marked.
+    rows = [(emit(M + "GetHistogramValue"), 3000, 100), (fetch(M + "parseFamilies"), 7000, 9900), (deep(64), 10, 0)]
+    assert sb._together_cell(_together_inputs(rows)) == "20 % together: yes (CPU)"
+    # Without the deep sample, the 19.95 % case is not marked.
+    rows = [(emit(M + "GetHistogramValue"), 1995, 100), (fetch(M + "parseFamilies"), 8005, 9900)]
+    assert sb._together_cell(_together_inputs(rows)) == "20 % together: yes (CPU)"
+
+
+def test_table_marks_an_item_within_the_bound_and_prints_the_cut_line(tmp_path):
+    # As scaled(100), but item 4 at 396 of 8,000 CPU samples = 4.95 % exactly
+    # (the 4 samples moved to the worker's own frame), and one CPU sample of
+    # weight c = 8 at 64 frames outside the focus (8 * 1000 == 8,000).
+    rows = scaled(100)
+    rows[2] = (rows[2][0], [396, 3960])        # mergeEngineSeries
+    rows[-1] = (rows[-1][0], [1004, 10040])    # the worker's own frame
+    run = _run_dir(tmp_path, rows, name=f"m1-{sb.MAIN[:8]}", cpu_extra=[(deep(64), [8, 80])])
+    assert sb.write_shares(run) == 0
+    (run / "benchstat.csv").write_text(BENCHSTAT_CSV)
+    (run / "raw.txt").write_text(_raw(10))
+    (run / "meta.txt").write_text(META.format(commit=sb.MAIN, c8=sb.MAIN[:8], focus=sb.FOCUS))
+    text = sb.table([run])
+    rows_by_label = {l.split(" | ")[0].lstrip("| "): l for l in text.splitlines() if l.startswith("| ")}
+    # Item 4 prints 5.0 on both measures. On CPU, 396/8,008 = 4.945 % would
+    # print 4.9: not robust. On bytes c = 0: robust.
+    # All CPU: 396 of 10,008 = 3.96 %; all bytes: 396,000 of 10,000,000.
+    assert rows_by_label[sb.GROUPS[3].label].endswith(
+        "| 5.0 | 4.0 | 5.0 | 4.0 | yes (CPU, bytes); not robust to cut stacks (CPU) |")
+    # Item 1 at 13.75 %, well clear: not marked.
+    assert rows_by_label[sb.GROUPS[0].label].endswith("| yes (CPU, bytes) |")
+    # Together, 2,196 of 8,000 = 27.45 %: not marked.
+    assert ("| listed items together (item 1, item 2, item 4) | 27.5 | | 27.5 | | "
+            "20 % together: yes (CPU, bytes) |") in text
+    assert ("Cut stacks (go1.22.6 keeps 64 frames of a CPU sample, 32 of an allocation): outside the focus, "
+            "1 CPU sample(s) at 64 frames or more, c = 8 of the focus's 8,000 samples; 0 heap sample(s) at 27 "
+            "frames or more, c = 0 of the focus's 8,000,000 bytes. No share above can be off by more than c/n: "
+            "0.1 percentage points on CPU (8/8000), 0.0 on bytes (0/8000000), rounded up.") in text
+    # The line sits under the shares, after the together row.
+    assert text.index("| listed items together") < text.index("Cut stacks (go1.22.6") < text.index(
+        "Samples in more than one group")
 
 
 # --- The table ---------------------------------------------------------------------
@@ -820,6 +1048,12 @@ def test_table_together_verdict_when_not_reached(tmp_path):
     cpu = sb.shares(p, "samples")
     listed = sb.listed_items(cpu, cpu)
     assert listed == ["item1"]
+    # No deep sample: c = 0 in both profiles. The bytes profile has the CPU
+    # profile's stacks and values, for the cut cases.
+    mp = sb.parse_profile(encode(["alloc_objects", "alloc_space", "inuse_objects", "inuse_space"],
+                                 [(st, [1, v[0], 0, 0]) for st, v in rows]))
+    cut = {"cpu": sb.cut_stacks(p, "samples", sb.CPU_CUT_DEPTH),
+           "alloc_space": sb.cut_stacks(mp, "alloc_space", sb.MEM_CUT_DEPTH)}
     # shares.json as write_shares writes it, with the CPU profile standing in
     # for the bytes profile (only the table is under test here).
     run = tmp_path / "m1-1d3b1b00"
@@ -830,7 +1064,8 @@ def test_table_together_verdict_when_not_reached(tmp_path):
         "cpu": cpu, "alloc_space": cpu, "listed": listed,
         "together": {"cpu": sb.union(p, "samples", listed), "alloc_space": sb.union(p, "samples", listed)},
         "parsing_and_listed": {"cpu": sb.parsing_and_listed(p, "samples", listed),
-                               "alloc_space": sb.parsing_and_listed(p, "samples", listed)}}))
+                               "alloc_space": sb.parsing_and_listed(p, "samples", listed)},
+        "cut_stacks": cut | {"together": sb.together_if_cut(p, mp, cpu, cpu, cut)}}))
     (run / "benchstat.csv").write_text(BENCHSTAT_CSV)
     (run / "raw.txt").write_text(_raw(10))
     (run / "meta.txt").write_text(META.format(commit=sb.PIN, c8=sb.PIN[:8], focus=sb.FOCUS))
