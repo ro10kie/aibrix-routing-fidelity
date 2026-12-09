@@ -1,0 +1,181 @@
+{
+  "focus": "/pkg/cache\\.\\(\\*Store\\)\\.worker$",
+  "min_focus_samples": 2000,
+  "item_threshold": 5,
+  "together_threshold": 20,
+  "rule": "shares are exact fractions of the integer counts, printed in percent to one decimal rounded half up (floor(1000*k/n + 1/2)/10), and a share reaches a threshold if the printed figure is at least the threshold; an item is listed if it reaches the item threshold on CPU or bytes; together is the union of the listed items, per measure, and reaches its threshold if either measure does (docs/design.md 5.17, amendment E2, item 4). Cut stacks (amendment E3): c is the value of the samples outside the focus whose depth is at least cut_depth; no share can be off by more than c/focus_total (bound); each verdict is judged again with c added to the item and the focus (item_and_focus) and to the focus only (focus_only), and is not robust to cut stacks if either differs. The file holds only the integer counts the shares are made from",
+  "groups": {
+    "item1": {
+      "label": "item 1: bucket bounds as text (GetHistogramValue, GetPercentile, histogramCollector.Set)",
+      "patterns": [
+        "/pkg/metrics\\.GetHistogramValue$",
+        "/pkg/metrics\\.\\(\\*HistogramMetricValue\\)\\.GetPercentile$",
+        "/pkg/metrics\\.\\(\\*histogramCollector\\)\\.Set$"
+      ],
+      "excludes": []
+    },
+    "item2": {
+      "label": "item 2: label sets (buildMetricLabels, orderedGaugeLabelValues)",
+      "patterns": [
+        "/pkg/metrics\\.buildMetricLabels$",
+        "/pkg/metrics\\.orderedGaugeLabelValues$"
+      ],
+      "excludes": []
+    },
+    "parsing": {
+      "label": "parsing, item 3 (parseFamilies)",
+      "patterns": [
+        "/pkg/metrics\\.parseFamilies$"
+      ],
+      "excludes": []
+    },
+    "item4": {
+      "label": "item 4: engine merge (mergeEngineSeries)",
+      "patterns": [
+        "/pkg/metrics\\.mergeEngineSeries$"
+      ],
+      "excludes": []
+    },
+    "fetch": {
+      "label": "the fetch (fetchMetricsFromURL less parseFamilies and the two merges)",
+      "patterns": [
+        "/pkg/metrics\\.\\(\\*EngineMetricsFetcher\\)\\.fetchMetricsFromURL$"
+      ],
+      "excludes": [
+        "/pkg/metrics\\.parseFamilies$",
+        "/pkg/metrics\\.mergeEngineSeries$",
+        "/pkg/metrics\\.mergeSGLangDPSeries$"
+      ]
+    },
+    "rest": {
+      "label": "the rest of the worker",
+      "patterns": [],
+      "excludes": []
+    }
+  },
+  "cpu": {
+    "sample_type": "samples",
+    "total": 9304,
+    "focus_total": 7682,
+    "groups": {
+      "item1": {
+        "value": 1188
+      },
+      "item2": {
+        "value": 436
+      },
+      "parsing": {
+        "value": 5045
+      },
+      "item4": {
+        "value": 203
+      },
+      "fetch": {
+        "value": 73
+      },
+      "rest": {
+        "value": 737
+      }
+    },
+    "overlap": {
+      "value": 0
+    }
+  },
+  "alloc_space": {
+    "sample_type": "alloc_space",
+    "total": 30556499640,
+    "focus_total": 30378849394,
+    "groups": {
+      "item1": {
+        "value": 4080116248
+      },
+      "item2": {
+        "value": 2658694418
+      },
+      "parsing": {
+        "value": 19147880705
+      },
+      "item4": {
+        "value": 1810629745
+      },
+      "fetch": {
+        "value": 89668176
+      },
+      "rest": {
+        "value": 2591860102
+      }
+    },
+    "overlap": {
+      "value": 0
+    }
+  },
+  "listed": [
+    "item1",
+    "item2",
+    "item4"
+  ],
+  "together": {
+    "cpu": {
+      "value": 1827,
+      "focus_total": 7682
+    },
+    "alloc_space": {
+      "value": 8549440411,
+      "focus_total": 30378849394
+    }
+  },
+  "parsing_and_listed": {
+    "cpu": 0,
+    "alloc_space": 0
+  },
+  "cut_stacks": {
+    "cpu": {
+      "cut_depth": 64,
+      "count": 0,
+      "value": 0,
+      "focus_total": 7682,
+      "complete_under_focus": 0,
+      "bound": "0/7682"
+    },
+    "alloc_space": {
+      "cut_depth": 27,
+      "count": 0,
+      "value": 0,
+      "focus_total": 30378849394,
+      "complete_under_focus": 0,
+      "bound": "0/30378849394"
+    },
+    "together": {
+      "item_and_focus": {
+        "listed": [
+          "item1",
+          "item2",
+          "item4"
+        ],
+        "cpu": {
+          "value": 1827,
+          "focus_total": 7682
+        },
+        "alloc_space": {
+          "value": 8549440411,
+          "focus_total": 30378849394
+        }
+      },
+      "focus_only": {
+        "listed": [
+          "item1",
+          "item2",
+          "item4"
+        ],
+        "cpu": {
+          "value": 1827,
+          "focus_total": 7682
+        },
+        "alloc_space": {
+          "value": 8549440411,
+          "focus_total": 30378849394
+        }
+      }
+    }
+  }
+}

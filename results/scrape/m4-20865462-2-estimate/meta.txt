@@ -1,0 +1,9 @@
+measurement: M4, docs/design.md 5.17
+aibrix: 20865462417ca930ba112fea19ce46ed590b743e, exported with git archive
+harness: a548150f9c7d006bcf1357ffe1640e83d3edca58
+go: go version go1.22.6 darwin/arm64; go test -count=1 -trimpath -ldflags=-linkmode=external
+capture: bench/testdata/vllm-0.34-cpu-metrics-2; capture.json sha256 ae561c07d1d239d9a5a9a08e46b68186ed390c3126ee06b0cf47b25e10346908, idle.jsonl.xz sha256 cef1f7b40edcbc61036c56768f25418c0763784bb98f52dd92d5625e5af09f8f, load.jsonl.xz sha256 409a4f7763cbf99b26773a70602157b0ee6c6201ff6b5ff470d639c67d765cf7, payload-load.txt sha256 93afe208bf86f5073766df5bddca3501ad45dc457e3768f1d4165011aaab551c
+families: 41 in the set from 46 metric names
+upstream sample: 25 families present, 35751 of 62725 bytes kept
+stored: 2026-12-09T22:49:51+00:00
+done: 2026-12-09T22:49:52Z

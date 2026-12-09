@@ -1,0 +1,84 @@
+measurement: M2, docs/design.md 5.17
+aibrix: 20865462417ca930ba112fea19ce46ed590b743e, fetched from https://github.com/vllm-project/aibrix.git (depth 1), exported with git archive; added pkg/cache/zz_rf_scrape_loop_test.go (sha256 d09ff8ec4eaea1d57ae07b664c931f264309761f4dd7362a70d606ac3c4fbe0d), rf-fake-engine/main.go (sha256 1fa64ef2fad8fc43608296f97b33938fd77ea981f403006ae17786f9ba92bc9e), rf-fake-engine/main_test.go (sha256 843e0d36982567cc6b613a3682560ee2222d7b5434800666ea3b5807a9ff262e)
+harness: ed317945e30181a1b2811c39ab7ed0d2afb430be
+payload: bench/testdata/vllm-0.34-cpu-metrics-2/payload-load.txt, 56615 bytes, 638 lines, sha256 93afe208bf86f5073766df5bddca3501ad45dc457e3768f1d4165011aaab551c
+go: go version go1.22.6 linux/amd64; GOTOOLCHAIN=go1.22.6, GOFLAGS=-modcacherw, CGO_ENABLED=0, -trimpath
+binary: 20865462 go1.22.6, sha256 5a73bda5bdc5ffe8c854db7f7ab345098e797e1930df330631de30baf1f023e6; fake engine go1.22.6, sha256 2e044553d86aba35573f5338c8fce8d4eb0a86d173e5e7206443c1918d9cf9bc
+machine: Intel(R) Xeon(R) CPU @ 2.60GHz (family 6, model 106, stepping 6), 4 CPUs online, 1 thread(s) per core, 31.4 GiB
+os: Debian GNU/Linux 12 (bookworm)
+kernel: Linux 6.1.0-57-cloud-amd64 x86_64
+gce: n2-standard-8, us-central1-a, cpu platform Intel Ice Lake, image debian-cloud/debian-12-bookworm-v20261202
+apt units: stopped for this boot (apt-daily.timer stop exit 0, now inactive; apt-daily-upgrade.timer stop exit 0, now inactive; apt-daily.service stop exit 0, now inactive; apt-daily-upgrade.service stop exit 0, now inactive; unattended-upgrades.service stop exit 0, now inactive)
+unset variables: none
+served: the payload as one engine's /metrics on 256 ports, one per pod; never compressed, although the gateway's client asks for gzip; no delay
+engine encoding: plain (M2_ENGINE_ENCODING; amendment E5: quoted numbers use plain)
+pinning: the test on CPUs 2-3 for every GOMAXPROCS (taskset -c, checked in the test); the fake engine and this runner on CPUs 0-1; no CPU quota (the shipped gateway's cgroup limit of 1 CPU is not emulated)
+settings: interval 50 ms (AIBRIX_POD_METRIC_REFRESH_INTERVAL_MS=50), 10 workers, queue 100, fetch timeout 5 s (asserted by the test); pods 8 16 32 64 128 256; GOMAXPROCS 1 2; warm-up 5s; window 15s; rounds 5; order: rounds outermost, then GOMAXPROCS, then pods
+sampling: every pod's KV-cache usage record (vllm:kv_cache_usage_perc, read under the payload's model name; written with the scrape's time on every successful scrape), once in each 100 ms slot of the window, at a uniform random offset inside the slot (AIBRIX_RF_SAMPLE_JITTER=1; seed per case = round × 10000 + GOMAXPROCS × 1000 + pods, in raw.jsonl); age at the time of the read; nearest-rank percentiles
+cpu: getrusage(RUSAGE_SELF) of the test process, user + system, over the window; includes the workers, the scheduler, the HTTP client, GC, the sampler and the window's count reads; excludes the fake engine
+scrapes: completed = responses the fake engine finished writing - the increase of the gateway's aibrix_pod_metrics_fetch_failures_total; a second over count_window_s, the time between the engine's two count reads, which encloses the CPU window
+engine cpu: getrusage of the fake engine's process over the window; recorded, no threshold
+other load: /proc/stat busy (user+nice+system+irq+softirq) and steal ticks of the test's CPUs over the window, all processes; recorded, no threshold
+clock ticks: 100 a second (getconf CLK_TCK)
+idle: ok
+round 1 gomaxprocs 1 pods 8: 22:26:43Z, load 0.50 1.02 0.94, steal_ticks 0, apt/dpkg processes 0
+round 1 gomaxprocs 1 pods 16: 22:27:03Z, load 0.36 0.95 0.92, steal_ticks 0, apt/dpkg processes 0
+round 1 gomaxprocs 1 pods 32: 22:27:23Z, load 0.54 0.96 0.92, steal_ticks 0, apt/dpkg processes 0
+round 1 gomaxprocs 1 pods 64: 22:27:44Z, load 0.74 0.98 0.93, steal_ticks 0, apt/dpkg processes 0
+round 1 gomaxprocs 1 pods 128: 22:28:04Z, load 0.82 0.98 0.93, steal_ticks 0, apt/dpkg processes 0
+round 1 gomaxprocs 1 pods 256: 22:28:24Z, load 0.88 0.98 0.93, steal_ticks 0, apt/dpkg processes 0
+round 1 gomaxprocs 2 pods 8: 22:28:45Z, load 0.92 0.98 0.93, steal_ticks 0, apt/dpkg processes 0
+round 1 gomaxprocs 2 pods 16: 22:29:05Z, load 0.65 0.92 0.91, steal_ticks 0, apt/dpkg processes 0
+round 1 gomaxprocs 2 pods 32: 22:29:26Z, load 0.63 0.89 0.90, steal_ticks 0, apt/dpkg processes 0
+round 1 gomaxprocs 2 pods 64: 22:29:46Z, load 0.61 0.87 0.90, steal_ticks 0, apt/dpkg processes 0
+round 1 gomaxprocs 2 pods 128: 22:30:06Z, load 1.15 0.97 0.93, steal_ticks 0, apt/dpkg processes 0
+round 1 gomaxprocs 2 pods 256: 22:30:26Z, load 1.39 1.04 0.95, steal_ticks 0, apt/dpkg processes 0
+round 2 gomaxprocs 1 pods 8: 22:30:47Z, load 1.57 1.10 0.98, steal_ticks 0, apt/dpkg processes 0
+round 2 gomaxprocs 1 pods 16: 22:31:07Z, load 1.12 1.03 0.96, steal_ticks 0, apt/dpkg processes 0
+round 2 gomaxprocs 1 pods 32: 22:31:27Z, load 1.02 1.01 0.95, steal_ticks 0, apt/dpkg processes 0
+round 2 gomaxprocs 1 pods 64: 22:31:48Z, load 1.08 1.03 0.96, steal_ticks 0, apt/dpkg processes 0
+round 2 gomaxprocs 1 pods 128: 22:32:08Z, load 1.06 1.03 0.96, steal_ticks 0, apt/dpkg processes 0
+round 2 gomaxprocs 1 pods 256: 22:32:29Z, load 1.04 1.02 0.96, steal_ticks 0, apt/dpkg processes 0
+round 2 gomaxprocs 2 pods 8: 22:32:50Z, load 1.03 1.02 0.97, steal_ticks 0, apt/dpkg processes 0
+round 2 gomaxprocs 2 pods 16: 22:33:10Z, load 0.73 0.95 0.95, steal_ticks 0, apt/dpkg processes 0
+round 2 gomaxprocs 2 pods 32: 22:33:30Z, load 0.53 0.89 0.92, steal_ticks 0, apt/dpkg processes 0
+round 2 gomaxprocs 2 pods 64: 22:33:50Z, load 1.44 1.08 0.98, steal_ticks 0, apt/dpkg processes 0
+round 2 gomaxprocs 2 pods 128: 22:34:10Z, load 1.60 1.14 1.01, steal_ticks 0, apt/dpkg processes 0
+round 2 gomaxprocs 2 pods 256: 22:34:31Z, load 1.71 1.20 1.03, steal_ticks 0, apt/dpkg processes 0
+round 3 gomaxprocs 1 pods 8: 22:34:51Z, load 1.86 1.26 1.06, steal_ticks 0, apt/dpkg processes 0
+round 3 gomaxprocs 1 pods 16: 22:35:12Z, load 1.33 1.18 1.03, steal_ticks 0, apt/dpkg processes 0
+round 3 gomaxprocs 1 pods 32: 22:35:32Z, load 1.24 1.17 1.03, steal_ticks 0, apt/dpkg processes 0
+round 3 gomaxprocs 1 pods 64: 22:35:52Z, load 1.31 1.19 1.04, steal_ticks 0, apt/dpkg processes 0
+round 3 gomaxprocs 1 pods 128: 22:36:12Z, load 1.22 1.18 1.04, steal_ticks 0, apt/dpkg processes 0
+round 3 gomaxprocs 1 pods 256: 22:36:33Z, load 1.16 1.16 1.04, steal_ticks 0, apt/dpkg processes 0
+round 3 gomaxprocs 2 pods 8: 22:36:54Z, load 1.19 1.17 1.04, steal_ticks 0, apt/dpkg processes 0
+round 3 gomaxprocs 2 pods 16: 22:37:14Z, load 1.01 1.13 1.03, steal_ticks 0, apt/dpkg processes 0
+round 3 gomaxprocs 2 pods 32: 22:37:34Z, load 1.03 1.12 1.03, steal_ticks 0, apt/dpkg processes 0
+round 3 gomaxprocs 2 pods 64: 22:37:55Z, load 1.07 1.13 1.03, steal_ticks 0, apt/dpkg processes 0
+round 3 gomaxprocs 2 pods 128: 22:38:15Z, load 1.42 1.20 1.06, steal_ticks 0, apt/dpkg processes 0
+round 3 gomaxprocs 2 pods 256: 22:38:35Z, load 1.58 1.25 1.08, steal_ticks 0, apt/dpkg processes 0
+round 4 gomaxprocs 1 pods 8: 22:38:56Z, load 1.70 1.30 1.10, steal_ticks 0, apt/dpkg processes 0
+round 4 gomaxprocs 1 pods 16: 22:39:16Z, load 1.22 1.22 1.08, steal_ticks 0, apt/dpkg processes 0
+round 4 gomaxprocs 1 pods 32: 22:39:36Z, load 1.07 1.18 1.07, steal_ticks 0, apt/dpkg processes 0
+round 4 gomaxprocs 1 pods 64: 22:39:56Z, load 1.05 1.17 1.07, steal_ticks 0, apt/dpkg processes 0
+round 4 gomaxprocs 1 pods 128: 22:40:17Z, load 1.11 1.18 1.07, steal_ticks 0, apt/dpkg processes 0
+round 4 gomaxprocs 1 pods 256: 22:40:37Z, load 1.21 1.20 1.08, steal_ticks 0, apt/dpkg processes 0
+round 4 gomaxprocs 2 pods 8: 22:40:58Z, load 1.22 1.20 1.08, steal_ticks 0, apt/dpkg processes 0
+round 4 gomaxprocs 2 pods 16: 22:41:18Z, load 0.87 1.12 1.06, steal_ticks 0, apt/dpkg processes 0
+round 4 gomaxprocs 2 pods 32: 22:41:38Z, load 0.88 1.11 1.06, steal_ticks 0, apt/dpkg processes 0
+round 4 gomaxprocs 2 pods 64: 22:41:59Z, load 0.83 1.09 1.05, steal_ticks 0, apt/dpkg processes 0
+round 4 gomaxprocs 2 pods 128: 22:42:19Z, load 1.16 1.15 1.07, steal_ticks 0, apt/dpkg processes 0
+round 4 gomaxprocs 2 pods 256: 22:42:39Z, load 1.48 1.22 1.10, steal_ticks 0, apt/dpkg processes 0
+round 5 gomaxprocs 1 pods 8: 22:43:00Z, load 1.80 1.32 1.14, steal_ticks 0, apt/dpkg processes 0
+round 5 gomaxprocs 1 pods 16: 22:43:20Z, load 1.35 1.25 1.12, steal_ticks 0, apt/dpkg processes 0
+round 5 gomaxprocs 1 pods 32: 22:43:40Z, load 1.25 1.23 1.11, steal_ticks 0, apt/dpkg processes 0
+round 5 gomaxprocs 1 pods 64: 22:44:01Z, load 1.18 1.21 1.11, steal_ticks 0, apt/dpkg processes 0
+round 5 gomaxprocs 1 pods 128: 22:44:21Z, load 1.13 1.20 1.10, steal_ticks 0, apt/dpkg processes 0
+round 5 gomaxprocs 1 pods 256: 22:44:41Z, load 1.09 1.18 1.10, steal_ticks 0, apt/dpkg processes 0
+round 5 gomaxprocs 2 pods 8: 22:45:03Z, load 1.06 1.17 1.10, steal_ticks 0, apt/dpkg processes 0
+round 5 gomaxprocs 2 pods 16: 22:45:23Z, load 0.92 1.13 1.08, steal_ticks 0, apt/dpkg processes 0
+round 5 gomaxprocs 2 pods 32: 22:45:43Z, load 1.10 1.15 1.09, steal_ticks 0, apt/dpkg processes 0
+round 5 gomaxprocs 2 pods 64: 22:46:03Z, load 0.95 1.11 1.08, steal_ticks 0, apt/dpkg processes 0
+round 5 gomaxprocs 2 pods 128: 22:46:23Z, load 1.25 1.17 1.10, steal_ticks 0, apt/dpkg processes 0
+round 5 gomaxprocs 2 pods 256: 22:46:44Z, load 1.46 1.23 1.12, steal_ticks 0, apt/dpkg processes 0
+done: 2026-12-09T22:47:04Z

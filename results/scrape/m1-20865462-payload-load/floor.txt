@@ -1,0 +1,11 @@
+File: cache-20865462.test
+Type: samples
+Time: Dec 9, 2026 at 10:01pm (UTC)
+Duration: 93.23s, Total samples = 7682 
+Active filters:
+   focus=/pkg/cache\.\(\*Store\)\.worker$
+Showing nodes accounting for 627, 8.16% of 7682 total
+Dropped 450 nodes (cum <= 38)
+Showing top 1 nodes out of 181
+      flat  flat%   sum%        cum   cum%
+       627  8.16%  8.16%       2279 29.67%  runtime.mallocgc

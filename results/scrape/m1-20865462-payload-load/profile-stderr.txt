@@ -1,0 +1,19 @@
+W1209 22:01:49.500062    2031 util.go:102] environment variable AIBRIX_POD_DEPLOYMENT_LABEL is not set, using default value: app.kubernetes.io/name
+W1209 22:01:49.500117    2031 util.go:102] environment variable AIBRIX_POD_RAYCLUSTERFLEET_LABEL is not set, using default value: orchestration.aibrix.ai/raycluster-fleet-name
+I1209 22:01:49.590427    2031 util.go:119] set AIBRIX_SYNC_MAX_CONTEXTS: 1000, using default value
+I1209 22:01:49.590464    2031 util.go:119] set AIBRIX_SYNC_MAX_PREFIXES_PER_CONTEXT: 10000, using default value
+I1209 22:01:49.590469    2031 util.go:119] set AIBRIX_SYNC_EVICTION_INTERVAL_SECONDS: 60, using default value
+I1209 22:01:49.590472    2031 util.go:119] set AIBRIX_SYNC_EVICTION_DURATION_MINUTES: 20, using default value
+I1209 22:01:49.590475    2031 util.go:119] set AIBRIX_PREFIX_CACHE_BLOCK_SIZE: 16, using default value
+I1209 22:01:49.590484    2031 util.go:119] set AIBRIX_POD_METRIC_REFRESH_INTERVAL_MS: 1000, using default value
+I1209 22:01:49.590488    2031 util.go:119] set AIBRIX_POD_METRICS_FETCH_TIMEOUT_MS: 5000, using default value
+I1209 22:01:49.590490    2031 util.go:119] set AIBRIX_PROMETHEUS_QUERY_INTERVAL_MS: 200, using default value
+I1209 22:01:49.590493    2031 util.go:119] set AIBRIX_PROMETHEUS_QUERY_TIMEOUT_MS: 2000, using default value
+I1209 22:01:49.590505    2031 util.go:148] set AIBRIX_OUTPUT_RATE_MIN_SAMPLES: 8, using default value
+I1209 22:01:49.590538    2031 util.go:119] set AIBRIX_ROUTING_METRIC_STALE_THRESHOLD_MS: 6000, using default value
+I1209 22:01:49.590546    2031 metric_record.go:70] KV routing freshness threshold=6s source=default refresh=1s fetch_timeout=5s
+W1209 22:01:49.590555    2031 util.go:102] environment variable AIBRIX_MODEL_GPU_PROFILE_CACHING_FLAG is not set, using default value: true
+W1209 22:01:49.590565    2031 util.go:102] environment variable AIBRIX_GPU_OPTIMIZER_TRACING_FLAG is not set, using default value: false
+I1209 22:01:49.590731    2031 util.go:119] set AIBRIX_ROUTING_LEAST_REQUEST_TOP_K: 5, using default value
+I1209 22:01:49.590736    2031 util.go:119] set AIBRIX_ROUTING_LEAST_REQUEST_TOP_K_EPSILON: 4, using default value
+I1209 22:01:49.590741    2031 util.go:200] set AIBRIX_ROUTING_LEAST_REQUEST_TOP_K_RAMP_WINDOW: 5m0s, using default value

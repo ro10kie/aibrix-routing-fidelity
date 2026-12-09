@@ -1,0 +1,22 @@
+W1209 22:04:59.372518    4641 util.go:102] environment variable AIBRIX_POD_DEPLOYMENT_LABEL is not set, using default value: app.kubernetes.io/name
+W1209 22:04:59.372632    4641 util.go:102] environment variable AIBRIX_POD_RAYCLUSTERFLEET_LABEL is not set, using default value: orchestration.aibrix.ai/raycluster-fleet-name
+I1209 22:04:59.502009    4641 util.go:119] set AIBRIX_SYNC_MAX_CONTEXTS: 1000, using default value
+I1209 22:04:59.502053    4641 util.go:119] set AIBRIX_SYNC_MAX_PREFIXES_PER_CONTEXT: 10000, using default value
+I1209 22:04:59.502058    4641 util.go:119] set AIBRIX_SYNC_EVICTION_INTERVAL_SECONDS: 60, using default value
+I1209 22:04:59.502061    4641 util.go:119] set AIBRIX_SYNC_EVICTION_DURATION_MINUTES: 20, using default value
+I1209 22:04:59.502065    4641 util.go:119] set AIBRIX_PREFIX_CACHE_BLOCK_SIZE: 16, using default value
+I1209 22:04:59.502081    4641 util.go:115] set AIBRIX_POD_METRIC_REFRESH_INTERVAL_MS: 50
+I1209 22:04:59.502085    4641 util.go:119] set AIBRIX_POD_METRICS_FETCH_TIMEOUT_MS: 5000, using default value
+I1209 22:04:59.502089    4641 util.go:119] set AIBRIX_PROMETHEUS_QUERY_INTERVAL_MS: 200, using default value
+I1209 22:04:59.502092    4641 util.go:119] set AIBRIX_PROMETHEUS_QUERY_TIMEOUT_MS: 2000, using default value
+I1209 22:04:59.502096    4641 util.go:148] set AIBRIX_OUTPUT_RATE_MIN_SAMPLES: 8, using default value
+I1209 22:04:59.502137    4641 util.go:119] set AIBRIX_ROUTING_METRIC_STALE_THRESHOLD_MS: 5050, using default value
+I1209 22:04:59.502146    4641 metric_record.go:70] KV routing freshness threshold=5.05s source=default refresh=50ms fetch_timeout=5s
+W1209 22:04:59.502160    4641 util.go:102] environment variable AIBRIX_MODEL_GPU_PROFILE_CACHING_FLAG is not set, using default value: true
+W1209 22:04:59.502180    4641 util.go:102] environment variable AIBRIX_GPU_OPTIMIZER_TRACING_FLAG is not set, using default value: false
+I1209 22:04:59.502437    4641 util.go:119] set AIBRIX_ROUTING_LEAST_REQUEST_TOP_K: 5, using default value
+I1209 22:04:59.502444    4641 util.go:119] set AIBRIX_ROUTING_LEAST_REQUEST_TOP_K_EPSILON: 4, using default value
+I1209 22:04:59.502450    4641 util.go:200] set AIBRIX_ROUTING_LEAST_REQUEST_TOP_K_RAMP_WINDOW: 5m0s, using default value
+I1209 22:04:59.502678    4641 util.go:119] set AIBRIX_POD_METRICS_WORKER_COUNT: 10, using default value
+I1209 22:04:59.502683    4641 util.go:119] set AIBRIX_POD_METRICS_JOB_QUEUE_SIZE: 100, using default value
+I1209 22:04:59.503608    4641 cache_init.go:935] "Prometheus API is nil, skip initializing PromQL worker"
