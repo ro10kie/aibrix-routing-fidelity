@@ -1,0 +1,74 @@
+ok floor: 7666 CPU samples under the focus (floor 2000); floor.txt agrees
+ok samples github.com/vllm-project/aibrix/pkg/metrics.GetHistogramValue: ours 5.296 %, pprof 5.30 %
+ok samples github.com/vllm-project/aibrix/pkg/metrics.(*HistogramMetricValue).GetPercentile: ours 7.762 %, pprof 7.76 %
+ok samples github.com/vllm-project/aibrix/pkg/metrics.(*histogramCollector).Set: ours 2.231 %, pprof 2.23 %
+ok samples github.com/vllm-project/aibrix/pkg/metrics.buildMetricLabels: ours 3.874 %, pprof 3.87 %
+ok samples github.com/vllm-project/aibrix/pkg/metrics.orderedGaugeLabelValues: ours 1.983 %, pprof 1.98 %
+ok samples github.com/vllm-project/aibrix/pkg/metrics.parseFamilies: ours 66.032 %, pprof 66.03 %
+ok samples github.com/vllm-project/aibrix/pkg/metrics.mergeEngineSeries: ours 3.131 %, pprof 3.13 %
+ok samples github.com/vllm-project/aibrix/pkg/metrics.(*EngineMetricsFetcher).fetchMetricsFromURL: ours 69.932 %, pprof 69.93 %
+ok samples github.com/vllm-project/aibrix/pkg/metrics.mergeSGLangDPSeries: ours 0.039 %, pprof 0.04 %
+ok alloc_space github.com/vllm-project/aibrix/pkg/metrics.GetHistogramValue: ours 4.653 %, pprof 4.65 %
+ok alloc_space github.com/vllm-project/aibrix/pkg/metrics.(*HistogramMetricValue).GetPercentile: ours 7.350 %, pprof 7.35 %
+ok alloc_space github.com/vllm-project/aibrix/pkg/metrics.(*histogramCollector).Set: ours 1.846 %, pprof 1.85 %
+ok alloc_space github.com/vllm-project/aibrix/pkg/metrics.buildMetricLabels: ours 4.789 %, pprof 4.79 %
+ok alloc_space github.com/vllm-project/aibrix/pkg/metrics.orderedGaugeLabelValues: ours 4.603 %, pprof 4.60 %
+ok alloc_space github.com/vllm-project/aibrix/pkg/metrics.parseFamilies: ours 61.809 %, pprof 61.81 %
+ok alloc_space github.com/vllm-project/aibrix/pkg/metrics.mergeEngineSeries: ours 5.891 %, pprof 5.89 %
+ok alloc_space github.com/vllm-project/aibrix/pkg/metrics.(*EngineMetricsFetcher).fetchMetricsFromURL: ours 68.014 %, pprof 68.01 %
+ok alloc_space github.com/vllm-project/aibrix/pkg/metrics.mergeSGLangDPSeries: ours 0.003 %, pprof 0.00 %
+ok cut stacks samples: 0 sample(s) outside the focus at 64 frames or more (possibly cut; go1.22.6 keeps 64); c = 0 of the focus's n = 7,666; bound c/n = 0/7666, at most 0.0 percentage points
+  0 sample(s) at 64 frames or more show the worker's frame: complete under it, not counted
+  deepest samples stack: 29 frames, leaf first
+    runtime/internal/syscall.Syscall6
+    syscall.RawSyscall6
+    syscall.Syscall
+    syscall.read
+    syscall.Read
+    internal/poll.ignoringEINTRIO
+    internal/poll.(*FD).Read
+    net.(*netFD).Read
+    net.(*conn).Read
+    net/http.(*persistConn).Read
+    bufio.(*Reader).Read
+    io.ReadAtLeast
+    io.ReadFull
+    net/http/internal.(*chunkedReader).Read
+    net/http.(*body).readLocked
+    net/http.(*body).Read
+    net/http.(*bodyEOFSignal).Read
+    net/http.(*cancelTimerBody).Read
+    bytes.(*Buffer).ReadFrom
+    github.com/vllm-project/aibrix/pkg/metrics.parseFamilies
+    github.com/vllm-project/aibrix/pkg/metrics.(*EngineMetricsFetcher).fetchMetricsFromURL
+    github.com/vllm-project/aibrix/pkg/metrics.(*EngineMetricsFetcher).fetchTypedMetrics
+    github.com/vllm-project/aibrix/pkg/metrics.(*EngineMetricsFetcher).FetchAllTypedMetrics
+    github.com/vllm-project/aibrix/pkg/cache.(*Store).worker.func1
+    github.com/vllm-project/aibrix/pkg/cache.(*Store).worker
+    github.com/vllm-project/aibrix/pkg/cache.BenchmarkPodMetricsScrape.func2
+    github.com/vllm-project/aibrix/pkg/cache.BenchmarkPodMetricsScrape
+    testing.(*B).runN
+    testing.(*B).launch
+ok cut stacks alloc_space: 0 sample(s) outside the focus at 27 frames or more (possibly cut; go1.22.6 keeps 32); c = 0 of the focus's n = 30,513,840,939; bound c/n = 0/30513840939, at most 0.0 percentage points
+  0 sample(s) at 27 frames or more show the worker's frame: complete under it, not counted
+  deepest alloc_space stack: 18 frames, leaf first
+    net.JoinHostPort
+    net/http.canonicalAddr
+    net/http.(*Transport).connectMethodForRequest
+    net/http.(*Transport).roundTrip
+    net/http.(*Transport).RoundTrip
+    net/http.send
+    net/http.(*Client).send
+    net/http.(*Client).do
+    net/http.(*Client).Do
+    github.com/vllm-project/aibrix/pkg/metrics.(*EngineMetricsFetcher).fetchMetricsFromURL
+    github.com/vllm-project/aibrix/pkg/metrics.(*EngineMetricsFetcher).fetchTypedMetrics
+    github.com/vllm-project/aibrix/pkg/metrics.(*EngineMetricsFetcher).FetchAllTypedMetrics
+    github.com/vllm-project/aibrix/pkg/cache.(*Store).worker.func1
+    github.com/vllm-project/aibrix/pkg/cache.(*Store).worker
+    github.com/vllm-project/aibrix/pkg/cache.BenchmarkPodMetricsScrape.func2
+    github.com/vllm-project/aibrix/pkg/cache.BenchmarkPodMetricsScrape
+    testing.(*B).runN
+    testing.(*B).launch
+  note: pprof drops the leading runtime.* frames of a heap stack, which the runtime counted toward the 32; a heap sample counts as possibly cut from 27 frames, a margin of 5 for them, which is an allowance, not a proof (harness/scrapebench.py, stack_depth)
+result: exit 0

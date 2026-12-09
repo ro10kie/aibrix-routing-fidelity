@@ -1,0 +1,76 @@
+ok floor: 7333 CPU samples under the focus (floor 2000); floor.txt agrees
+ok samples github.com/vllm-project/aibrix/pkg/metrics.GetHistogramValue: ours 5.359 %, pprof 5.36 %
+ok samples github.com/vllm-project/aibrix/pkg/metrics.(*HistogramMetricValue).GetPercentile: ours 7.419 %, pprof 7.42 %
+ok samples github.com/vllm-project/aibrix/pkg/metrics.(*histogramCollector).Set: ours 2.646 %, pprof 2.65 %
+ok samples github.com/vllm-project/aibrix/pkg/metrics.buildMetricLabels: ours 3.873 %, pprof 3.87 %
+ok samples github.com/vllm-project/aibrix/pkg/metrics.orderedGaugeLabelValues: ours 2.359 %, pprof 2.36 %
+ok samples github.com/vllm-project/aibrix/pkg/metrics.parseFamilies: ours 66.371 %, pprof 66.37 %
+ok samples github.com/vllm-project/aibrix/pkg/metrics.mergeEngineSeries: ours 2.823 %, pprof 2.82 %
+ok samples github.com/vllm-project/aibrix/pkg/metrics.(*EngineMetricsFetcher).fetchMetricsFromURL: ours 69.999 %, pprof 70.00 %
+ok samples /pkg/metrics\.mergeSGLangDPSeries$: absent from both
+ok alloc_space github.com/vllm-project/aibrix/pkg/metrics.GetHistogramValue: ours 4.556 %, pprof 4.56 %
+ok alloc_space github.com/vllm-project/aibrix/pkg/metrics.(*HistogramMetricValue).GetPercentile: ours 7.719 %, pprof 7.72 %
+ok alloc_space github.com/vllm-project/aibrix/pkg/metrics.(*histogramCollector).Set: ours 1.815 %, pprof 1.81 %
+ok alloc_space github.com/vllm-project/aibrix/pkg/metrics.buildMetricLabels: ours 5.238 %, pprof 5.24 %
+ok alloc_space github.com/vllm-project/aibrix/pkg/metrics.orderedGaugeLabelValues: ours 5.003 %, pprof 5.00 %
+ok alloc_space github.com/vllm-project/aibrix/pkg/metrics.parseFamilies: ours 61.018 %, pprof 61.02 %
+ok alloc_space github.com/vllm-project/aibrix/pkg/metrics.mergeEngineSeries: ours 5.847 %, pprof 5.85 %
+ok alloc_space github.com/vllm-project/aibrix/pkg/metrics.(*EngineMetricsFetcher).fetchMetricsFromURL: ours 67.238 %, pprof 67.24 %
+ok alloc_space github.com/vllm-project/aibrix/pkg/metrics.mergeSGLangDPSeries: ours 0.007 %, pprof 0.01 %
+ok cut stacks samples: 0 sample(s) outside the focus at 64 frames or more (possibly cut; go1.22.6 keeps 64); c = 0 of the focus's n = 7,333; bound c/n = 0/7333, at most 0.0 percentage points
+  0 sample(s) at 64 frames or more show the worker's frame: complete under it, not counted
+  deepest samples stack: 30 frames, leaf first
+    runtime.(*gcBits).bitp
+    runtime.(*mspan).markBitsForIndex
+    runtime.greyobject
+    runtime.scanblock
+    runtime.markrootBlock
+    runtime.markroot
+    runtime.gcDrainN
+    runtime.gcAssistAlloc1
+    runtime.gcAssistAlloc.func1
+    runtime.systemstack
+    runtime.gcAssistAlloc
+    runtime.deductAssistCredit
+    runtime.mallocgc
+    runtime.newarray
+    runtime.makeBucketArray
+    runtime.hashGrow
+    runtime.mapassign_faststr
+    github.com/prometheus/common/expfmt.(*TextParser).setOrCreateCurrentMF
+    github.com/prometheus/common/expfmt.(*TextParser).startComment
+    github.com/prometheus/common/expfmt.(*TextParser).TextToMetricFamilies
+    github.com/vllm-project/aibrix/pkg/metrics.parseFamilies
+    github.com/vllm-project/aibrix/pkg/metrics.(*EngineMetricsFetcher).fetchMetricsFromURL
+    github.com/vllm-project/aibrix/pkg/metrics.(*EngineMetricsFetcher).fetchTypedMetrics
+    github.com/vllm-project/aibrix/pkg/metrics.(*EngineMetricsFetcher).FetchAllTypedMetrics
+    github.com/vllm-project/aibrix/pkg/cache.(*Store).worker.func1
+    github.com/vllm-project/aibrix/pkg/cache.(*Store).worker
+    github.com/vllm-project/aibrix/pkg/cache.BenchmarkPodMetricsScrape.func2
+    github.com/vllm-project/aibrix/pkg/cache.BenchmarkPodMetricsScrape
+    testing.(*B).runN
+    testing.(*B).launch
+ok cut stacks alloc_space: 0 sample(s) outside the focus at 27 frames or more (possibly cut; go1.22.6 keeps 32); c = 0 of the focus's n = 29,448,314,303; bound c/n = 0/29448314303, at most 0.0 percentage points
+  0 sample(s) at 27 frames or more show the worker's frame: complete under it, not counted
+  deepest alloc_space stack: 19 frames, leaf first
+    google.golang.org/protobuf/internal/filedesc.(*Message).unmarshalFull
+    google.golang.org/protobuf/internal/filedesc.(*File).unmarshalFull
+    google.golang.org/protobuf/internal/filedesc.(*File).lazyRawInit
+    google.golang.org/protobuf/internal/filedesc.(*File).lazyInitOnce
+    google.golang.org/protobuf/internal/filedesc.(*File).lazyInit
+    google.golang.org/protobuf/internal/filedesc.(*Message).lazyInit
+    google.golang.org/protobuf/internal/filedesc.(*Message).Fields
+    google.golang.org/protobuf/internal/impl.(*MessageInfo).makeKnownFieldsFunc
+    google.golang.org/protobuf/internal/impl.(*MessageInfo).makeReflectFuncs
+    google.golang.org/protobuf/internal/impl.(*MessageInfo).initOnce
+    google.golang.org/protobuf/internal/impl.(*MessageInfo).init
+    google.golang.org/protobuf/internal/impl.(*messageState).ProtoMethods
+    google.golang.org/protobuf/proto.protoMethods
+    google.golang.org/protobuf/proto.UnmarshalOptions.unmarshal
+    google.golang.org/protobuf/proto.Unmarshal
+    google.golang.org/protobuf/reflect/protodesc.init.0
+    runtime.doInit1
+    runtime.doInit
+    runtime.main
+  note: pprof drops the leading runtime.* frames of a heap stack, which the runtime counted toward the 32; a heap sample counts as possibly cut from 27 frames, a margin of 5 for them, which is an allowance, not a proof (harness/scrapebench.py, stack_depth)
+result: exit 0

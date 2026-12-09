@@ -1,0 +1,24 @@
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/cache
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+,raw.txt,
+,sec/op,CI
+PodMetricsScrape,0.0016794585000000002,0%
+PodMetricsScrape-2,0.0014903665,1%
+PodMetricsScrape-4,0.0014412410000000002,1%
+geomean,0.0015336737641763768,
+
+,raw.txt,
+,B/op,CI
+PodMetricsScrape,548998,0%
+PodMetricsScrape-2,551215,0%
+PodMetricsScrape-4,555816.5,0%
+geomean,552002.5385014331,
+
+,raw.txt,
+,allocs/op,CI
+PodMetricsScrape,11723,0%
+PodMetricsScrape-2,11724,0%
+PodMetricsScrape-4,11724,0%
+geomean,11723.666657188993,

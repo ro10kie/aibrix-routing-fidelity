@@ -1,0 +1,618 @@
+File: cache-20865462.test
+Type: cpu
+Time: Dec 9, 2026 at 7:57pm (UTC)
+Duration: 91.75s, Total samples = 76.66s (83.55%)
+Active filters:
+   focus=/pkg/cache\.\(\*Store\)\.worker$
+Showing nodes accounting for 76.66s, 100% of 76.66s total
+      flat  flat%   sum%        cum   cum%
+     0.01s 0.013% 0.013%     76.66s   100%  github.com/vllm-project/aibrix/pkg/cache.(*Store).worker
+         0     0% 0.013%     76.66s   100%  github.com/vllm-project/aibrix/pkg/cache.BenchmarkPodMetricsScrape
+         0     0% 0.013%     76.66s   100%  github.com/vllm-project/aibrix/pkg/cache.BenchmarkPodMetricsScrape.func2 (inline)
+         0     0% 0.013%     76.66s   100%  testing.(*B).launch
+         0     0% 0.013%     76.66s   100%  testing.(*B).runN
+     0.06s 0.078% 0.091%     76.58s 99.90%  github.com/vllm-project/aibrix/pkg/cache.(*Store).worker.func1
+     0.01s 0.013%   0.1%     60.38s 78.76%  github.com/vllm-project/aibrix/pkg/metrics.(*EngineMetricsFetcher).FetchAllTypedMetrics (inline)
+     0.12s  0.16%  0.26%     60.37s 78.75%  github.com/vllm-project/aibrix/pkg/metrics.(*EngineMetricsFetcher).fetchTypedMetrics
+     0.02s 0.026%  0.29%     53.61s 69.93%  github.com/vllm-project/aibrix/pkg/metrics.(*EngineMetricsFetcher).fetchMetricsFromURL
+     0.01s 0.013%   0.3%     50.62s 66.03%  github.com/vllm-project/aibrix/pkg/metrics.parseFamilies
+     0.20s  0.26%  0.56%     45.08s 58.81%  github.com/prometheus/common/expfmt.(*TextParser).TextToMetricFamilies
+     6.81s  8.88%  9.44%     22.63s 29.52%  runtime.mallocgc
+     0.38s   0.5%  9.94%     14.64s 19.10%  runtime.newobject (partial-inline)
+     0.03s 0.039%  9.98%     13.73s 17.91%  github.com/vllm-project/aibrix/pkg/metrics.EmitMetricToPrometheus
+     0.70s  0.91% 10.89%     12.60s 16.44%  github.com/prometheus/common/expfmt.(*TextParser).startLabelName
+     0.48s  0.63% 11.52%     10.36s 13.51%  github.com/prometheus/common/expfmt.(*TextParser).startLabelValue
+     0.29s  0.38% 11.90%      8.89s 11.60%  github.com/prometheus/common/expfmt.(*TextParser).readingValue
+     0.07s 0.091% 11.99%      6.78s  8.84%  github.com/prometheus/common/expfmt.(*TextParser).readingMetricName
+     2.21s  2.88% 14.87%      6.51s  8.49%  runtime.mapassign_faststr
+     0.02s 0.026% 14.90%      6.11s  7.97%  runtime.systemstack
+     0.26s  0.34% 15.24%      5.95s  7.76%  github.com/vllm-project/aibrix/pkg/metrics.(*HistogramMetricValue).GetPercentile
+     0.15s   0.2% 15.43%      5.17s  6.74%  github.com/vllm-project/aibrix/pkg/metrics.(*familyLineFilter).apply
+     1.31s  1.71% 17.14%      5.05s  6.59%  gcWriteBarrier
+     1.24s  1.62% 18.76%      4.93s  6.43%  github.com/prometheus/common/expfmt.(*TextParser).readTokenAsMetricName
+     0.13s  0.17% 18.93%      4.68s  6.10%  github.com/vllm-project/aibrix/pkg/metrics.(*familyLineFilter).keep
+     0.03s 0.039% 18.97%      4.27s  5.57%  github.com/vllm-project/aibrix/pkg/metrics.(*EngineMetricsFetcher).parseModelMetricsFromFamily
+     0.01s 0.013% 18.98%      4.22s  5.50%  github.com/vllm-project/aibrix/pkg/metrics.(*EngineMetricsFetcher).parseMetricInstance
+     0.24s  0.31% 19.29%      4.14s  5.40%  github.com/prometheus/common/model.LabelsToSignature
+     0.07s 0.091% 19.38%      4.06s  5.30%  github.com/vllm-project/aibrix/pkg/metrics.GetHistogramValue
+     3.94s  5.14% 24.52%      3.99s  5.20%  bufio.(*Reader).ReadByte
+     0.62s  0.81% 25.33%      3.99s  5.20%  runtime.heapSetType
+     1.59s  2.07% 27.41%      3.97s  5.18%  github.com/prometheus/common/expfmt.(*TextParser).readTokenAsLabelValue
+     0.02s 0.026% 27.43%      3.90s  5.09%  runtime.wbBufFlush
+     0.03s 0.039% 27.47%      3.86s  5.04%  runtime.wbBufFlush.func1
+     1.18s  1.54% 29.01%      3.83s  5.00%  runtime.wbBufFlush1
+     0.06s 0.078% 29.09%      3.53s  4.60%  strconv.ParseFloat
+     0.07s 0.091% 29.18%      3.47s  4.53%  strconv.parseFloatPrefix
+     0.23s   0.3% 29.48%      3.40s  4.44%  strconv.atof64
+     2.74s  3.57% 33.06%      3.35s  4.37%  runtime.(*mspan).writeHeapBitsSmall
+     0.40s  0.52% 33.58%      3.23s  4.21%  runtime.slicebytetostring
+     0.22s  0.29% 33.86%      3.09s  4.03%  runtime.growslice
+     3.09s  4.03% 37.89%      3.09s  4.03%  runtime.nextFreeFast (inline)
+     0.09s  0.12% 38.01%      2.97s  3.87%  github.com/vllm-project/aibrix/pkg/metrics.buildMetricLabels
+     2.95s  3.85% 41.86%      2.95s  3.85%  aeshashbody
+     1.61s  2.10% 43.96%      2.95s  3.85%  runtime.mapaccess1_faststr
+     0.22s  0.29% 44.25%      2.81s  3.67%  bytes.(*Buffer).String (inline)
+     0.02s 0.026% 44.27%      2.74s  3.57%  fmt.Sprintf
+     0.12s  0.16% 44.43%      2.72s  3.55%  github.com/prometheus/common/expfmt.(*TextParser).readingLabels
+     1.66s  2.17% 46.60%      2.57s  3.35%  runtime.findObject
+     2.55s  3.33% 49.92%      2.56s  3.34%  strconv.readFloat
+     0.02s 0.026% 49.95%      2.46s  3.21%  sort.Slice
+     0.04s 0.052% 50.00%      2.40s  3.13%  github.com/vllm-project/aibrix/pkg/metrics.mergeEngineSeries (inline)
+     0.52s  0.68% 50.68%      2.37s  3.09%  github.com/prometheus/common/expfmt.(*TextParser).readTokenAsLabelName
+     0.07s 0.091% 50.77%      2.37s  3.09%  runtime.(*mcache).nextFree
+     1.30s  1.70% 52.47%      2.35s  3.07%  runtime.mapiternext
+     1.15s  1.50% 53.97%      2.33s  3.04%  runtime.mapaccess2_faststr
+     0.05s 0.065% 54.03%      2.31s  3.01%  github.com/vllm-project/aibrix/pkg/metrics.mergeFamilyEngines
+     0.01s 0.013% 54.04%      2.27s  2.96%  github.com/vllm-project/aibrix/pkg/metrics.SetGaugeMetric (inline)
+     0.01s 0.013% 54.06%      2.26s  2.95%  github.com/vllm-project/aibrix/pkg/metrics.defaultSetGaugeMetric
+     0.08s   0.1% 54.16%      2.24s  2.92%  sort.pdqsort_func
+     0.12s  0.16% 54.32%      2.17s  2.83%  fmt.(*pp).doPrintf
+     0.05s 0.065% 54.38%      2.15s  2.80%  github.com/prometheus/common/expfmt.parseFloat
+     0.04s 0.052% 54.44%      2.14s  2.79%  runtime.(*mcache).refill
+     1.59s  2.07% 56.51%      2.09s  2.73%  bytes.(*Buffer).WriteByte
+     0.13s  0.17% 56.68%      2.06s  2.69%  github.com/prometheus/common/expfmt.(*TextParser).setOrCreateCurrentMF
+     0.06s 0.078% 56.76%      2.03s  2.65%  fmt.(*pp).printArg
+     0.01s 0.013% 56.77%      1.78s  2.32%  github.com/vllm-project/aibrix/pkg/metrics.SetHistogramMetric
+     0.13s  0.17% 56.94%      1.78s  2.32%  github.com/vllm-project/aibrix/pkg/metrics.copyWithoutEngine
+     0.02s 0.026% 56.97%      1.74s  2.27%  fmt.(*pp).fmtFloat
+     0.04s 0.052% 57.02%      1.72s  2.24%  fmt.(*fmt).fmtFloat
+     0.04s 0.052% 57.07%      1.71s  2.23%  github.com/vllm-project/aibrix/pkg/metrics.(*histogramCollector).Set
+     0.18s  0.23% 57.30%      1.67s  2.18%  github.com/vllm-project/aibrix/pkg/metrics.(*familyLineFilter).family
+     0.15s   0.2% 57.50%      1.67s  2.18%  runtime.gcmarknewobject
+     0.04s 0.052% 57.55%      1.63s  2.13%  github.com/prometheus/common/expfmt.(*TextParser).startComment
+     0.01s 0.013% 57.57%      1.59s  2.07%  strconv.AppendFloat (inline)
+     0.08s   0.1% 57.67%      1.58s  2.06%  strconv.genericFtoa
+     0.90s  1.17% 58.84%      1.53s  2.00%  runtime.deductAssistCredit
+     0.12s  0.16% 59.00%      1.52s  1.98%  github.com/vllm-project/aibrix/pkg/metrics.orderedGaugeLabelValues (inline)
+     0.13s  0.17% 59.17%      1.50s  1.96%  strconv.bigFtoa
+     0.02s 0.026% 59.20%      1.45s  1.89%  runtime.(*mcentral).cacheSpan
+     0.39s  0.51% 59.71%      1.42s  1.85%  sort.insertionSort_func
+     1.41s  1.84% 61.54%      1.41s  1.84%  github.com/prometheus/common/model.hashAdd (inline)
+     0.39s  0.51% 62.05%      1.37s  1.79%  github.com/prometheus/common/expfmt.(*TextParser).skipBlankTab
+     0.05s 0.065% 62.12%      1.37s  1.79%  runtime.makeslice
+     1.37s  1.79% 63.91%      1.37s  1.79%  runtime.memclrNoHeapPointers
+     0.01s 0.013% 63.92%      1.36s  1.77%  runtime.(*mcentral).grow
+     1.30s  1.70% 65.61%      1.30s  1.70%  runtime.(*mspan).base (inline)
+         0     0% 65.61%      1.22s  1.59%  runtime.(*mheap).alloc
+         0     0% 65.61%      1.22s  1.59%  runtime.(*mheap).alloc.func1
+     0.03s 0.039% 65.65%      1.22s  1.59%  runtime.(*mheap).allocSpan
+     1.19s  1.55% 67.21%      1.19s  1.55%  runtime.memmove
+     0.01s 0.013% 67.22%      1.10s  1.43%  github.com/vllm-project/aibrix/pkg/metrics.emitCounterMetric
+     0.12s  0.16% 67.38%      1.10s  1.43%  internal/reflectlite.Swapper.func9
+     0.37s  0.48% 67.86%      1.07s  1.40%  runtime.mapiterinit
+     0.05s 0.065% 67.92%      1.05s  1.37%  github.com/prometheus/common/expfmt.(*TextParser).startOfLine
+     0.73s  0.95% 68.88%      1.03s  1.34%  github.com/vllm-project/aibrix/pkg/metrics.metricNameEnd
+     0.03s 0.039% 68.91%      0.99s  1.29%  runtime.makeBucketArray
+     0.09s  0.12% 69.03%      0.98s  1.28%  github.com/prometheus/common/expfmt.isValidLabelNameContinuation (inline)
+     0.01s 0.013% 69.05%      0.96s  1.25%  sort.Strings (inline)
+     0.02s 0.026% 69.07%      0.95s  1.24%  runtime.newarray
+     0.02s 0.026% 69.10%      0.95s  1.24%  sort.stringsImpl
+     0.11s  0.14% 69.24%      0.93s  1.21%  internal/reflectlite.typedmemmove
+     0.42s  0.55% 69.79%      0.93s  1.21%  runtime.typedmemmove
+         0     0% 69.79%      0.93s  1.21%  slices.Sort[go.shape.[]string,go.shape.string] (inline)
+     0.10s  0.13% 69.92%      0.93s  1.21%  slices.pdqsortOrdered[go.shape.string]
+     0.06s 0.078% 70.00%      0.90s  1.17%  github.com/vllm-project/aibrix/pkg/metrics.DefaultMetricLabels
+     0.89s  1.16% 71.16%      0.89s  1.16%  github.com/prometheus/common/expfmt.isValidLabelNameStart (inline)
+     0.89s  1.16% 72.32%      0.89s  1.16%  memeqbody
+     0.01s 0.013% 72.33%      0.86s  1.12%  github.com/vllm-project/aibrix/pkg/cache.(*Store).updateRecentMean
+     0.01s 0.013% 72.35%      0.86s  1.12%  runtime.makemap
+     0.28s  0.37% 72.71%      0.83s  1.08%  slices.insertionSortOrdered[go.shape.string]
+         0     0% 72.71%      0.82s  1.07%  reflect.typedmemmove (inline)
+     0.04s 0.052% 72.76%      0.78s  1.02%  runtime.makemap_small
+     0.01s 0.013% 72.78%      0.77s  1.00%  strings.ContainsAny (inline)
+     0.18s  0.23% 73.01%      0.76s  0.99%  strings.IndexAny
+     0.04s 0.052% 73.06%      0.75s  0.98%  github.com/vllm-project/aibrix/pkg/metrics.(*familyLineFilter).kept (inline)
+     0.14s  0.18% 73.25%      0.73s  0.95%  runtime.(*mheap).initSpan
+     0.03s 0.039% 73.28%      0.71s  0.93%  github.com/vllm-project/aibrix/pkg/cache.(*Store).updatePodMetricsFromTypedResultAt
+     0.66s  0.86% 74.15%      0.66s  0.86%  runtime.add (inline)
+     0.27s  0.35% 74.50%      0.65s  0.85%  sort.partition_func
+     0.02s 0.026% 74.52%      0.64s  0.83%  github.com/prometheus/client_golang/prometheus.(*MetricVec).GetMetricWithLabelValues
+     0.02s 0.026% 74.55%      0.64s  0.83%  runtime.growWork_faststr
+         0     0% 74.55%      0.63s  0.82%  runtime.gcAssistAlloc
+         0     0% 74.55%      0.63s  0.82%  runtime.gcAssistAlloc.func1
+     0.01s 0.013% 74.56%      0.63s  0.82%  runtime.gcAssistAlloc1
+     0.18s  0.23% 74.80%      0.62s  0.81%  github.com/prometheus/common/expfmt.(*TextParser).readTokenUntilWhitespace
+         0     0% 74.80%      0.62s  0.81%  github.com/prometheus/common/expfmt.isValidMetricNameContinuation (inline)
+     0.62s  0.81% 75.61%      0.62s  0.81%  indexbytebody
+     0.24s  0.31% 75.92%      0.62s  0.81%  runtime.evacuate_faststr
+         0     0% 75.92%      0.62s  0.81%  runtime.gcDrainN
+     0.23s   0.3% 76.22%      0.62s  0.81%  runtime.rand
+     0.29s  0.38% 76.60%      0.61s   0.8%  runtime.(*mspan).heapBits
+     0.02s 0.026% 76.62%      0.60s  0.78%  github.com/vllm-project/aibrix/pkg/cache.(*Store).calculateMean1m
+         0     0% 76.62%      0.60s  0.78%  github.com/vllm-project/aibrix/pkg/metrics.emitGaugeMetric
+     0.51s  0.67% 77.29%      0.56s  0.73%  strconv.(*decimal).Assign
+     0.08s   0.1% 77.39%      0.56s  0.73%  strings.IndexRune
+     0.01s 0.013% 77.41%      0.55s  0.72%  github.com/prometheus/client_golang/prometheus.(*GaugeVec).GetMetricWithLabelValues
+         0     0% 77.41%      0.55s  0.72%  github.com/prometheus/client_golang/prometheus.(*GaugeVec).WithLabelValues (inline)
+     0.01s 0.013% 77.42%      0.54s   0.7%  strconv.(*decimal).Shift
+     0.51s  0.67% 78.09%      0.53s  0.69%  strconv.rightShift
+         0     0% 78.09%      0.52s  0.68%  github.com/prometheus/common/expfmt.(*TextParser).readingHelp
+     0.52s  0.68% 78.76%      0.52s  0.68%  runtime.acquirem (inline)
+     0.28s  0.37% 79.13%      0.52s  0.68%  runtime.mapaccess2
+     0.17s  0.22% 79.35%      0.50s  0.65%  github.com/prometheus/common/expfmt.(*TextParser).readTokenUntilNewline
+     0.50s  0.65% 80.00%      0.50s  0.65%  strconv.atof64exact
+     0.01s 0.013% 80.02%      0.49s  0.64%  github.com/vllm-project/aibrix/pkg/metrics.(*EngineMetricsFetcher).parseMetricFromFamily
+     0.48s  0.63% 80.64%      0.48s  0.63%  runtime.(*mspan).init
+     0.01s 0.013% 80.65%      0.48s  0.63%  runtime.convTstring
+     0.04s 0.052% 80.71%      0.48s  0.63%  strings.IndexByte (inline)
+     0.47s  0.61% 81.32%      0.47s  0.61%  bytes.(*Buffer).tryGrowByReslice (inline)
+     0.11s  0.14% 81.46%      0.47s  0.61%  runtime.concatstrings
+     0.20s  0.26% 81.72%      0.47s  0.61%  runtime.scanobject
+     0.24s  0.31% 82.04%      0.46s   0.6%  runtime.mapassign
+     0.01s 0.013% 82.05%      0.45s  0.59%  github.com/vllm-project/aibrix/pkg/cache.(*Store).updatePodRecordAt
+     0.45s  0.59% 82.64%      0.45s  0.59%  runtime.getMCache (inline)
+     0.45s  0.59% 83.22%      0.45s  0.59%  runtime.spanOf (inline)
+     0.02s 0.026% 83.25%      0.44s  0.57%  github.com/vllm-project/aibrix/pkg/metrics.defaultIncrementCounterMetric
+     0.03s 0.039% 83.29%      0.43s  0.56%  github.com/vllm-project/aibrix/pkg/metrics.rawFamiliesToParse
+         0     0% 83.29%      0.43s  0.56%  net/http.(*Client).Do (inline)
+         0     0% 83.29%      0.43s  0.56%  net/http.(*Client).do
+     0.12s  0.16% 83.45%      0.42s  0.55%  github.com/prometheus/client_golang/prometheus.(*MetricVec).hashLabelValues
+     0.01s 0.013% 83.46%      0.41s  0.53%  github.com/vllm-project/aibrix/pkg/cache.appendSnapshot1m
+         0     0% 83.46%      0.41s  0.53%  net/http.(*Client).send
+     0.02s 0.026% 83.49%      0.41s  0.53%  net/http.send
+     0.40s  0.52% 84.01%      0.40s  0.52%  github.com/prometheus/client_model/go.(*LabelPair).GetName (inline)
+     0.06s 0.078% 84.09%      0.40s  0.52%  github.com/vllm-project/aibrix/pkg/cache.cleanupOldSnapshots
+     0.06s 0.078% 84.16%      0.39s  0.51%  cmp.Less[go.shape.string] (inline)
+         0     0% 84.16%      0.37s  0.48%  github.com/vllm-project/aibrix/pkg/utils.(*SyncMap[go.shape.string,go.shape.struct { Value github.com/vllm-project/aibrix/pkg/metrics.MetricValue; Timestamp time.Time }]).Store (inline)
+     0.01s 0.013% 84.18%      0.37s  0.48%  github.com/vllm-project/aibrix/pkg/utils.(*SyncMap[go.shape.string,go.shape.struct { Value github.com/vllm-project/aibrix/pkg/metrics.MetricValue; Timestamp time.Time }]).Swap
+         0     0% 84.18%      0.37s  0.48%  runtime.mProf_Malloc
+         0     0% 84.18%      0.37s  0.48%  runtime.profilealloc
+     0.02s 0.026% 84.20%      0.36s  0.47%  runtime.hashGrow
+     0.01s 0.013% 84.22%      0.36s  0.47%  runtime.rand32
+     0.01s 0.013% 84.23%      0.35s  0.46%  net/http.(*Transport).RoundTrip
+     0.35s  0.46% 84.69%      0.35s  0.46%  runtime.(*mspan).divideByElemSize (inline)
+         0     0% 84.69%      0.35s  0.46%  runtime.(*mspan).objIndex (inline)
+     0.01s 0.013% 84.70%      0.34s  0.44%  fmt.Errorf
+     0.34s  0.44% 85.14%      0.34s  0.44%  github.com/vllm-project/aibrix/pkg/metrics.(*HistogramMetricValue).GetPercentile.func1
+     0.01s 0.013% 85.16%      0.34s  0.44%  net/http.(*Transport).roundTrip
+         0     0% 85.16%      0.34s  0.44%  runtime.callers
+         0     0% 85.16%      0.34s  0.44%  runtime.callers.func1
+     0.01s 0.013% 85.17%      0.33s  0.43%  runtime.tracebackPCs
+     0.32s  0.42% 85.59%      0.32s  0.42%  cmpbody
+     0.08s   0.1% 85.69%      0.32s  0.42%  fmt.(*pp).free
+     0.06s 0.078% 85.77%      0.32s  0.42%  internal/chacha8rand.(*State).Refill
+     0.32s  0.42% 86.19%      0.32s  0.42%  runtime.heapBitsSlice (inline)
+     0.07s 0.091% 86.28%      0.31s   0.4%  runtime.(*mspan).markBitsForIndex (inline)
+     0.30s  0.39% 86.67%      0.30s  0.39%  github.com/vllm-project/aibrix/pkg/metrics.isMetricNameStart (inline)
+         0     0% 86.67%      0.30s  0.39%  runtime.concatstring3
+     0.04s 0.052% 86.72%      0.30s  0.39%  runtime.rawstringtmp
+     0.07s 0.091% 86.81%      0.29s  0.38%  bytes.IndexByte (inline)
+     0.28s  0.37% 87.18%      0.28s  0.37%  runtime.(*fixalloc).alloc
+     0.03s 0.039% 87.22%      0.28s  0.37%  runtime.(*mcentral).uncacheSpan
+         0     0% 87.22%      0.28s  0.37%  runtime.(*mheap).allocMSpanLocked
+     0.28s  0.37% 87.58%      0.28s  0.37%  runtime.gcWriteBarrier2
+     0.01s 0.013% 87.59%      0.27s  0.35%  bytes.(*Buffer).ReadFrom
+     0.01s 0.013% 87.61%      0.27s  0.35%  github.com/prometheus/common/expfmt.(*TextParser).readingType
+     0.01s 0.013% 87.62%      0.27s  0.35%  runtime.(*gcControllerState).update
+     0.01s 0.013% 87.63%      0.27s  0.35%  runtime.convT64
+     0.02s 0.026% 87.66%      0.26s  0.34%  github.com/vllm-project/aibrix/pkg/metrics.labelKeyWithoutEngine
+     0.26s  0.34% 88.00%      0.26s  0.34%  internal/chacha8rand.block
+         0     0% 88.00%      0.26s  0.34%  net/http.(*bodyEOFSignal).Read
+         0     0% 88.00%      0.26s  0.34%  net/http.(*cancelTimerBody).Read
+         0     0% 88.00%      0.26s  0.34%  runtime.rawstring (inline)
+     0.25s  0.33% 88.33%      0.25s  0.33%  runtime/internal/atomic.(*Uint64).Add (inline)
+     0.10s  0.13% 88.46%      0.24s  0.31%  runtime.(*bmap).overflow (inline)
+     0.14s  0.18% 88.64%      0.24s  0.31%  runtime.(*gcBits).bitp (inline)
+     0.06s 0.078% 88.72%      0.24s  0.31%  runtime.pcvalue
+         0     0% 88.72%      0.23s   0.3%  net/http.(*body).Read
+     0.01s 0.013% 88.73%      0.23s   0.3%  net/http.(*body).readLocked
+     0.23s   0.3% 89.03%      0.23s   0.3%  runtime.duffzero
+         0     0% 89.03%      0.22s  0.29%  github.com/vllm-project/aibrix/pkg/cache.(*Store).updateGatewayTrackedPodMetrics
+         0     0% 89.03%      0.22s  0.29%  net/http/internal.(*chunkedReader).Read
+     0.22s  0.29% 89.32%      0.22s  0.29%  runtime.publicationBarrier
+     0.22s  0.29% 89.60%      0.22s  0.29%  unicode/utf8.ValidString
+     0.21s  0.27% 89.88%      0.21s  0.27%  github.com/prometheus/common/expfmt.isBlankOrTab (inline)
+     0.01s 0.013% 89.89%      0.21s  0.27%  net/http.(*persistConn).roundTrip
+     0.19s  0.25% 90.14%      0.21s  0.27%  runtime.(*spanSet).push
+     0.21s  0.27% 90.41%      0.21s  0.27%  runtime.isEmpty (inline)
+     0.01s 0.013% 90.43%      0.20s  0.26%  bufio.(*Reader).Read
+     0.20s  0.26% 90.69%      0.20s  0.26%  github.com/prometheus/client_model/go.(*MetricFamily).GetType (inline)
+     0.07s 0.091% 90.78%      0.20s  0.26%  runtime.bulkBarrierPreWriteSrcOnly
+     0.15s   0.2% 90.97%      0.20s  0.26%  runtime.pageIndexOf (inline)
+         0     0% 90.97%      0.19s  0.25%  internal/poll.(*FD).Read
+         0     0% 90.97%      0.19s  0.25%  net.(*conn).Read
+         0     0% 90.97%      0.19s  0.25%  net.(*netFD).Read
+         0     0% 90.97%      0.19s  0.25%  net/http.(*persistConn).Read
+         0     0% 90.97%      0.18s  0.23%  internal/poll.ignoringEINTRIO (inline)
+     0.02s 0.026% 91.00%      0.18s  0.23%  internal/reflectlite.Swapper
+     0.18s  0.23% 91.23%      0.18s  0.23%  runtime/internal/syscall.Syscall6
+         0     0% 91.23%      0.18s  0.23%  syscall.RawSyscall6
+         0     0% 91.23%      0.18s  0.23%  syscall.Read (inline)
+         0     0% 91.23%      0.18s  0.23%  syscall.Syscall
+         0     0% 91.23%      0.18s  0.23%  syscall.read
+     0.04s 0.052% 91.29%      0.17s  0.22%  github.com/vllm-project/aibrix/pkg/cache.(*Store).updateRecentPrefixCacheHitRatio
+     0.02s 0.026% 91.31%      0.17s  0.22%  github.com/vllm-project/aibrix/pkg/metrics.getOrCreateGaugeVec
+         0     0% 91.31%      0.17s  0.22%  runtime.(*inlineUnwinder).resolveInternal (inline)
+         0     0% 91.31%      0.17s  0.22%  runtime.pcdatavalue1
+     0.17s  0.22% 91.53%      0.17s  0.22%  runtime.strhash
+     0.06s 0.078% 91.61%      0.17s  0.22%  sync.(*Pool).Put
+     0.16s  0.21% 91.82%      0.16s  0.21%  github.com/prometheus/client_golang/prometheus.hashAdd
+     0.08s   0.1% 91.93%      0.16s  0.21%  runtime.(*mspan).nextFreeIndex
+         0     0% 91.93%      0.16s  0.21%  runtime.newInlineUnwinder
+     0.01s 0.013% 91.94%      0.16s  0.21%  sync.(*Map).Swap
+     0.02s 0.026% 91.96%      0.15s   0.2%  fmt.newPrinter
+         0     0% 91.96%      0.15s   0.2%  github.com/prometheus/client_golang/prometheus.(*metricMap).getOrCreateMetricWithLabelValues
+         0     0% 91.96%      0.15s   0.2%  github.com/prometheus/common/model.LabelValue.IsValid (inline)
+         0     0% 91.96%      0.15s   0.2%  runtime.(*unwinder).next
+     0.05s 0.065% 92.03%      0.15s   0.2%  runtime.bulkBarrierPreWrite
+     0.01s 0.013% 92.04%      0.15s   0.2%  runtime.concatstring2
+     0.12s  0.16% 92.20%      0.15s   0.2%  runtime.makeSpanClass (inline)
+         0     0% 92.20%      0.15s   0.2%  runtime.markroot
+         0     0% 92.20%      0.15s   0.2%  runtime.markrootBlock
+     0.13s  0.17% 92.37%      0.15s   0.2%  runtime.scanblock
+     0.01s 0.013% 92.38%      0.14s  0.18%  github.com/vllm-project/aibrix/pkg/cache.(*Store).calculateRate1m
+         0     0% 92.38%      0.14s  0.18%  github.com/vllm-project/aibrix/pkg/cache.(*Store).getPodModelMetricName
+     0.02s 0.026% 92.41%      0.14s  0.18%  github.com/vllm-project/aibrix/pkg/metrics.trimSummarySuffix
+     0.02s 0.026% 92.43%      0.14s  0.18%  runtime.(*hmap).newoverflow
+     0.13s  0.17% 92.60%      0.14s  0.18%  runtime.roundupsize (inline)
+     0.10s  0.13% 92.73%      0.14s  0.18%  runtime.step
+     0.04s 0.052% 92.79%      0.13s  0.17%  bytes.HasSuffix (inline)
+         0     0% 92.79%      0.13s  0.17%  github.com/prometheus/client_golang/prometheus.(*metricMap).getMetricWithHashAndLabelValues
+     0.03s 0.039% 92.83%      0.13s  0.17%  github.com/vllm-project/aibrix/pkg/cache.sanitizeMetricValueLabels
+     0.06s 0.078% 92.90%      0.13s  0.17%  runtime.(*unwinder).resolveInternal
+         0     0% 92.90%      0.13s  0.17%  runtime.convT
+     0.03s 0.039% 92.94%      0.13s  0.17%  strings.Join
+     0.05s 0.065% 93.01%      0.12s  0.16%  github.com/prometheus/client_golang/prometheus.validateLabelValues
+     0.02s 0.026% 93.03%      0.12s  0.16%  github.com/vllm-project/aibrix/pkg/cache.(*Store).updateRealtimeRunningRequestsDrainRate1m
+         0     0% 93.03%      0.12s  0.16%  github.com/vllm-project/aibrix/pkg/metrics.GetMetricHelp (inline)
+     0.01s 0.013% 93.05%      0.12s  0.16%  runtime.(*mspan).initHeapBits
+     0.12s  0.16% 93.20%      0.12s  0.16%  runtime.duffcopy
+     0.11s  0.14% 93.35%      0.12s  0.16%  runtime.mapaccess1_fast64
+     0.12s  0.16% 93.50%      0.12s  0.16%  runtime.tooManyOverflowBuckets (inline)
+     0.01s 0.013% 93.52%      0.11s  0.14%  github.com/prometheus/client_golang/prometheus.(*CounterVec).GetMetricWithLabelValues
+         0     0% 93.52%      0.11s  0.14%  github.com/prometheus/client_golang/prometheus.(*CounterVec).WithLabelValues (inline)
+     0.03s 0.039% 93.56%      0.11s  0.14%  github.com/prometheus/client_golang/prometheus.findMetricWithLabelValues
+     0.01s 0.013% 93.57%      0.11s  0.14%  github.com/vllm-project/aibrix/pkg/metrics.GetCounterGaugeValue
+     0.11s  0.14% 93.71%      0.11s  0.14%  runtime.(*sysMemStat).add
+     0.11s  0.14% 93.86%      0.11s  0.14%  runtime.alignUp (inline)
+     0.11s  0.14% 94.00%      0.11s  0.14%  runtime.releasem (inline)
+     0.01s 0.013% 94.01%      0.11s  0.14%  strconv.formatDigits
+     0.11s  0.14% 94.16%      0.11s  0.14%  strconv.special
+     0.11s  0.14% 94.30%      0.11s  0.14%  strconv.trim
+     0.05s 0.065% 94.36%      0.11s  0.14%  sync.(*Pool).Get
+     0.01s 0.013% 94.38%      0.10s  0.13%  fmt.(*pp).fmtString
+     0.10s  0.13% 94.51%      0.10s  0.13%  github.com/vllm-project/aibrix/pkg/metrics.skipBlankTab (inline)
+         0     0% 94.51%      0.10s  0.13%  net/http.NewRequestWithContext
+         0     0% 94.51%      0.10s  0.13%  runtime.(*gcBits).bytep (inline)
+     0.10s  0.13% 94.64%      0.10s  0.13%  runtime.addb (inline)
+     0.08s   0.1% 94.74%      0.10s  0.13%  strconv.fmtF
+     0.05s 0.065% 94.81%      0.10s  0.13%  sync.(*Pool).pin
+     0.10s  0.13% 94.94%      0.10s  0.13%  sync/atomic.(*Int32).Add
+     0.01s 0.013% 94.95%      0.09s  0.12%  bytes.Equal (inline)
+     0.02s 0.026% 94.98%      0.09s  0.12%  fmt.(*fmt).fmtS
+     0.02s 0.026% 95.00%      0.09s  0.12%  fmt.(*fmt).pad
+     0.02s 0.026% 95.03%      0.09s  0.12%  github.com/vllm-project/aibrix/pkg/metrics.trimHistogramSuffix
+     0.07s 0.091% 95.12%      0.09s  0.12%  runtime.(*bmap).keys
+     0.09s  0.12% 95.24%      0.09s  0.12%  runtime.(*mspan).refillAllocCache
+     0.01s 0.013% 95.25%      0.09s  0.12%  runtime.(*wbBuf).get1
+     0.01s 0.013% 95.26%      0.09s  0.12%  runtime.(*wbBuf).get2
+     0.09s  0.12% 95.38%      0.09s  0.12%  runtime.divRoundUp (inline)
+         0     0% 95.38%      0.09s  0.12%  runtime.f64hash
+     0.02s 0.026% 95.41%      0.09s  0.12%  runtime.mapassign_fast64
+     0.08s   0.1% 95.51%      0.09s  0.12%  runtime.typePointers.next
+     0.09s  0.12% 95.63%      0.09s  0.12%  runtime/internal/atomic.(*Uint32).Add
+     0.03s 0.039% 95.67%      0.09s  0.12%  sort.choosePivot_func
+     0.01s 0.013% 95.68%      0.08s   0.1%  fmt.(*buffer).writeString
+     0.02s 0.026% 95.71%      0.08s   0.1%  github.com/prometheus/client_golang/prometheus.matchLabelValues (inline)
+     0.08s   0.1% 95.81%      0.08s   0.1%  github.com/prometheus/client_model/go.(*LabelPair).GetValue
+         0     0% 95.81%      0.08s   0.1%  github.com/vllm-project/aibrix/pkg/cache.pdRole
+     0.01s 0.013% 95.83%      0.08s   0.1%  github.com/vllm-project/aibrix/pkg/cache.rateHistoryKey
+     0.01s 0.013% 95.84%      0.08s   0.1%  github.com/vllm-project/aibrix/pkg/cache.sanitizeMetricLabels
+     0.02s 0.026% 95.86%      0.08s   0.1%  github.com/vllm-project/aibrix/pkg/metrics.GetLabelValueForKey
+         0     0% 95.86%      0.08s   0.1%  github.com/vllm-project/aibrix/pkg/utils.(*SyncMap[go.shape.string,go.shape.struct { Value github.com/vllm-project/aibrix/pkg/metrics.MetricValue; Timestamp time.Time }]).Delete (inline)
+     0.04s 0.052% 95.92%      0.08s   0.1%  github.com/vllm-project/aibrix/pkg/utils.(*SyncMap[go.shape.string,go.shape.struct { Value github.com/vllm-project/aibrix/pkg/metrics.MetricValue; Timestamp time.Time }]).LoadAndDelete
+     0.02s 0.026% 95.94%      0.08s   0.1%  runtime.(*consistentHeapStats).release
+         0     0% 95.94%      0.08s   0.1%  runtime.memclrHasPointers
+     0.02s 0.026% 95.97%      0.08s   0.1%  runtime.newMarkBits
+     0.03s 0.039% 96.01%      0.08s   0.1%  runtime.selectgo
+         0     0% 96.01%      0.08s   0.1%  strings.(*Builder).Grow
+     0.01s 0.013% 96.02%      0.08s   0.1%  strings.(*Builder).grow
+     0.03s 0.039% 96.06%      0.08s   0.1%  strings.ToUpper
+         0     0% 96.06%      0.07s 0.091%  errors.New
+         0     0% 96.06%      0.07s 0.091%  fmt.(*buffer).write
+         0     0% 96.06%      0.07s 0.091%  github.com/vllm-project/aibrix/pkg/cache.(*Store).updateRealtimeOutputTokenRateEWMA
+     0.01s 0.013% 96.07%      0.07s 0.091%  github.com/vllm-project/aibrix/pkg/cache.parseModelMetricKey
+     0.01s 0.013% 96.09%      0.07s 0.091%  github.com/vllm-project/aibrix/pkg/cache.shouldSkipMetric
+     0.04s 0.052% 96.14%      0.07s 0.091%  github.com/vllm-project/aibrix/pkg/metrics.engineIndex
+         0     0% 96.14%      0.07s 0.091%  internal/bytealg.MakeNoZero
+     0.07s 0.091% 96.23%      0.07s 0.091%  internal/chacha8rand.(*State).Next
+         0     0% 96.23%      0.07s 0.091%  internal/reflectlite.unsafe_New
+         0     0% 96.23%      0.07s 0.091%  net/url.Parse
+         0     0% 96.23%      0.07s 0.091%  net/url.parse
+         0     0% 96.23%      0.07s 0.091%  runtime.(*mSpanStateBox).get
+     0.07s 0.091% 96.32%      0.07s 0.091%  runtime.bucketShift
+         0     0% 96.32%      0.07s 0.091%  runtime.convTslice
+         0     0% 96.32%      0.07s 0.091%  runtime.funcspdelta
+     0.02s 0.026% 96.35%      0.07s 0.091%  runtime.greyobject
+     0.07s 0.091% 96.44%      0.07s 0.091%  runtime.memequal
+     0.03s 0.039% 96.48%      0.07s 0.091%  runtime.strequal
+     0.07s 0.091% 96.57%      0.07s 0.091%  runtime.typePointers.nextFast
+     0.07s 0.091% 96.66%      0.07s 0.091%  runtime/internal/atomic.(*Uint8).Load
+     0.01s 0.013% 96.67%      0.07s 0.091%  strconv.(*decimal).Round
+         0     0% 96.67%      0.06s 0.078%  fmt.(*fmt).padString
+         0     0% 96.67%      0.06s 0.078%  fmt.(*pp).handleMethods
+         0     0% 96.67%      0.06s 0.078%  github.com/vllm-project/aibrix/pkg/cache.RecentMeanMetricName
+     0.06s 0.078% 96.75%      0.06s 0.078%  internal/bytealg.LastIndexByteString
+     0.01s 0.013% 96.76%      0.06s 0.078%  runtime.bucketMask
+     0.02s 0.026% 96.79%      0.06s 0.078%  sort.median_func
+         0     0% 96.79%      0.06s 0.078%  strings.LastIndexByte
+     0.06s 0.078% 96.87%      0.06s 0.078%  strings.TrimSpace
+     0.06s 0.078% 96.95%      0.06s 0.078%  time.Now
+     0.01s 0.013% 96.96%      0.05s 0.065%  bufio.(*Reader).fill
+     0.01s 0.013% 96.97%      0.05s 0.065%  context.(*timerCtx).cancel
+         0     0% 96.97%      0.05s 0.065%  context.WithDeadlineCause.func3
+     0.05s 0.065% 97.04%      0.05s 0.065%  github.com/prometheus/client_golang/prometheus.constrainLabelValues
+     0.05s 0.065% 97.10%      0.05s 0.065%  github.com/prometheus/client_model/go.(*Bucket).GetUpperBound
+     0.01s 0.013% 97.12%      0.05s 0.065%  github.com/prometheus/common/expfmt.(*TextParser).reset
+     0.04s 0.052% 97.17%      0.05s 0.065%  github.com/prometheus/common/expfmt.(*TextParser).skipBlankTabIfCurrentBlankTab
+     0.01s 0.013% 97.18%      0.05s 0.065%  github.com/vllm-project/aibrix/pkg/metrics.filterPriorityMetricInstances
+     0.02s 0.026% 97.21%      0.05s 0.065%  github.com/vllm-project/aibrix/pkg/metrics.parseMetricType
+     0.01s 0.013% 97.22%      0.05s 0.065%  internal/reflectlite.arrayAt
+         0     0% 97.22%      0.05s 0.065%  io.ReadAtLeast
+         0     0% 97.22%      0.05s 0.065%  io.ReadFull
+     0.02s 0.026% 97.25%      0.05s 0.065%  runtime.(*consistentHeapStats).acquire
+     0.05s 0.065% 97.31%      0.05s 0.065%  runtime.(*gcBitsArena).tryAlloc
+     0.05s 0.065% 97.38%      0.05s 0.065%  runtime.arenaIndex
+         0     0% 97.38%      0.05s 0.065%  runtime.newAllocBits
+         0     0% 97.38%      0.05s 0.065%  runtime.wbMove
+     0.04s 0.052% 97.43%      0.05s 0.065%  strings.(*Builder).WriteString
+         0     0% 97.43%      0.05s 0.065%  sync.(*RWMutex).RLock
+     0.01s 0.013% 97.44%      0.05s 0.065%  sync.runtime_procPin
+         0     0% 97.44%      0.04s 0.052%  bytes.(*Reader).Read
+         0     0% 97.44%      0.04s 0.052%  context.WithDeadline
+         0     0% 97.44%      0.04s 0.052%  context.WithDeadlineCause
+         0     0% 97.44%      0.04s 0.052%  context.WithTimeout
+     0.04s 0.052% 97.50%      0.04s 0.052%  github.com/prometheus/client_model/go.(*Bucket).GetCumulativeCount
+     0.04s 0.052% 97.55%      0.04s 0.052%  github.com/prometheus/common/model.hashAddByte
+     0.01s 0.013% 97.56%      0.04s 0.052%  github.com/vllm-project/aibrix/pkg/cache.(*Store).calculatePrefixCacheHitRatio1mAt
+         0     0% 97.56%      0.04s 0.052%  github.com/vllm-project/aibrix/pkg/cache.(*Store).updateRecentPrefixCacheHitRatio.func1
+     0.04s 0.052% 97.61%      0.04s 0.052%  github.com/vllm-project/aibrix/pkg/cache.counterWentBackwards
+         0     0% 97.61%      0.04s 0.052%  github.com/vllm-project/aibrix/pkg/cache.rateHistoryPodPrefix
+     0.04s 0.052% 97.67%      0.04s 0.052%  internal/reflectlite.add
+         0     0% 97.67%      0.04s 0.052%  net/http.(*Transport).connectMethodForRequest
+         0     0% 97.67%      0.04s 0.052%  net/http.(*Transport).getConn
+     0.01s 0.013% 97.68%      0.04s 0.052%  net/http.canonicalAddr
+         0     0% 97.68%      0.04s 0.052%  runtime.(*_panic).nextDefer
+     0.03s 0.039% 97.72%      0.04s 0.052%  runtime.advanceEvacuationMark
+         0     0% 97.72%      0.04s 0.052%  runtime.chansend
+         0     0% 97.72%      0.04s 0.052%  runtime.chansend1
+     0.02s 0.026% 97.74%      0.04s 0.052%  runtime.overLoadFactor
+     0.04s 0.052% 97.80%      0.04s 0.052%  runtime.procPin
+     0.04s 0.052% 97.85%      0.04s 0.052%  runtime.readvarint
+         0     0% 97.85%      0.04s 0.052%  runtime.send
+         0     0% 97.85%      0.04s 0.052%  runtime.typedslicecopy
+     0.01s 0.013% 97.86%      0.04s 0.052%  sort.order2_func
+         0     0% 97.86%      0.04s 0.052%  strconv.(*decimal).RoundDown
+         0     0% 97.86%      0.04s 0.052%  sync.(*Map).LoadAndDelete
+     0.04s 0.052% 97.91%      0.04s 0.052%  sync.(*Map).loadReadOnly
+     0.03s 0.039% 97.95%      0.04s 0.052%  time.Time.Sub
+     0.03s 0.039% 97.99%      0.03s 0.039%  bytes.(*Buffer).Reset
+         0     0% 97.99%      0.03s 0.039%  bytes.(*Buffer).grow
+     0.01s 0.013% 98.00%      0.03s 0.039%  context.(*cancelCtx).Done
+     0.01s 0.013% 98.02%      0.03s 0.039%  github.com/vllm-project/aibrix/pkg/cache.(*Store).updateRealtimeOutputTokensPerRequestSecondEWMA
+         0     0% 98.02%      0.03s 0.039%  github.com/vllm-project/aibrix/pkg/cache.baseSnapshot1m
+         0     0% 98.02%      0.03s 0.039%  github.com/vllm-project/aibrix/pkg/metrics.(*LabelValueMetricValue).GetLabelValues
+         0     0% 98.02%      0.03s 0.039%  github.com/vllm-project/aibrix/pkg/metrics.mergeSGLangDPSeries
+     0.01s 0.013% 98.03%      0.03s 0.039%  github.com/vllm-project/aibrix/pkg/metrics.resolvePodRole
+         0     0% 98.03%      0.03s 0.039%  github.com/vllm-project/aibrix/pkg/utils.(*SyncMap[go.shape.string,go.shape.*uint8]).Load
+         0     0% 98.03%      0.03s 0.039%  github.com/vllm-project/aibrix/pkg/utils.GeneratePodKey
+     0.03s 0.039% 98.07%      0.03s 0.039%  internal/abi.(*MapType).IndirectElem
+     0.03s 0.039% 98.11%      0.03s 0.039%  internal/abi.(*MapType).IndirectKey
+     0.03s 0.039% 98.15%      0.03s 0.039%  internal/bytealg.IndexByteString
+         0     0% 98.15%      0.03s 0.039%  net/http.Header.Get
+     0.02s 0.026% 98.17%      0.03s 0.039%  net/textproto.CanonicalMIMEHeaderKey
+         0     0% 98.17%      0.03s 0.039%  net/textproto.MIMEHeader.Get
+         0     0% 98.17%      0.03s 0.039%  net/url.parseAuthority
+     0.01s 0.013% 98.19%      0.03s 0.039%  net/url.parseHost
+     0.02s 0.026% 98.21%      0.03s 0.039%  net/url.splitHostPort
+         0     0% 98.21%      0.03s 0.039%  runtime.(*gcControllerState).heapGoalInternal
+     0.03s 0.039% 98.25%      0.03s 0.039%  runtime.(*gcControllerState).memoryLimitHeapGoal
+     0.01s 0.013% 98.27%      0.03s 0.039%  runtime.(*gcControllerState).revise
+     0.02s 0.026% 98.29%      0.03s 0.039%  runtime.(*spanSet).pop
+     0.03s 0.039% 98.33%      0.03s 0.039%  runtime.bool2int
+     0.01s 0.013% 98.34%      0.03s 0.039%  runtime.chanrecv
+         0     0% 98.34%      0.03s 0.039%  runtime.concatstring4
+         0     0% 98.34%      0.03s 0.039%  runtime.deltimer
+         0     0% 98.34%      0.03s 0.039%  runtime.goready
+         0     0% 98.34%      0.03s 0.039%  runtime.lock
+     0.03s 0.039% 98.38%      0.03s 0.039%  runtime.lock2
+         0     0% 98.38%      0.03s 0.039%  runtime.lockWithRank
+     0.03s 0.039% 98.42%      0.03s 0.039%  runtime.mapaccess2_fast64
+         0     0% 98.42%      0.03s 0.039%  runtime.ready
+         0     0% 98.42%      0.03s 0.039%  runtime.send.goready.func1
+     0.03s 0.039% 98.46%      0.03s 0.039%  runtime.stkbucket
+     0.03s 0.039% 98.50%      0.03s 0.039%  runtime.tophash
+     0.02s 0.026% 98.53%      0.03s 0.039%  slices.Equal[go.shape.[]string,go.shape.string]
+         0     0% 98.53%      0.03s 0.039%  sync.(*Map).Load
+     0.01s 0.013% 98.54%      0.03s 0.039%  sync.(*RWMutex).Lock
+     0.02s 0.026% 98.57%      0.03s 0.039%  sync.(*RWMutex).RUnlock
+         0     0% 98.57%      0.03s 0.039%  time.(*Timer).Stop
+         0     0% 98.57%      0.03s 0.039%  time.AfterFunc
+     0.03s 0.039% 98.60%      0.03s 0.039%  time.Time.After
+         0     0% 98.60%      0.03s 0.039%  time.stopTimer
+     0.02s 0.026% 98.63%      0.02s 0.026%  bytes.(*Buffer).Len
+         0     0% 98.63%      0.02s 0.026%  bytes.NewReader
+         0     0% 98.63%      0.02s 0.026%  fmt.(*fmt).init
+     0.02s 0.026% 98.66%      0.02s 0.026%  github.com/prometheus/client_golang/prometheus.hashAddByte
+     0.02s 0.026% 98.68%      0.02s 0.026%  github.com/prometheus/client_model/go.(*Histogram).GetSampleCount
+         0     0% 98.68%      0.02s 0.026%  github.com/prometheus/common/expfmt.summaryMetricName
+         0     0% 98.68%      0.02s 0.026%  github.com/vllm-project/aibrix/pkg/cache.(*Store).getAllAvailableMetrics
+     0.02s 0.026% 98.71%      0.02s 0.026%  github.com/vllm-project/aibrix/pkg/cache.(*Store).outputRateDeltas1m
+         0     0% 98.71%      0.02s 0.026%  github.com/vllm-project/aibrix/pkg/cache.(*Store).updatePodRecord
+         0     0% 98.71%      0.02s 0.026%  github.com/vllm-project/aibrix/pkg/cache.(*Store).updateThroughputToksPerS
+     0.01s 0.013% 98.72%      0.02s 0.026%  github.com/vllm-project/aibrix/pkg/metrics.skipAliasedEngineMetric
+     0.01s 0.013% 98.73%      0.02s 0.026%  internal/reflectlite.Value.Len
+         0     0% 98.73%      0.02s 0.026%  net/http.(*bodyEOFSignal).condfn
+         0     0% 98.73%      0.02s 0.026%  net/http.(*persistConn).readLoop.func4
+         0     0% 98.73%      0.02s 0.026%  net/http.idnaASCIIFromURL
+         0     0% 98.73%      0.02s 0.026%  net/http.send.func1
+         0     0% 98.73%      0.02s 0.026%  net/http/internal.(*chunkedReader).beginChunk
+         0     0% 98.73%      0.02s 0.026%  net/url.(*URL).Hostname
+         0     0% 98.73%      0.02s 0.026%  runtime.(*atomicHeadTailIndex).incTail
+         0     0% 98.73%      0.02s 0.026%  runtime.(*gcControllerState).trigger
+     0.02s 0.026% 98.76%      0.02s 0.026%  runtime.(*hmap).growing
+     0.02s 0.026% 98.79%      0.02s 0.026%  runtime.(*mcentral).fullSwept
+     0.02s 0.026% 98.81%      0.02s 0.026%  runtime.(*mcentral).partialSwept
+     0.02s 0.026% 98.84%      0.02s 0.026%  runtime.(*moduledata).textAddr
+     0.02s 0.026% 98.87%      0.02s 0.026%  runtime.(*mspan).heapBitsSmallForAddr
+         0     0% 98.87%      0.02s 0.026%  runtime.(*mspan).typePointersOfUnchecked
+         0     0% 98.87%      0.02s 0.026%  runtime.(*pageAlloc).allocToCache
+         0     0% 98.87%      0.02s 0.026%  runtime.addtimer
+         0     0% 98.87%      0.02s 0.026%  runtime.atomicwb
+         0     0% 98.87%      0.02s 0.026%  runtime.chanrecv1
+         0     0% 98.87%      0.02s 0.026%  runtime.efaceeq
+         0     0% 98.87%      0.02s 0.026%  runtime.evacuate_fast64
+     0.02s 0.026% 98.89%      0.02s 0.026%  runtime.findfunc
+         0     0% 98.89%      0.02s 0.026%  runtime.funcInfo.entry
+         0     0% 98.89%      0.02s 0.026%  runtime.gcTrigger.test
+         0     0% 98.89%      0.02s 0.026%  runtime.growWork_fast64
+     0.02s 0.026% 98.92%      0.02s 0.026%  runtime.isPowerOfTwo
+         0     0% 98.92%      0.02s 0.026%  runtime.nilinterequal
+         0     0% 98.92%      0.02s 0.026%  runtime.nilinterhash
+     0.02s 0.026% 98.94%      0.02s 0.026%  runtime.runqput
+     0.02s 0.026% 98.97%      0.02s 0.026%  runtime.spanClass.noscan
+     0.01s 0.013% 98.98%      0.02s 0.026%  runtime.traceAcquire
+         0     0% 98.98%      0.02s 0.026%  runtime.typehash
+         0     0% 98.98%      0.02s 0.026%  runtime.wakeNetPoller
+         0     0% 98.98%      0.02s 0.026%  runtime.wakep
+     0.02s 0.026% 99.01%      0.02s 0.026%  runtime/internal/atomic.(*Uint64).Load
+     0.02s 0.026% 99.03%      0.02s 0.026%  strconv.(*decimal).RoundUp
+     0.02s 0.026% 99.06%      0.02s 0.026%  strings.(*Builder).WriteByte
+     0.02s 0.026% 99.09%      0.02s 0.026%  sync.(*Mutex).Lock
+         0     0% 99.09%      0.02s 0.026%  sync.(*RWMutex).Unlock
+     0.02s 0.026% 99.11%      0.02s 0.026%  sync.runtime_procUnpin
+         0     0% 99.11%      0.02s 0.026%  sync/atomic.(*Value).Store
+     0.01s 0.013% 99.13%      0.02s 0.026%  sync/atomic.CompareAndSwapPointer
+         0     0% 99.13%      0.02s 0.026%  time.startTimer
+         0     0% 99.13%      0.01s 0.013%  bufio.NewReader
+         0     0% 99.13%      0.01s 0.013%  bufio.NewReaderSize
+     0.01s 0.013% 99.14%      0.01s 0.013%  fmt.(*fmt).truncateString
+     0.01s 0.013% 99.15%      0.01s 0.013%  github.com/prometheus/client_golang/prometheus.(*gauge).Set
+     0.01s 0.013% 99.17%      0.01s 0.013%  github.com/prometheus/client_model/go.(*Counter).GetValue
+     0.01s 0.013% 99.18%      0.01s 0.013%  github.com/prometheus/client_model/go.(*Histogram).GetSampleSum
+     0.01s 0.013% 99.19%      0.01s 0.013%  github.com/prometheus/client_model/go.(*MetricFamily).GetName
+         0     0% 99.19%      0.01s 0.013%  github.com/prometheus/client_model/go.MetricType.Enum
+     0.01s 0.013% 99.20%      0.01s 0.013%  github.com/prometheus/common/expfmt.isCount
+     0.01s 0.013% 99.22%      0.01s 0.013%  github.com/prometheus/common/expfmt.isSum
+         0     0% 99.22%      0.01s 0.013%  github.com/vllm-project/aibrix/pkg/cache.(*Store).markPodMetricsInFlight
+         0     0% 99.22%      0.01s 0.013%  github.com/vllm-project/aibrix/pkg/cache.getPodMetricPort
+         0     0% 99.22%      0.01s 0.013%  github.com/vllm-project/aibrix/pkg/cache.podMetricsBackoffKey
+     0.01s 0.013% 99.23%      0.01s 0.013%  github.com/vllm-project/aibrix/pkg/cache.shouldSkipPrometheusExport
+     0.01s 0.013% 99.24%      0.01s 0.013%  github.com/vllm-project/aibrix/pkg/metrics.(*EngineMetricsFetcher).fetchMetricsFromURL.func1
+     0.01s 0.013% 99.26%      0.01s 0.013%  github.com/vllm-project/aibrix/pkg/metrics.omniRequestMetricName
+         0     0% 99.26%      0.01s 0.013%  github.com/vllm-project/aibrix/pkg/metrics.resolveRawMetricName
+         0     0% 99.26%      0.01s 0.013%  github.com/vllm-project/aibrix/pkg/metrics.selectMetricInstance
+         0     0% 99.26%      0.01s 0.013%  github.com/vllm-project/aibrix/pkg/metrics.sglangDPPools
+     0.01s 0.013% 99.27%      0.01s 0.013%  github.com/vllm-project/aibrix/pkg/utils.GetPodEnv
+     0.01s 0.013% 99.28%      0.01s 0.013%  internal/abi.(*MapType).HashMightPanic
+     0.01s 0.013% 99.30%      0.01s 0.013%  internal/abi.(*Type).Kind
+     0.01s 0.013% 99.31%      0.01s 0.013%  internal/bytealg.IndexByte
+         0     0% 99.31%      0.01s 0.013%  internal/poll.(*FD).readLock
+     0.01s 0.013% 99.32%      0.01s 0.013%  internal/poll.(*fdMutex).rwlock
+         0     0% 99.32%      0.01s 0.013%  internal/reflectlite.ValueOf
+     0.01s 0.013% 99.33%      0.01s 0.013%  internal/reflectlite.elem
+     0.01s 0.013% 99.35%      0.01s 0.013%  internal/reflectlite.flag.kind
+         0     0% 99.35%      0.01s 0.013%  internal/reflectlite.rtype.Elem
+         0     0% 99.35%      0.01s 0.013%  internal/reflectlite.unpackEface
+         0     0% 99.35%      0.01s 0.013%  k8s.io/klog/v2.V
+     0.01s 0.013% 99.36%      0.01s 0.013%  k8s.io/klog/v2.VDepth
+         0     0% 99.36%      0.01s 0.013%  net/http.(*Client).makeHeadersCopier
+     0.01s 0.013% 99.37%      0.01s 0.013%  net/http.(*Transport).getConn.func1
+     0.01s 0.013% 99.39%      0.01s 0.013%  net/http.(*Transport).queueForIdleConn
+         0     0% 99.39%      0.01s 0.013%  net/http.(*Transport).replaceReqCanceler
+     0.01s 0.013% 99.40%      0.01s 0.013%  net/http.(*connectMethod).key
+         0     0% 99.40%      0.01s 0.013%  net/http.Header.Clone
+         0     0% 99.40%      0.01s 0.013%  net/http.Header.Set
+     0.01s 0.013% 99.41%      0.01s 0.013%  net/http.badStringError
+         0     0% 99.41%      0.01s 0.013%  net/http.cloneOrMakeHeader
+     0.01s 0.013% 99.43%      0.01s 0.013%  net/http.removeEmptyPort
+         0     0% 99.43%      0.01s 0.013%  net/http.validMethod
+     0.01s 0.013% 99.44%      0.01s 0.013%  net/http/internal.parseHexUint
+     0.01s 0.013% 99.45%      0.01s 0.013%  net/http/internal.readChunkLine
+         0     0% 99.45%      0.01s 0.013%  net/textproto.MIMEHeader.Set
+     0.01s 0.013% 99.47%      0.01s 0.013%  net/textproto.validHeaderFieldByte
+         0     0% 99.47%      0.01s 0.013%  net/url.(*URL).Port
+     0.01s 0.013% 99.48%      0.01s 0.013%  net/url.getScheme
+     0.01s 0.013% 99.49%      0.01s 0.013%  net/url.stringContainsCTLByte
+     0.01s 0.013% 99.50%      0.01s 0.013%  net/url.unescape
+     0.01s 0.013% 99.52%      0.01s 0.013%  net/url.validOptionalPort
+         0     0% 99.52%      0.01s 0.013%  runtime.(*_panic).start
+         0     0% 99.52%      0.01s 0.013%  runtime.(*atomicHeadTailIndex).cas
+         0     0% 99.52%      0.01s 0.013%  runtime.(*bmap).setoverflow
+         0     0% 99.52%      0.01s 0.013%  runtime.(*gcControllerState).heapGoal
+     0.01s 0.013% 99.53%      0.01s 0.013%  runtime.(*gcWork).putBatch
+         0     0% 99.53%      0.01s 0.013%  runtime.(*hmap).createOverflow
+     0.01s 0.013% 99.54%      0.01s 0.013%  runtime.(*hmap).sameSizeGrow
+         0     0% 99.54%      0.01s 0.013%  runtime.(*inlineUnwinder).next
+     0.01s 0.013% 99.56%      0.01s 0.013%  runtime.(*mheap).allocNeedsZero
+         0     0% 99.56%      0.01s 0.013%  runtime.(*pageAlloc).find
+     0.01s 0.013% 99.57%      0.01s 0.013%  runtime.(*pageAlloc).update
+     0.01s 0.013% 99.58%      0.01s 0.013%  runtime.(*pageCache).alloc
+     0.01s 0.013% 99.60%      0.01s 0.013%  runtime.(*pallocBits).find
+     0.01s 0.013% 99.61%      0.01s 0.013%  runtime.(*spanSet).reset
+         0     0% 99.61%      0.01s 0.013%  runtime.(*unwinder).initAt
+     0.01s 0.013% 99.62%      0.01s 0.013%  runtime.(*waitq).dequeueSudoG
+         0     0% 99.62%      0.01s 0.013%  runtime.(*waitq).enqueue
+     0.01s 0.013% 99.63%      0.01s 0.013%  runtime.bucketEvacuated
+         0     0% 99.63%      0.01s 0.013%  runtime.chanrecv2
+         0     0% 99.63%      0.01s 0.013%  runtime.chansend.func1
+     0.01s 0.013% 99.65%      0.01s 0.013%  runtime.cheaprandn
+         0     0% 99.65%      0.01s 0.013%  runtime.closechan
+     0.01s 0.013% 99.66%      0.01s 0.013%  runtime.cmpstring
+     0.01s 0.013% 99.67%      0.01s 0.013%  runtime.deductSweepCredit
+         0     0% 99.67%      0.01s 0.013%  runtime.finishsweep_m
+         0     0% 99.67%      0.01s 0.013%  runtime.gcStart
+         0     0% 99.67%      0.01s 0.013%  runtime.gcStart.func2
+     0.01s 0.013% 99.69%      0.01s 0.013%  runtime.gcWriteBarrier3
+     0.01s 0.013% 99.70%      0.01s 0.013%  runtime.gcWriteBarrier4
+     0.01s 0.013% 99.71%      0.01s 0.013%  runtime.guintptr.ptr
+         0     0% 99.71%      0.01s 0.013%  runtime.makechan
+         0     0% 99.71%      0.01s 0.013%  runtime.mapKeyError
+     0.01s 0.013% 99.73%      0.01s 0.013%  runtime.memhash64
+     0.01s 0.013% 99.74%      0.01s 0.013%  runtime.newArenaMayUnlock
+     0.01s 0.013% 99.75%      0.01s 0.013%  runtime.pidlegetSpinning
+     0.01s 0.013% 99.77%      0.01s 0.013%  runtime.releaseSudog
+     0.01s 0.013% 99.78%      0.01s 0.013%  runtime.sellock
+     0.01s 0.013% 99.79%      0.01s 0.013%  runtime.spanClass.sizeclass
+     0.01s 0.013% 99.80%      0.01s 0.013%  runtime.traceEnabled
+         0     0% 99.80%      0.01s 0.013%  runtime.unlock
+     0.01s 0.013% 99.82%      0.01s 0.013%  runtime.unlock2
+         0     0% 99.82%      0.01s 0.013%  runtime.unlockWithRank
+     0.01s 0.013% 99.83%      0.01s 0.013%  runtime/internal/atomic.(*Uint64).CompareAndSwap
+     0.01s 0.013% 99.84%      0.01s 0.013%  runtime/internal/atomic.(*Uintptr).Add
+     0.01s 0.013% 99.86%      0.01s 0.013%  strconv.Atoi
+     0.01s 0.013% 99.87%      0.01s 0.013%  strconv.lower
+     0.01s 0.013% 99.88%      0.01s 0.013%  strings.(*asciiSet).contains
+     0.01s 0.013% 99.90%      0.01s 0.013%  strings.Cut
+     0.01s 0.013% 99.91%      0.01s 0.013%  strings.HasPrefix
+     0.01s 0.013% 99.92%      0.01s 0.013%  strings.IndexFunc
+     0.01s 0.013% 99.93%      0.01s 0.013%  strings.ToLower
+     0.01s 0.013% 99.95%      0.01s 0.013%  strings.makeASCIISet
+     0.01s 0.013%   100%      0.01s 0.013%  sync.(*Mutex).Unlock
+         0     0%   100%      0.01s 0.013%  sync.(*entry).trySwap
+         0     0%   100%      0.01s 0.013%  sync/atomic.(*Pointer[go.shape.interface {}]).CompareAndSwap
+         0     0%   100%      0.01s 0.013%  sync/atomic.StorePointer
+     0.01s 0.013%   100%      0.01s 0.013%  time.(*Time).sec
+     0.01s 0.013%   100%      0.01s 0.013%  time.Time.Add
+         0     0%   100%      0.01s 0.013%  time.Time.IsZero
+     0.01s 0.013%   100%      0.01s 0.013%  time.subMono

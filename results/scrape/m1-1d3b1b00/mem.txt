@@ -1,0 +1,61 @@
+File: cache-1d3b1b00.test
+Type: alloc_space
+Time: Dec 9, 2026 at 7:57pm (UTC)
+Showing nodes accounting for 27136.38MB, 95.98% of 28272.49MB total
+Dropped 189 nodes (cum <= 141.36MB)
+      flat  flat%   sum%        cum   cum%
+         0     0%     0% 28092.67MB 99.36%  github.com/vllm-project/aibrix/pkg/cache.BenchmarkPodMetricsScrape
+         0     0%     0% 28092.67MB 99.36%  testing.(*B).launch
+         0     0%     0% 28092.67MB 99.36%  testing.(*B).runN
+    7.50MB 0.027% 0.027% 28091.60MB 99.36%  github.com/vllm-project/aibrix/pkg/cache.BenchmarkPodMetricsScrape.func2 (inline)
+         0     0% 0.027% 28084.10MB 99.33%  github.com/vllm-project/aibrix/pkg/cache.(*Store).worker
+   10.50MB 0.037% 0.064% 28071.10MB 99.29%  github.com/vllm-project/aibrix/pkg/cache.(*Store).worker.func1
+         0     0% 0.064% 21471.02MB 75.94%  github.com/vllm-project/aibrix/pkg/metrics.(*EngineMetricsFetcher).FetchAllTypedMetrics (inline)
+  437.62MB  1.55%  1.61% 21471.02MB 75.94%  github.com/vllm-project/aibrix/pkg/metrics.(*EngineMetricsFetcher).fetchTypedMetrics
+         0     0%  1.61% 18883.12MB 66.79%  github.com/vllm-project/aibrix/pkg/metrics.(*EngineMetricsFetcher).fetchMetricsFromURL
+  419.70MB  1.48%  3.10% 17136.42MB 60.61%  github.com/vllm-project/aibrix/pkg/metrics.parseFamilies
+         0     0%  3.10% 16379.21MB 57.93%  github.com/prometheus/common/expfmt.(*TextParser).TextToMetricFamilies
+   62.50MB  0.22%  3.32%  5844.37MB 20.67%  github.com/vllm-project/aibrix/pkg/metrics.EmitMetricToPrometheus
+ 4348.92MB 15.38% 18.70%  4721.92MB 16.70%  github.com/prometheus/common/expfmt.(*TextParser).startLabelName
+ 4353.50MB 15.40% 34.10%  4353.50MB 15.40%  github.com/prometheus/common/expfmt.(*TextParser).readingLabels
+ 1784.69MB  6.31% 40.41%  2330.22MB  8.24%  github.com/prometheus/common/expfmt.(*TextParser).readingValue
+ 1616.65MB  5.72% 46.13%  2231.18MB  7.89%  github.com/prometheus/common/expfmt.(*TextParser).readingMetricName
+ 2044.40MB  7.23% 53.36%  2167.91MB  7.67%  github.com/vllm-project/aibrix/pkg/metrics.(*HistogramMetricValue).GetPercentile
+  349.58MB  1.24% 54.60%  1712.11MB  6.06%  github.com/vllm-project/aibrix/pkg/metrics.(*EngineMetricsFetcher).parseModelMetricsFromFamily
+         0     0% 54.60%  1642.18MB  5.81%  github.com/vllm-project/aibrix/pkg/metrics.mergeEngineSeries (inline)
+      16MB 0.057% 54.65%  1642.18MB  5.81%  github.com/vllm-project/aibrix/pkg/metrics.mergeFamilyEngines
+ 1141.02MB  4.04% 58.69%  1505.53MB  5.33%  github.com/prometheus/common/expfmt.(*TextParser).startLabelValue
+ 1493.55MB  5.28% 63.97%  1493.55MB  5.28%  bytes.(*Buffer).String (inline)
+  623.09MB  2.20% 66.17%  1471.02MB  5.20%  github.com/vllm-project/aibrix/pkg/metrics.buildMetricLabels
+ 1455.16MB  5.15% 71.32%  1455.16MB  5.15%  github.com/vllm-project/aibrix/pkg/metrics.copyWithoutEngine
+    5.50MB 0.019% 71.34%  1452.08MB  5.14%  github.com/vllm-project/aibrix/pkg/metrics.(*EngineMetricsFetcher).parseMetricInstance
+         0     0% 71.34%  1405.15MB  4.97%  github.com/vllm-project/aibrix/pkg/metrics.SetGaugeMetric (inline)
+         0     0% 71.34%  1405.15MB  4.97%  github.com/vllm-project/aibrix/pkg/metrics.defaultSetGaugeMetric
+ 1405.15MB  4.97% 76.31%  1405.15MB  4.97%  github.com/vllm-project/aibrix/pkg/metrics.orderedGaugeLabelValues (inline)
+ 1156.54MB  4.09% 80.40%  1279.54MB  4.53%  github.com/vllm-project/aibrix/pkg/metrics.GetHistogramValue
+  218.56MB  0.77% 81.17%   915.09MB  3.24%  github.com/prometheus/common/expfmt.(*TextParser).setOrCreateCurrentMF
+  847.93MB  3.00% 84.17%   847.93MB  3.00%  github.com/vllm-project/aibrix/pkg/metrics.DefaultMetricLabels
+         0     0% 84.17%   566.22MB  2.00%  github.com/vllm-project/aibrix/pkg/metrics.emitCounterMetric
+  545.52MB  1.93% 86.10%   545.52MB  1.93%  github.com/prometheus/common/model.LabelsToSignature
+  540.01MB  1.91% 88.01%   540.01MB  1.91%  github.com/prometheus/common/expfmt.(*TextParser).startOfLine
+  456.68MB  1.62% 89.63%   509.69MB  1.80%  github.com/vllm-project/aibrix/pkg/metrics.(*histogramCollector).Set
+         0     0% 89.63%   509.69MB  1.80%  github.com/vllm-project/aibrix/pkg/metrics.SetHistogramMetric
+         0     0% 89.63%   360.14MB  1.27%  github.com/vllm-project/aibrix/pkg/metrics.emitGaugeMetric
+   42.50MB  0.15% 89.78%   347.06MB  1.23%  github.com/prometheus/common/expfmt.(*TextParser).startComment
+         0     0% 89.78%   335.51MB  1.19%  github.com/vllm-project/aibrix/pkg/metrics.(*familyLineFilter).apply
+  165.51MB  0.59% 90.36%   335.51MB  1.19%  github.com/vllm-project/aibrix/pkg/metrics.(*familyLineFilter).keep
+         0     0% 90.36%   303.64MB  1.07%  github.com/vllm-project/aibrix/pkg/cache.appendSnapshot1m
+  303.64MB  1.07% 91.44%   303.64MB  1.07%  github.com/vllm-project/aibrix/pkg/cache.cleanupOldSnapshots
+         0     0% 91.44%   251.10MB  0.89%  github.com/vllm-project/aibrix/pkg/cache.(*Store).updateRecentMean
+      52MB  0.18% 91.62%   233.51MB  0.83%  github.com/vllm-project/aibrix/pkg/cache.(*Store).updatePodMetricsFromTypedResultAt
+         0     0% 91.62%   229.09MB  0.81%  github.com/vllm-project/aibrix/pkg/cache.(*Store).calculateMean1m
+  228.10MB  0.81% 92.43%   228.10MB  0.81%  github.com/vllm-project/aibrix/pkg/metrics.defaultIncrementCounterMetric
+    8.50MB  0.03% 92.46%   215.78MB  0.76%  github.com/prometheus/common/expfmt.(*TextParser).reset
+         0     0% 92.46%   207.28MB  0.73%  bufio.NewReader (inline)
+  207.28MB  0.73% 93.19%   207.28MB  0.73%  bufio.NewReaderSize (inline)
+  192.01MB  0.68% 93.87%   192.01MB  0.68%  fmt.Sprintf
+         0     0% 93.87%   184.51MB  0.65%  github.com/vllm-project/aibrix/pkg/cache.(*Store).updatePodRecordAt
+  130.01MB  0.46% 94.33%   171.02MB   0.6%  github.com/vllm-project/aibrix/pkg/metrics.labelKeyWithoutEngine
+  170.01MB   0.6% 94.93%   170.01MB   0.6%  github.com/vllm-project/aibrix/pkg/metrics.(*familyLineFilter).family
+  167.04MB  0.59% 95.52%   167.04MB  0.59%  github.com/vllm-project/aibrix/pkg/metrics.GetCounterGaugeValue
+  129.51MB  0.46% 95.98%   153.01MB  0.54%  fmt.Errorf
