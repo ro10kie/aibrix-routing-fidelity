@@ -14,7 +14,8 @@ here:
   passed; `shares-check.txt` is always written. Exit status 3: fewer than
   MIN_FOCUS_SAMPLES CPU samples under the focus, or our count differs from
   pprof's in `floor.txt`. Exit status 4: our shares disagree with pprof's
-  focus reports, or a report has another focus.
+  focus reports, or a report has another focus, or a sample's stack reaches
+  the profiler's depth limit (see "Cut stacks" below).
 - `table(dirs)` returns the markdown table over exactly the run directories
   it is given.
 
@@ -62,6 +63,16 @@ The rules of amendment E2, item 4 (docs/design.md 5.17), confirmed 2026-12-09:
 shares.json holds only the integer counts (`value`, `focus_total`, `total`),
 no percentages: every share is computed from them by `share`, in one way.
 
+Cut stacks. go1.22.6 keeps at most CPU_STACK_LIMIT frames of a CPU sample's
+stack and MEM_STACK_LIMIT frames of a heap sample's stack, and drops the rest:
+the frames nearest the goroutine's start. A stack cut that way can lose the
+worker's frame, and the sample then falls outside the focus without any sign.
+pprof reads the same cut stacks, so the cross-check cannot see it. So
+`write_shares` counts each sample's frames (`stack_depth`), writes the
+deepest stack of each profile and the limit into shares-check.txt, and fails
+with exit status 4 if any sample reaches its limit. `stack_depth` explains
+what is counted, and the one kind of cut heap stack the count cannot see.
+
 Usage: uv run python -m harness.scrapebench shares <run directory>
        uv run python -m harness.scrapebench table <run directory>...
 """
@@ -77,6 +88,7 @@ import sys
 from dataclasses import dataclass, field
 from fractions import Fraction
 from pathlib import Path
+from typing import NamedTuple
 
 from harness.fleetbench import Stat, _ci
 from harness.pprofscrub import _varint
@@ -97,6 +109,16 @@ MIN_FOCUS_SAMPLES = 2000
 # percents, so that a threshold is a whole number of tenths of a percent.
 ITEM_THRESHOLD = 5
 TOGETHER_THRESHOLD = 20
+
+# The most frames go1.22.6 keeps of a sample's stack (read in the go1.22.6
+# source, 2026-12-09):
+# - CPU profile: maxCPUProfStack = 64 (runtime/cpuprof.go:22), the size of
+#   the buffer sigprof fills (runtime/proc.go:5345).
+# - Heap profile: maxStack = 32 (runtime/mprof.go:46), the buffer mProf_Malloc
+#   fills (runtime/mprof.go:426) and MemProfileRecord.Stack0's size.
+# A sample whose depth (stack_depth) reaches its limit may have been cut.
+CPU_STACK_LIMIT = 64
+MEM_STACK_LIMIT = 32
 
 _M = r"/pkg/metrics\."
 
@@ -234,23 +256,68 @@ def _ints(wire: int, value) -> list[int]:
     return out
 
 
+class Sample(NamedTuple):
+    """One sample of a profile."""
+    names: frozenset[str]       # the functions on its stack (each once)
+    values: tuple[int, ...]     # one value per sample type
+    depth: int                  # its number of frames, as the runtime counts them (stack_depth)
+    stack: tuple[str, ...]      # the function of each frame, leaf first (for shares-check.txt)
+
+
 @dataclass
 class Profile:
     sample_types: list[str]                                    # e.g. ["samples", "cpu"]
-    samples: list[tuple[frozenset[str], tuple[int, ...]]] = field(default_factory=list)
+    samples: list[Sample] = field(default_factory=list)
 
     def index(self, sample_type: str) -> int:
         return self.sample_types.index(sample_type)
 
 
+def stack_depth(lines_per_location: list[int]) -> int:
+    """A sample's depth: its number of frames as go1.22.6 counts them against
+    CPU_STACK_LIMIT and MEM_STACK_LIMIT, given the number of lines of each of
+    its locations.
+
+    The runtime counts frames with inlined calls expanded, not locations. Its
+    traceback (tracebackPCs, runtime/traceback.go:619) writes one PC for every
+    frame, an inlined call included, and stops when the buffer is full.
+    runtime/pprof then puts the PCs of one real call and the calls inlined
+    into it into one location, with one line per PC (appendLocsForStack and
+    emitLocation, runtime/pprof/proto.go:403 and 582). So the PCs the runtime
+    kept are the lines, summed over the locations: a location with three lines
+    took three of the 64 or 32 places.
+
+    - A location without lines (Go's profiles have none) is counted as 1: it
+      stood for at least one PC.
+    - runtime.goexit, the last PC of a complete goroutine stack, gets no
+      location (allFrames, runtime/pprof/proto.go:216). A complete stack of
+      exactly limit - 1 frames plus goexit therefore shows limit - 1.
+    - A cut stack can show more lines than the limit: pprof re-adds the inlined
+      callers of the last PC kept (runtime_expandFinalInlineFrame,
+      runtime/symtab.go:192). So the test is depth >= limit, not ==.
+    - A complete stack of exactly `limit` frames without goexit (possible on a
+      system stack) also reaches the limit and fails: it cannot be told apart.
+
+    The gap (heap profile only): pprof drops the leading runtime.* frames of
+    each heap stack before writing it (writeHeapProto's hideRuntime,
+    runtime/pprof/protomem.go), for example runtime.mapassign under a map
+    insert. The runtime counted those frames toward the 32, so a heap stack
+    cut with h such frames shows 32 - h lines and passes this check. Nothing in
+    the profile says how many were dropped."""
+    return sum(max(1, n) for n in lines_per_location)
+
+
 def parse_profile(data: bytes) -> Profile:
-    """The sample types, and each sample's set of function names and values."""
+    """The sample types, and for each sample its set of function names, its
+    values, its depth and its stack."""
     if data[:2] == b"\x1f\x8b":
         data = gzip.decompress(data)
     strings: list[str] = []
     type_refs: list[int] = []
     raw_samples: list[tuple[list[int], list[int]]] = []
-    locations: dict[int, list[int]] = {}   # location id -> function ids
+    # location id -> the function id of each of its lines, innermost first;
+    # 0 for a line that names no function.
+    locations: dict[int, list[int]] = {}
     functions: dict[int, int] = {}         # function id -> name's string index
     for number, wire, value in _fields(data):
         if number == 1:  # sample_type
@@ -268,8 +335,8 @@ def parse_profile(data: bytes) -> Profile:
             for n, _, v in _fields(value):
                 if n == 1:
                     loc_id = v
-                elif n == 4:  # line
-                    funcs += [fv for fn, _, fv in _fields(v) if fn == 1]
+                elif n == 4:  # line: one per frame, so its count is the depth
+                    funcs.append(next((fv for fn, _, fv in _fields(v) if fn == 1), 0))
             locations[loc_id] = funcs
         elif number == 5:  # function
             fn_id = name = 0
@@ -283,8 +350,10 @@ def parse_profile(data: bytes) -> Profile:
             strings.append(value.decode("utf-8"))
     profile = Profile([strings[i] for i in type_refs])
     for locs, vals in raw_samples:
-        names = frozenset(strings[functions[f]] for loc in locs for f in locations[loc])
-        profile.samples.append((names, tuple(vals)))
+        # The function of every line of every location, leaf first.
+        stack = tuple(strings[functions[f]] for loc in locs for f in locations[loc] if f)
+        depth = stack_depth([len(locations[loc]) for loc in locs])
+        profile.samples.append(Sample(frozenset(stack), tuple(vals), depth, stack))
     return profile
 
 
@@ -308,7 +377,7 @@ def _pct(value: float, of: float) -> float:
 def _under_focus(profile: Profile, sample_type: str, focus: str = FOCUS) -> list[tuple[frozenset[str], int]]:
     """(function names, value) of each sample under the focus."""
     k = profile.index(sample_type)
-    return [(names, v[k]) for names, v in profile.samples if _any((focus,), names)]
+    return [(s.names, s.values[k]) for s in profile.samples if _any((focus,), s.names)]
 
 
 def shares(profile: Profile, sample_type: str, focus: str = FOCUS, groups=GROUPS) -> dict:
@@ -317,7 +386,7 @@ def shares(profile: Profile, sample_type: str, focus: str = FOCUS, groups=GROUPS
     value of the samples in more than one group). A share is made from these
     by share(), for example share(groups[key]["value"], focus_total)."""
     k = profile.index(sample_type)
-    total = sum(v[k] for _, v in profile.samples)
+    total = sum(s.values[k] for s in profile.samples)
     under = _under_focus(profile, sample_type, focus)
     focus_total = sum(v for _, v in under)
     values = {g.key: 0 for g in groups}
@@ -460,6 +529,44 @@ def floor_total(text: str) -> int | None:
     return int(m.group(1)) if m else None
 
 
+def depth_check(profile: Profile, sample_type: str, limit: int, heap: bool, focus: str = FOCUS) -> list[str]:
+    """Text lines for shares-check.txt on the stack depth of one profile. A
+    line starting with "DEPTH" fails the run (exit 4):
+
+    - one line, "ok depth ..." or "DEPTH ...": whether any sample's depth
+      (stack_depth) reaches `limit`. Every sample counts, whatever its value
+      and whether or not it shows the focus: a cut stack may have lost the
+      worker's frame, so "not under the focus" proves nothing.
+    - the deepest stack, one indented line per frame, leaf first (the first
+      such sample if several are equally deep);
+    - for the heap profile (`heap`), a note on the frames pprof hides there
+      (see stack_depth).
+    """
+    if not profile.samples:
+        return [f"DEPTH {sample_type}: the profile has no sample"]
+    k = profile.index(sample_type)
+    # max() returns the first of the deepest samples, so the choice is stable.
+    deepest = max(profile.samples, key=lambda s: s.depth)
+    at_limit = [s for s in profile.samples if s.depth >= limit]
+    if at_limit:
+        value = sum(s.values[k] for s in at_limit)
+        total = sum(s.values[k] for s in profile.samples)
+        under = sum(s.values[k] for s in at_limit if _any((focus,), s.names))
+        lines = [f"DEPTH {sample_type}: {len(at_limit)} sample(s) reach the limit of {limit} frames "
+                 f"(go1.22.6) and may have been cut; {sample_type} {value:,} of {total:,}, "
+                 f"{under:,} of it under the focus"]
+    else:
+        lines = [f"ok depth {sample_type}: the deepest stack has {deepest.depth} frames, "
+                 f"below the limit of {limit} (go1.22.6)"]
+    lines.append(f"  deepest {sample_type} stack: {deepest.depth} frames, leaf first")
+    lines += [f"    {name}" for name in deepest.stack]
+    if heap:
+        lines.append("  note: pprof drops the leading runtime.* frames of a heap stack, which the runtime "
+                     f"counted toward the {limit}; a heap stack cut with such frames shows fewer than "
+                     f"{limit} and is not caught here (harness/scrapebench.py, stack_depth)")
+    return lines
+
+
 def _read(path: Path) -> str:
     """A file's text, or "" if it is missing: a missing report then fails its
     check instead of raising."""
@@ -490,12 +597,17 @@ def write_shares(run: Path) -> int:
         checks.append(f"ok floor: {n} CPU samples under the focus (floor {MIN_FOCUS_SAMPLES}); floor.txt agrees")
     checks += cross_check(cpu_profile, "samples", _read(run / "cpu.focus.txt"))
     checks += cross_check(mem_profile, "alloc_space", _read(run / "mem.focus.txt"))
-    if status == 0 and any(c.startswith("MISMATCH") for c in checks):
+    # Cut stacks: the cross-check cannot see them (pprof reads the same stacks).
+    checks += depth_check(cpu_profile, "samples", CPU_STACK_LIMIT, heap=False)
+    checks += depth_check(mem_profile, "alloc_space", MEM_STACK_LIMIT, heap=True)
+    if status == 0 and any(c.startswith(("MISMATCH", "DEPTH")) for c in checks):
         status = 4
     checks.append(f"result: exit {status}")
     (run / "shares-check.txt").write_text("\n".join(checks) + "\n")
     if status:
-        print("\n".join(c for c in checks if not c.startswith("ok ")), file=sys.stderr)
+        # The failures only; the "ok" lines and the indented stack listings
+        # stay in shares-check.txt.
+        print("\n".join(c for c in checks if not c.startswith(("ok ", "  "))), file=sys.stderr)
         return status
 
     listed = listed_items(cpu, mem)

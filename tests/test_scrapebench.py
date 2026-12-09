@@ -137,9 +137,13 @@ def test_parse_profile_reads_types_and_function_sets():
     p = cpu_profile()
     assert p.sample_types == ["samples", "cpu"]
     assert len(p.samples) == len(CPU)
-    names, values = p.samples[1]
-    assert M + "parseFamilies" in names and WORKER in names
-    assert values == (40, 400)
+    sample = p.samples[1]
+    assert M + "parseFamilies" in sample.names and WORKER in sample.names
+    assert sample.values == (40, 400)
+    # fetch() puts four frames above the worker: five in all, leaf first.
+    assert sample.depth == 5
+    assert sample.stack == ("expfmt.parse", M + "parseFamilies", FETCH,
+                            M + "(*EngineMetricsFetcher).fetchTypedMetrics", WORKER)
 
 
 def test_parse_profile_packed_unpacked_and_plain_agree():
@@ -153,6 +157,9 @@ def test_parse_profile_expands_inlined_lines():
     s = [([[M + "parseFamilies", FETCH], [WORKER]], [5])]
     p = sb.parse_profile(encode(["samples"], s))
     assert p.samples[0][0] == {M + "parseFamilies", FETCH, WORKER}
+    # Two locations, three frames: the runtime counted the inlined call too.
+    assert p.samples[0].depth == 3
+    assert p.samples[0].stack == (M + "parseFamilies", FETCH, WORKER)
 
 
 # --- Shares ----------------------------------------------------------------------
@@ -408,12 +415,18 @@ def test_function_pct_ignores_samples_whose_value_is_zero():
 
 # --- write_shares: the floor, the checks, and shares.json only when valid ----------
 
-def _run_dir(parent: Path, cpu_rows, name="m1-1d3b1b00", floor=None, cpu_text=None, mem_text=None):
-    """A run directory as the importer leaves it before write_shares."""
+def _run_dir(parent: Path, cpu_rows, name="m1-1d3b1b00", floor=None, cpu_text=None, mem_text=None,
+             cpu_extra=(), mem_extra=()):
+    """A run directory as the importer leaves it before write_shares.
+
+    cpu_extra and mem_extra are rows added to one profile only (for the depth
+    tests); they must lie outside the focus, so that pprof's reports made
+    from cpu_rows stay right for both profiles."""
     run = parent / name
     run.mkdir(parents=True)
-    (run / "cpu.pprof").write_bytes(encode(["samples", "cpu"], cpu_rows))
+    (run / "cpu.pprof").write_bytes(encode(["samples", "cpu"], list(cpu_rows) + list(cpu_extra)))
     mem = [(s, [v[0], v[0] * 1000, 0, 0]) for s, v in cpu_rows]  # bytes proportional to CPU samples
+    mem += list(mem_extra)
     (run / "mem.pprof").write_bytes(encode(["alloc_objects", "alloc_space", "inuse_objects", "inuse_space"], mem))
     p = sb.parse_profile(encode(["samples", "cpu"], cpu_rows))
     under = sum(v for _, v in sb._under_focus(p, "samples"))
@@ -494,7 +507,102 @@ def test_write_shares_records_listed_items_and_together(tmp_path):
     # No float share anywhere in the file.
     assert "pct" not in json.dumps(s)
     check = (run / "shares-check.txt").read_text().splitlines()
-    assert sum(l.startswith("ok ") for l in check) == 1 + 2 * 9  # the floor, then 9 functions per profile
+    # The floor, 9 functions per profile, and the depth of each profile.
+    assert sum(l.startswith("ok ") for l in check) == 1 + 2 * 9 + 2
+
+
+# --- Cut stacks: the depth limit of go1.22.6's profiler -----------------------------
+
+def deep(frames: int, per_location: int = 1):
+    """A stack of `frames` frames outside the focus, from runtime.main (the
+    root) to a leaf, with `per_location` frames in each location (the leaf-most
+    ones inlined into the last), as runtime/pprof groups inlined calls."""
+    names = ["runtime.main"] + [f"example.com/deep.f{i}" for i in range(1, frames)]
+    leaf_first = list(reversed(names))
+    return [leaf_first[i:i + per_location] for i in range(0, frames, per_location)]
+
+
+def test_the_limits_are_go1_22_6s():
+    # runtime/cpuprof.go:22 maxCPUProfStack and runtime/mprof.go:46 maxStack.
+    assert sb.CPU_STACK_LIMIT == 64 and sb.MEM_STACK_LIMIT == 32
+
+
+def test_depth_counts_frames_as_the_runtime_does_not_locations():
+    # The runtime kept one PC per frame, an inlined call included; pprof put
+    # the PCs of one call into one location, one line each.
+    assert sb.stack_depth([1, 1, 1]) == 3
+    assert sb.stack_depth([3, 1]) == 4
+    # A location without lines still stood for one PC.
+    assert sb.stack_depth([0, 2]) == 3
+    # 32 frames in 16 locations: 16 locations, but the heap limit is reached.
+    p = sb.parse_profile(encode(["samples"], [(deep(32, per_location=2), [1])]))
+    assert len(deep(32, per_location=2)) == 16
+    assert p.samples[0].depth == 32 == sb.MEM_STACK_LIMIT
+    assert len(p.samples[0].stack) == 32 and p.samples[0].stack[-1] == "runtime.main"
+
+
+def test_depth_check_below_the_limit_passes_and_reports_the_deepest_stack():
+    p = sb.parse_profile(encode(["samples"], [(fetch(M + "parseFamilies"), [5]), (deep(63), [1])]))
+    lines = sb.depth_check(p, "samples", sb.CPU_STACK_LIMIT, heap=False)
+    assert lines[0] == "ok depth samples: the deepest stack has 63 frames, below the limit of 64 (go1.22.6)"
+    assert lines[1] == "  deepest samples stack: 63 frames, leaf first"
+    assert lines[2] == "    example.com/deep.f62" and lines[-1] == "    runtime.main"
+    assert len(lines) == 2 + 63
+    assert not any(l.startswith("DEPTH") for l in lines)
+
+
+def test_depth_check_at_the_limit_fails_whatever_the_value_or_the_focus():
+    # A sample outside the focus may be a worker sample that lost the worker's
+    # frame; a sample of value 0 counts too.
+    for frames in (64, 70):
+        p = sb.parse_profile(encode(["samples"], [(fetch(M + "parseFamilies"), [5]), (deep(frames), [0])]))
+        lines = sb.depth_check(p, "samples", sb.CPU_STACK_LIMIT, heap=False)
+        assert lines[0] == ("DEPTH samples: 1 sample(s) reach the limit of 64 frames (go1.22.6) and may have "
+                            "been cut; samples 0 of 5, 0 of it under the focus")
+        assert lines[1] == f"  deepest samples stack: {frames} frames, leaf first"
+    # A deep sample that still shows the worker is counted under the focus.
+    worker_deep = deep(31) + [[WORKER]]
+    p = sb.parse_profile(encode(["alloc_space"], [(worker_deep, [7]), (fetch(M + "parseFamilies"), [3])]))
+    lines = sb.depth_check(p, "alloc_space", sb.MEM_STACK_LIMIT, heap=True)
+    assert lines[0].startswith("DEPTH alloc_space: 1 sample(s) reach the limit of 32 frames")
+    assert lines[0].endswith("alloc_space 7 of 10, 7 of it under the focus")
+    # The heap profile's lines end with the note on the frames pprof hides.
+    assert lines[-1].startswith("  note: pprof drops the leading runtime.* frames of a heap stack")
+
+
+def test_write_shares_reports_the_depth_and_passes_below_the_limits(tmp_path):
+    run = _run_dir(tmp_path, scaled(100), cpu_extra=[(deep(63), [1, 10])],
+                   mem_extra=[(deep(16, per_location=2), [1, 5, 0, 0])])
+    assert sb.write_shares(run) == 0
+    check = (run / "shares-check.txt").read_text()
+    assert "ok depth samples: the deepest stack has 63 frames, below the limit of 64 (go1.22.6)\n" in check
+    assert "ok depth alloc_space: the deepest stack has 16 frames, below the limit of 32 (go1.22.6)\n" in check
+    assert "  deepest samples stack: 63 frames, leaf first\n" in check
+    assert (run / "shares.json").exists()
+
+
+def test_write_shares_fails_with_exit_4_when_a_stack_reaches_the_limit(tmp_path):
+    # CPU: 64 frames (in 32 locations).
+    run = _run_dir(tmp_path / "cpu", scaled(100), cpu_extra=[(deep(64, per_location=2), [1, 10])])
+    assert sb.write_shares(run) == 4
+    assert not (run / "shares.json").exists()
+    check = (run / "shares-check.txt").read_text()
+    assert "DEPTH samples: 1 sample(s) reach the limit of 64 frames" in check
+    assert "ok depth alloc_space" in check and check.endswith("result: exit 4\n")
+    # Heap: 32 frames reach the heap limit; 31 do not.
+    run = _run_dir(tmp_path / "mem31", scaled(100), mem_extra=[(deep(31), [1, 5, 0, 0])])
+    assert sb.write_shares(run) == 0
+    run = _run_dir(tmp_path / "mem32", scaled(100), mem_extra=[(deep(32), [1, 5, 0, 0])])
+    assert sb.write_shares(run) == 4
+    assert "DEPTH alloc_space: 1 sample(s) reach the limit of 32 frames" in (run / "shares-check.txt").read_text()
+
+
+def test_write_shares_keeps_exit_3_and_still_reports_the_depth(tmp_path):
+    # The floor fails first (exit 3, as before); the depth lines are still written.
+    run = _run_dir(tmp_path, scaled(100), floor=1, cpu_extra=[(deep(64), [1, 10])])
+    assert sb.write_shares(run) == 3
+    check = (run / "shares-check.txt").read_text()
+    assert "DEPTH samples" in check and check.endswith("result: exit 3\n")
 
 
 # --- The table ---------------------------------------------------------------------
