@@ -1,0 +1,11 @@
+measurement: M4, docs/design.md 5.17
+aibrix: 20865462417ca930ba112fea19ce46ed590b743e, exported with git archive
+harness: 8ec2037764aa85e8d7e512a72cabea3d5dbd3ac4
+go: go version go1.22.6 darwin/arm64; go test -count=1 -trimpath -ldflags=-linkmode=external
+capture: bench/testdata/vllm-0.34-cpu-metrics; capture.json sha256 dfc4ad9fcd39f3bb6a481f1f1fb786f9229ee28f5bccc0d265aa16a8a06a55a3, idle.jsonl.xz sha256 92fa4ccb83c85803e68956c4e2505411e0081c098812b46a1ce3b2226c2f1ec5, load.jsonl.xz sha256 d52357e8840ea43b41469cef6c991be04bc9225142d446b8a704d97e86a2b93e, payload-load.txt sha256 73ab2198d56ccbfa59a2c4bb79616d88a348e54aa465cd26c76ec412a52bc23e
+families: 41 in the set from 46 metric names
+upstream sample: 25 families present, 35751 of 62725 bytes kept
+stored: 2026-12-09T20:22:25+00:00
+done: 2026-12-09T20:22:26Z
+host state (taken by hand from another session, not recorded by the capture): the kind node was started at 20:17:00Z, both engine pods were Ready at 20:18:35Z, and the capture began at 20:18:42Z without a wait for the node's own start-up to settle. Nothing was recorded for the idle phase (20:18:43Z to 20:19:43Z). Inside the load phase, at 20:20:07Z, the laptop's 1-minute load was 8.16 (10 cores, 4 of them performance cores), `docker stats` showed the kind node at 785 % CPU and 8.0 of 9.7 GiB, and a browser took about 170 %; at 20:20:52Z the 1-minute load was 9.15.
+host state, reasoning (not measured): the unchanged shares compare the bytes of families between scrapes, not times, so a busy host acts on them through two paths only: missed slots and dropped pairs (1 and 4 missed slots here, both phases usable under E2), and the engine's request rate, which CPU contention may have lowered and which sets how often families change. The rate, 0.75 finished requests a second in the load phase, is printed beside the shares.
