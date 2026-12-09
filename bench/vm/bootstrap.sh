@@ -16,7 +16,8 @@
 #   - m1: bench/run-scrape-bench.sh;
 #   - m2: bench/scrape/run-scrape-loop.sh.
 # - On exit, success or not, it scans every result file for this machine's
-#   identity strings (user, home, host, instance, project, IPs), writes
+#   identity strings (user, home, host, instance, project, IPs), after
+#   masking this run's own paths and names in a copy (mask_own_text), writes
 #   STATUS and SHA256SUMS, and packs one archive into /opt/scrape-bench/out:
 #   - rf-scrape-<m>[-<payload>]-<stamp>.tar.gz when the run and the scan
 #     passed;
@@ -51,6 +52,18 @@ GO_WANT="go version go1.22.6 linux/amd64"
 MD=http://metadata.google.internal/computeMetadata/v1  # GCE metadata server
 MIN_FREE_GB=5
 ZONE_HINT=us-central1-a                               # only used in printed commands
+INSTANCE_HINT=scrape-bench                            # the VM's name; only used in printed commands
+# The bundle's own names (bench/make-scrape-bundle.sh): its files, as
+# repository paths and as file names, its directory, the result directory,
+# and the upload's name. The privacy scan masks them, and the work directory
+# $RF with every path under it, before it searches (mask_own_text).
+OWN_NAMES=(
+  bench/run-scrape-bench.sh bench/scrape/run-scrape-loop.sh bench/make-scrape-bundle.sh
+  bench/vm/bootstrap.sh bench/vm/common.sh bench/scrape/loop_test.go
+  bench/scrape/fakeengine/main.go bench/scrape/fakeengine/main_test.go
+  run-scrape-bench.sh run-scrape-loop.sh make-scrape-bundle.sh bootstrap.sh common.sh
+  rf-scrape-bundle.tar.gz rf-scrape-bundle rf-scrape-result
+)
 # Debian's background package jobs, stopped before the run (stop_apt_units).
 # The timers first, so that nothing new starts while the services stop.
 APT_UNITS=(apt-daily.timer apt-daily-upgrade.timer apt-daily.service apt-daily-upgrade.service unattended-upgrades.service)
@@ -251,31 +264,154 @@ skipped_kinds() {
   echo "${out:-none}"
 }
 
+# What mask_own_text masks, as one line for STATUS and the identity check.
+masked_list() {
+  echo "$RF and every path under it; ${OWN_NAMES[*]}; rf-scrape-m1|m2[-<payload>]-<stamp>[-FAILED].tar.gz"
+}
+
+# mask_own_text <file> [profile]: prints the file with this run's own text
+# replaced by "#", so that the privacy scan finds only text that the machine
+# itself wrote. Why: the VM is named scrape-bench, so its host and instance
+# names are whole words in "/opt/scrape-bench/..." and "run-scrape-bench.sh".
+# Those are our own neutral names, not the machine's identity.
+#
+# With "profile", the file is a decompressed pprof profile: a protocol
+# buffer whose text all sits in its string table (field 6; every other field
+# holds numbers). Its strings are printed one per line first. In the raw
+# bytes each string is followed directly by the next one's key byte, "2"
+# (field 6, wire type 2), a digit: a whole-word match would then miss a name
+# that is a string of its own. (harness/pprofscrub.py walks the same format.)
+#
+# What is masked (every masked character is fixed by these scripts, so a
+# masked span never holds text the machine chose):
+# 1. $RF (/opt/scrape-bench) with every path under it. This directory holds
+#    only what these scripts and Go create; its paths name no user.
+#    - Text (no NUL byte: logs, meta.txt, SHA256SUMS, a profile's strings):
+#      the whole path, up to the first character that cannot stand in a path
+#      or a part ".." (which would leave $RF).
+#    - Binary data (a NUL byte: the test binaries of the identity check): a
+#      path there need not be followed by a separator, so "up to the first
+#      non-path character" could run on into the next string and hide it.
+#      Only the test binaries' own paths are masked (a fixed pattern: run
+#      stamp, m1|m2, commit), then $RF itself, so that the rest of any other
+#      path stays searched.
+# 2. OWN_NAMES: the bundle's file names and paths, as whole tokens.
+# 3. The archive names that finish() gives (rf-scrape-m1-<stamp>.tar.gz ...).
+# Everything else stays, so every identity kind is still searched in it: a
+# personal user or instance name elsewhere is still found, and so is
+# "scrape-bench" where the machine itself wrote it (for example a host name
+# in a log line).
+# A name counts as "ending" where no letter, digit, "_" or "-" follows, and no
+# "." followed by one: so "/opt/scrape-bench-x" or "bootstrap.sh2" are not
+# masked (they are not our names).
+# perl reads bytes (no character decoding) and never changes the file itself:
+# the masked copy goes to standard output. Exit status: 0, or non-zero if the
+# file could not be read (or a profile could not be parsed).
+mask_own_text() {
+  RF_MASK_DIR="$RF" RF_MASK_NAMES="${OWN_NAMES[*]}" LC_ALL=C perl -e '
+    use strict;
+    use warnings;
+    my ($file, $kind) = @ARGV;
+    open(my $in, "<:raw", $file) or die "cannot read $file: $!\n";
+    binmode(STDOUT, ":raw");
+    my $t = do { local $/; <$in> };     # the whole file at once
+    $t = "" unless defined $t;           # an empty file
+    close($in);
+
+    # A profile: its string table, one string per line.
+    if (defined $kind && $kind eq "profile") {
+      my ($i, @strings) = (0);
+      # Reads one varint (7 bits a byte, low bits first) at $i.
+      my $varint = sub {
+        my ($v, $shift) = (0, 0);
+        while (1) {
+          die "the profile ends inside a number\n" if $i >= length($t);
+          my $byte = ord(substr($t, $i++, 1));
+          $v |= ($byte & 0x7f) << $shift;
+          return $v unless $byte & 0x80;
+          $shift += 7;
+        }
+      };
+      while ($i < length($t)) {
+        my $key = $varint->();
+        my ($field, $wire) = ($key >> 3, $key & 7);
+        if ($wire == 0) { $varint->() }       # a number
+        elsif ($wire == 1) { $i += 8 }        # 8 fixed bytes
+        elsif ($wire == 5) { $i += 4 }        # 4 fixed bytes
+        elsif ($wire == 2) {                  # length, then bytes
+          my $n = $varint->();
+          die "the profile ends inside a field\n" if $i + $n > length($t);
+          push(@strings, substr($t, $i, $n)) if $field == 6;
+          $i += $n;
+        }
+        else { die "unsupported wire type $wire in the profile\n" }
+      }
+      $t = join("\n", @strings) . "\n";
+    }
+
+    my $rf = $ENV{RF_MASK_DIR};
+    # An empty work directory would make step 1 mask every absolute path.
+    die "the work directory is not set\n" unless defined $rf && length $rf;
+    my $word = "A-Za-z0-9_";             # what grep -w counts as part of a word
+    my $path = "A-Za-z0-9._+~\@!-";       # what may stand in one part of a path
+    my $end = qr/(?![A-Za-z0-9_-]|\.[A-Za-z0-9_])/;   # the name ends here
+    my $start = qr/(?<![$word])/;        # and starts here
+
+    # 1. The work directory and the paths under it.
+    if ($t =~ /\0/) {
+      $t =~ s{\Q$rf\E/runs/[0-9]{8}T[0-9]{6}Z-m[12]/work/(?:bin/cache-[0-9a-f]{8}\.test|m2/bin/(?:cache\.test|fake-engine))}{#}g;
+      $t =~ s{\Q$rf\E$end}{#}g;
+    } else {
+      # A part ".." would climb out of $RF, so the masked path stops before it.
+      $t =~ s{\Q$rf\E$end(?:/(?!\.\.(?![$path]))[$path]*)*}{#}g;
+    }
+    # 2. The bundle names, longest first, so that a path is masked whole
+    #    before its file name alone could match.
+    my @names = sort { length($b) <=> length($a) } split(" ", $ENV{RF_MASK_NAMES});
+    my $alt = join("|", map { quotemeta } @names);
+    $t =~ s{$start(?:$alt)$end}{#}g;
+    # 3. The archive names. The optional part is the payload file name.
+    $t =~ s{${start}rf-scrape-m[12](?:-[A-Za-z0-9._-]+?)?-[0-9]{8}T[0-9]{6}Z(?:-FAILED)?\.tar\.gz$end}{#}g;
+    print $t;
+  ' "$@"
+}
+
 # privacy_scan <file>...
 # Prints "FOUND <kind> in <file>" for every identity string found in a file
 # (the kind, never the string). Names are matched as whole words (so a user
 # "scrape" is not found in "scrape_benchmark"); the home directory, the FQDN
-# and the IPs as fixed strings. A *.pprof is decompressed into SCAN_DIR
-# first, because its content is gzipped.
+# and the IPs as fixed strings.
+# The search reads a copy in SCAN_DIR, never the file itself: a *.pprof is
+# decompressed first (its content is gzipped) and read as its string table,
+# and every file goes through mask_own_text. The files that are packed stay
+# as they are.
 # grep always reads a file, never a pipe: in a pipe under pipefail, an early
 # exit of grep can kill the writer and turn a hit into an error.
 # Returns 0 clean, 1 found, 2 a file could not be read ("ERROR reading <file>").
 privacy_scan() {
-  local f target i v rc found=0 scan="${SCAN_DIR:-$RUN/scan}"
+  local f src kind target i v rc found=0 scan="${SCAN_DIR:-$RUN/scan}"
+  mkdir -p "$scan"
+  target="$scan/x"
   for f in "$@"; do
-    target="$f"
+    src="$f"
     case "$f" in
       *.pprof)
         # An empty profile (a run stopped while writing it) has no content.
         [ -s "$f" ] || continue
-        mkdir -p "$scan"
-        target="$scan/x"
-        if ! gzip -dc "$f" > "$target"; then
+        src="$scan/unzipped"
+        if ! gzip -dc "$f" > "$src"; then
           echo "ERROR reading $f"
           return 2
         fi
+        kind=profile
         ;;
+      *) kind="" ;;
     esac
+    # $kind is not quoted on purpose: when it is empty, no argument is passed.
+    if ! mask_own_text "$src" $kind > "$target"; then
+      echo "ERROR reading $f"
+      return 2
+    fi
     i=0
     while [ "$i" -lt "${#ID_KIND[@]}" ]; do
       v="${ID_VALUE[$i]}"
@@ -311,13 +447,14 @@ identity_check() {
   out="$(privacy_scan "$@")" || rc=$?
   rm -rf "$SCAN_DIR"
   if [ "$rc" = 0 ]; then
-    echo "identity check: ok ($# files; skipped: $(skipped_kinds))"
+    echo "identity check: ok ($# files; skipped: $(skipped_kinds); masked first: $(masked_list))"
     return 0
   fi
   echo "$out" | sed 's/^/identity check: /' >&2
   if [ "$rc" = 1 ]; then
-    echo "An identity string occurs in the benchmark binary or the payload. Nothing was timed yet." >&2
-    echo "Recreate the VM with GCP's default instance name, or log in as another user." >&2
+    echo "An identity string of this machine occurs in the test binaries, the payload or the machine files. Nothing was timed yet." >&2
+    echo "This run's own paths and the bundle's names were masked before the search, so the string is in other text." >&2
+    echo "Keep the VM (it is stopped between runs and deleted after the last one); take the kind named above back to the laptop and decide there what to change before the next run." >&2
   fi
   exit 2
 }
@@ -371,12 +508,12 @@ print_outcome() {
     echo "FAILED at $step (exit $code, $meaning): $RF/out/$name"
     sed -n 's/^\(reason: .*\)$/  \1/p' "$f"
   fi
-  echo "Download it on the laptop (type your instance's name):"
-  echo "  gcloud compute scp <your instance>:$RF/out/$name runs/ --zone=$ZONE_HINT"
+  echo "Download it on the laptop:"
+  echo "  gcloud compute scp $INSTANCE_HINT:$RF/out/$name runs/ --zone=$ZONE_HINT"
   if [ "${name%-FAILED.tar.gz}" = "$name" ]; then
     echo "  uv run python -m harness.scrapeimport runs/$name"
   fi
-  echo "Delete the VM when the download is done."
+  echo "Stop the VM when the download is done; delete it after the last run."
 }
 
 # status: the state of the latest run (reads $RF/runs/latest only).
@@ -480,7 +617,7 @@ check_machine() {
   local t n tpc avail
   [ "$(uname -s)" = Linux ] || stop 2 "not Linux"
   [ "$(uname -m)" = x86_64 ] || stop 2 "not x86_64 but $(uname -m)"
-  for t in taskset lscpu flock setsid sha256sum tar gzip nproc df sed awk; do
+  for t in taskset lscpu flock setsid sha256sum tar gzip nproc df sed awk perl; do
     command -v "$t" > /dev/null || stop 2 "the command $t is missing"
   done
   n="$(nproc)"
@@ -633,43 +770,6 @@ check_gce() {
   [ "$mt" = n2-standard-8 ] || echo "note: machine type $mt, not n2-standard-8 (recorded)"
   load_identity || stop 2 "the identity strings could not be read from the metadata server; the privacy scan would be incomplete"
   echo "identity strings read; skipped as too short: $(skipped_kinds)"
-  check_run_paths
-}
-
-# check_run_paths: stops (exit 2) if an identity string occurs in the paths
-# this run uses. Go writes the test binary's absolute path into the mapping
-# table of cpu.pprof and mem.pprof, so a VM or project named, for example,
-# "scrape-bench" would only be found by the final scan in finish(), after all
-# the timed work. The runners' early check (identity_check) does not see these
-# paths: the binaries are built with -trimpath. So the paths are written into
-# a small temporary file and scanned here, before anything is timed.
-check_run_paths() {
-  local tmp out rc=0
-  tmp="$(mktemp "${TMPDIR:-/tmp}/rf-paths.XXXXXX")"
-  {
-    echo "$RF"
-    echo "$RUN"
-    # M1: bench/run-scrape-bench.sh builds $WORK/bin/cache-<commit, 8>.test,
-    # with WORK=$RUN/work (run_measurement).
-    echo "$RUN/work/bin/cache-${PIN:0:8}.test"
-    echo "$RUN/work/bin/cache-${MAIN:0:8}.test"
-    # M2: bench/scrape/run-scrape-loop.sh builds into $WORK/m2/bin.
-    echo "$RUN/work/m2/bin/cache.test"
-    echo "$RUN/work/m2/bin/fake-engine"
-  } > "$tmp"
-  out="$(privacy_scan "$tmp")" || rc=$?
-  rm -f "$tmp"
-  if [ "$rc" = 0 ]; then
-    echo "run paths: no identity string"
-    return 0
-  fi
-  # privacy_scan names the kind and the temporary file; only the kind is kept.
-  echo "$out" | sed -e 's/^FOUND \(.*\) in .*/run paths: FOUND \1/' -e 's/^ERROR reading .*/run paths: ERROR reading the temporary file/' >&2
-  if [ "$rc" = 1 ]; then
-    # The reason goes into STATUS, so it names no path: the path holds the hit.
-    stop 2 "an identity string occurs in this run's paths, which Go writes into the profiles; nothing was timed yet. Recreate the VM with GCP's default instance name, or log in as another user."
-  fi
-  stop 2 "the run's paths could not be scanned for identity strings"
 }
 
 install_go() {
@@ -900,6 +1000,7 @@ finish() {
       echo "privacy skipped (shorter than 3 characters): n/a"
     else
       echo "privacy skipped (shorter than 3 characters): $(skipped_kinds)"
+      echo "privacy masked before the search (this run's own names): $(masked_list)"
     fi
     echo "$console"
     echo "archive: $name"

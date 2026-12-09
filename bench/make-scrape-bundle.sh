@@ -26,6 +26,9 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 OUT="${OUT:-runs/rf-scrape-bundle.tar.gz}"
 PREFIX=rf-scrape-bundle
+# The rented VM, as created by the owner. Only used in the printed commands.
+INSTANCE=scrape-bench
+ZONE=us-central1-a
 
 usage() {
   echo "usage: bench/make-scrape-bundle.sh m1|m2 [payload path]" >&2
@@ -150,21 +153,20 @@ echo "repository commit: $COMMIT"
 echo "measurement: $M, payload: ${PAYLOAD:-none}"
 cat << EOF
 
-Create the VM with GCP's default instance name (an instance name that also
-occurs in the benchmark binary would stop the run). Then, on the laptop, type
-(INSTANCE is your instance's name):
+The VM exists as $INSTANCE in $ZONE. It is stopped between runs: start it
+first. Then, on the laptop, type:
 
-gcloud compute scp $OUT INSTANCE:~/ --zone=us-central1-a
-gcloud compute ssh INSTANCE --zone=us-central1-a --command='rm -rf $PREFIX && tar -xzf $(basename "$OUT") && bash $PREFIX/bench/vm/bootstrap.sh $M'
+gcloud compute scp $OUT $INSTANCE:~/ --zone=$ZONE
+gcloud compute ssh $INSTANCE --zone=$ZONE --command='rm -rf $PREFIX && tar -xzf $(basename "$OUT") && bash $PREFIX/bench/vm/bootstrap.sh $M'
 
 If the window closes, the run goes on. Its state, at any time:
 
-gcloud compute ssh INSTANCE --zone=us-central1-a --command='bash $PREFIX/bench/vm/bootstrap.sh status'
+gcloud compute ssh $INSTANCE --zone=$ZONE --command='bash $PREFIX/bench/vm/bootstrap.sh status'
 
 When status says "finished ok" (or FAILED), it prints the archive's name:
 
-gcloud compute scp INSTANCE:/opt/scrape-bench/out/<name printed by status> runs/ --zone=us-central1-a
+gcloud compute scp $INSTANCE:/opt/scrape-bench/out/<name printed by status> runs/ --zone=$ZONE
 uv run python -m harness.scrapeimport runs/<name>
 
-Delete the VM when the download is done.
+Stop the VM when the download is done; delete it after the last run.
 EOF

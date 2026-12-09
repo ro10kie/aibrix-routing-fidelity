@@ -560,6 +560,30 @@ def test_a_vm_string_in_a_profile_stops_the_import(tmp_path, repo, shares_fake):
               mutate=lambda s: (s / "m1-1d3b1b00" / "mem.pprof").write_bytes(profile_with("host my-instance-7")))
 
 
+def test_the_vm_name_scrape_bench_in_vm_strings_does_not_stop_a_real_layout(tmp_path, repo, shares_fake):
+    # The VM is named scrape-bench. If the owner lists that name in
+    # private/vm-strings.txt, the import still goes through: the profiles'
+    # /opt/scrape-bench/... paths are scrubbed before the scan, and no placed
+    # file names /opt/scrape-bench or run-scrape-bench.sh (bundle/SHA256SUMS,
+    # which does, stays in runs/).
+    (repo[0] / "private").mkdir()
+    (repo[0] / "private" / "vm-strings.txt").write_text("scrape-bench\n")
+    archive = make_archive(tmp_path, repo)
+    with tarfile.open(archive) as tar:
+        sums = tar.extractfile("rf-scrape-result/bundle/SHA256SUMS").read()
+    assert b"bench/run-scrape-bench.sh" in sums
+    do_import(repo, archive)
+    assert "m1-table.md" in placed(repo)
+
+
+def test_a_name_that_is_a_whole_string_of_a_profile_is_found(tmp_path):
+    # In the raw bytes the next string's key byte ("2") follows the name
+    # directly, which would hide it from a whole-word pattern.
+    prof = tmp_path / "cpu.pprof"
+    prof.write_bytes(profile_with("samples", "my-instance-7", "runtime.main"))
+    assert si.scan([prof], [("vm", si.whole_word("my-instance-7"))], tmp_path) == ["cpu.pprof:2: vm"]
+
+
 def test_an_identity_string_in_the_console_log_only_is_not_a_hit(tmp_path, repo, shares_fake):
     # console.log stays in runs/ and is never placed, so it is not scanned.
     make = make_archive(tmp_path, repo,

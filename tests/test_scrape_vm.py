@@ -50,6 +50,26 @@ SECRET = "zqxuser"
 STAMP = "20261209T000000Z"
 
 
+def varint(n):
+    """n as a protocol-buffer varint: 7 bits a byte, low bits first."""
+    out = b""
+    while n >= 0x80:
+        out += bytes([n & 0x7F | 0x80])
+        n >>= 7
+    return out + bytes([n])
+
+
+def pprof_strings(*strings):
+    """A gzipped profile holding only a string table (field 6), each string
+    behind its key byte and length, as in a real profile: no separator after
+    a string."""
+    body = b""
+    for x in strings:
+        b = x.encode()
+        body += bytes([6 << 3 | 2]) + varint(len(b)) + b
+    return gzip.compress(body)
+
+
 # ------------------------------------------------------------ bundle maker
 
 
@@ -135,6 +155,11 @@ def test_maker_m1_has_exactly_the_files_and_true_checksums(repo):
                       "measurements: m1\npayload: none\n")
     assert f"repository commit: {commit}" in res.stdout
     assert "bootstrap.sh m1" in res.stdout
+    # The printed commands name the VM that exists, scrape-bench, and say that
+    # it is stopped between runs and deleted after the last one.
+    assert "gcloud compute ssh scrape-bench --zone=us-central1-a --command=" in res.stdout
+    assert "INSTANCE" not in res.stdout and "default instance name" not in res.stdout
+    assert "Stop the VM when the download is done; delete it after the last run." in res.stdout
 
 
 def test_maker_m2_with_a_payload(repo):
@@ -279,7 +304,7 @@ def test_helpers():
 
 def test_privacy_scan_finds_a_planted_user_and_reports_only_the_kind(tmp_path):
     (tmp_path / "a.txt").write_text(f"one {SECRET} two\n")
-    (tmp_path / "cpu.pprof").write_bytes(gzip.compress(f"\x00/opt/{SECRET}/bin\x00".encode()))
+    (tmp_path / "cpu.pprof").write_bytes(pprof_strings("", f"/opt/{SECRET}/bin", "x"))
     (tmp_path / "clean.txt").write_text("nothing here\n")
     (tmp_path / "empty.pprof").write_bytes(b"")
     res = sh(
@@ -302,14 +327,14 @@ def test_privacy_scan_finds_a_planted_user_and_reports_only_the_kind(tmp_path):
 
 def test_privacy_scan_matches_names_as_whole_words(tmp_path):
     (tmp_path / "raw.txt").write_text("BenchmarkPodMetricsScrape scrape_benchmark scrapes\n")
-    res = sh('add_identity user word scrape\nrc=0; privacy_scan "$T/raw.txt" || rc=$?; echo "rc=$rc"',
+    res = sh('add_identity user word scrape\nSCAN_DIR="$T/scan"\nrc=0; privacy_scan "$T/raw.txt" || rc=$?; echo "rc=$rc"',
              T=tmp_path)
     assert res.stdout.strip() == "rc=0"
 
 
 def test_privacy_scan_matches_the_home_as_a_fixed_string(tmp_path):
     (tmp_path / "f.txt").write_text(f"x/home/{SECRET}/go/y\n")
-    res = sh(f'add_identity home fixed /home/{SECRET}\nrc=0; privacy_scan "$T/f.txt" || rc=$?; echo "rc=$rc"',
+    res = sh(f'add_identity home fixed /home/{SECRET}\nSCAN_DIR="$T/scan"\nrc=0; privacy_scan "$T/f.txt" || rc=$?; echo "rc=$rc"',
              T=tmp_path)
     assert "FOUND home in" in res.stdout and "rc=1" in res.stdout
 
@@ -324,24 +349,26 @@ def test_identity_check_stops_before_timed_work(tmp_path):
     assert "clean rc=0" in res.stdout
     assert "hit rc=2" in res.stdout
     assert "identity check: FOUND user in" in res.stderr
-    assert "default instance name" in res.stderr
+    assert "Keep the VM" in res.stderr
     assert SECRET not in res.stdout + res.stderr
 
 
 # ------------------------------------------------------- finish and pack
 
 
-def run_finish(tmp_path, setup, code, step, payload=""):
-    """Calls finish on a fabricated run directory and returns (result, RF)."""
-    rf = tmp_path / "rf"
+def run_finish(tmp_path, setup, code, step, payload="", rf_rel="rf", ids=None):
+    """Calls finish on a fabricated run directory and returns (result, RF).
+    RF is $T/<rf_rel>; `ids` are bash lines that add the identity strings
+    (default: the user SECRET)."""
+    rf = tmp_path / rf_rel
     run = rf / "runs" / f"{STAMP}-m1"
     script = (
-        'RF="$T/rf"; RUN="$RF/runs/' + STAMP + '-m1"; M=m1; STAGE="$RUN/rf-scrape-result"\n'
+        f'RF="$T/{rf_rel}"; RUN="$RF/runs/' + STAMP + '-m1"; M=m1; STAGE="$RUN/rf-scrape-result"\n'
         'mkdir -p "$STAGE"; STARTED=2026-12-09T00:00:00Z; HARNESS_COMMIT=' + "a" * 40 + '\n'
         f'STEP={step}; PAYLOAD="{payload}"\n'
         'echo "console line" > "$RUN/console.log"\n'
         'echo "2026-12-09T00:00:00Z lock" > "$STAGE/steps.txt"\n'
-        f'add_identity user word {SECRET}; IDS_LOADED=1\n'
+        + (ids if ids is not None else f'add_identity user word {SECRET}') + '; IDS_LOADED=1\n'
         + setup +
         f'\nfinish {code}\n'
     )
@@ -468,7 +495,8 @@ def test_finish_ok_with_a_console_only_hit_is_not_a_failure(tmp_path):
 
 def test_finish_ok_with_a_hit_in_a_result_file_fails(tmp_path):
     setup = ('mkdir -p "$STAGE/m1-20865462"\n'
-             f'printf "x\\0/home/{SECRET}/y" | gzip -n > "$STAGE/m1-20865462/cpu.pprof"\n')
+             'cp "$T/cpu.pprof" "$STAGE/m1-20865462/cpu.pprof"\n')
+    (tmp_path / "cpu.pprof").write_bytes(pprof_strings("x", f"/home/{SECRET}/y"))
     res, rf, _ = run_finish(tmp_path, setup, 0, "done", payload="bench/testdata/metrics/payload-load.txt")
     assert res.returncode == 0, res.stderr
     name = f"rf-scrape-m1-payload-load-{STAMP}-FAILED.tar.gz"
@@ -478,6 +506,218 @@ def test_finish_ok_with_a_hit_in_a_result_file_fails(tmp_path):
     assert "privacy: FOUND user in m1-20865462/cpu.pprof\n" in status
     assert SECRET not in status + res.stdout + res.stderr
     assert "FAILED in the privacy scan" in res.stdout
+
+
+# ----------------------------------- masking this run's own names (scrape-bench)
+
+# The VM is named scrape-bench: its host name and instance name are both
+# "scrape-bench", a whole word inside /opt/scrape-bench/... and
+# run-scrape-bench.sh. The scan masks those (our own names) in a copy first.
+VM_IDS = "add_identity host word scrape-bench; add_identity instance-name word scrape-bench"
+# A binary path as Go writes it into a profile's mapping, under the default RF.
+BIN_PATH = f"/opt/scrape-bench/runs/{STAMP}-m1/work/bin/cache-1d3b1b00.test"
+
+
+
+
+def scan_files(tmp_path, names, ids=VM_IDS):
+    """privacy_scan over files in tmp_path, with RF at its default
+    (/opt/scrape-bench). Returns (stdout lines, rc)."""
+    res = sh(ids + '\nSCAN_DIR="$T/scan"; cd "$T"\nrc=0; privacy_scan ' + " ".join(names)
+             + ' || rc=$?; echo "rc=$rc"', T=tmp_path)
+    assert res.returncode == 0, res.stderr
+    lines = res.stdout.splitlines()
+    return lines[:-1], lines[-1]
+
+
+def write_own_names(tmp_path):
+    """Files that name only our own paths and names, as a real run writes them."""
+    (tmp_path / "SHA256SUMS").write_text(
+        "a" * 64 + "  bench/vm/bootstrap.sh\n" + "b" * 64 + "  bench/run-scrape-bench.sh\n")
+    (tmp_path / "console.log").write_text(
+        "== 12:00:00Z lock\n"
+        f"stop: only 3 GB free in /opt/scrape-bench; the run needs at least 5 GB\n"
+        f"Look at /opt/scrape-bench/runs/latest/console.log\n"
+        f"open {BIN_PATH}: no such file\n"
+        "bash rf-scrape-bundle/bench/vm/bootstrap.sh status\n"
+        f"finished ok: /opt/scrape-bench/out/rf-scrape-m1-{STAMP}.tar.gz\n"
+        f"  gcloud compute scp scrape-bench:/opt/scrape-bench/out/rf-scrape-m1-payload-load-{STAMP}-FAILED.tar.gz\n")
+    (tmp_path / "cpu.pprof").write_bytes(pprof_strings("samples", "count", BIN_PATH, "abc123/def456",
+                                                       "pkg/cache.(*Store).worker"))
+
+
+def test_own_paths_and_names_do_not_match_a_vm_named_scrape_bench(tmp_path):
+    # Without the masking each of these files would be a hit for host and
+    # instance-name. The scrape-bench in "scp scrape-bench:" is masked too: it
+    # is a printed command of bootstrap.sh (INSTANCE_HINT), which only reaches
+    # console.log.
+    write_own_names(tmp_path)
+    (tmp_path / "console.log").write_text(
+        (tmp_path / "console.log").read_text().replace("scp scrape-bench:", "scp "))
+    found, rc = scan_files(tmp_path, ["SHA256SUMS", "console.log", "cpu.pprof"])
+    assert (found, rc) == ([], "rc=0")
+
+
+def test_another_name_next_to_own_names_is_still_found(tmp_path):
+    # A personal instance name (alice-vm) planted in a result file and in a
+    # profile, right next to masked paths, is found; the masked paths around
+    # it hide nothing.
+    write_own_names(tmp_path)
+    (tmp_path / "meta.txt").write_text(f"binary: {BIN_PATH} built on alice-vm\n")
+    (tmp_path / "mem.pprof").write_bytes(pprof_strings(BIN_PATH, "alice-vm", "/opt/scrape-bench/go/x.go"))
+    found, rc = scan_files(tmp_path, ["meta.txt", "mem.pprof", "SHA256SUMS"],
+                           ids=VM_IDS + "; add_identity user word alice-vm")
+    assert rc == "rc=1"
+    assert found == ["FOUND user in meta.txt", "FOUND user in mem.pprof"]
+
+
+def test_scrape_bench_written_by_the_machine_is_still_found(tmp_path):
+    # The machine's own text naming its host: not one of our literals, so it
+    # is searched and found, in text and in a profile.
+    (tmp_path / "meta.txt").write_text("machine: x\nhostname scrape-bench\n")
+    (tmp_path / "log.txt").write_text("sudo: unable to resolve host scrape-bench: Name or service not known\n")
+    (tmp_path / "cpu.pprof").write_bytes(pprof_strings(BIN_PATH, "scrape-bench"))
+    found, rc = scan_files(tmp_path, ["meta.txt", "log.txt", "cpu.pprof"])
+    assert rc == "rc=1"
+    assert found == ["FOUND host in meta.txt", "FOUND instance-name in meta.txt",
+                     "FOUND host in log.txt", "FOUND instance-name in log.txt",
+                     "FOUND host in cpu.pprof", "FOUND instance-name in cpu.pprof"]
+
+
+def mask(tmp_path, data: bytes, kind="") -> bytes:
+    """mask_own_text on `data`, with RF at its default (/opt/scrape-bench)."""
+    f = tmp_path / "in"
+    f.write_bytes(data)
+    res = subprocess.run(["bash", "-c", 'source "$BOOT"; mask_own_text "$F" $KIND'],
+                         env={**os.environ, "BOOT": str(BOOT), "F": str(f), "KIND": kind}, capture_output=True)
+    assert res.returncode == 0, res.stderr
+    return res.stdout
+
+
+def test_mask_own_text_masks_only_our_literals(tmp_path):
+    text = (f"a {BIN_PATH}: b\n"
+            "in /opt/scrape-bench.\n"                  # a sentence's dot is not part of the name
+            "/opt/scrape-bench-alice /opt/scrape-bench.us x/opt/scrape-benchy\n"  # not our names
+            "bench/run-scrape-bench.sh rf-scrape-bundle/bench/vm/bootstrap.sh bootstrap.sh2 xcommon.sh\n"
+            f"rf-scrape-bundle.tar.gz .partial-rf-scrape-m2-{STAMP}.tar.gz rf-scrape-m3-{STAMP}.tar.gz\n")
+    assert mask(tmp_path, text.encode()).decode() == (
+        "a #: b\n"
+        "in #.\n"
+        "/opt/scrape-bench-alice /opt/scrape-bench.us x/opt/scrape-benchy\n"
+        "# #/# bootstrap.sh2 xcommon.sh\n"
+        f"# .partial-# rf-scrape-m3-{STAMP}.tar.gz\n")
+
+
+def test_mask_own_text_stops_a_path_before_a_part_that_leaves_rf(tmp_path):
+    # "/opt/scrape-bench/x/../home/alice" is not under RF: only the part
+    # before ".." is masked, so the home directory stays to be found.
+    text = "a /opt/scrape-bench/x/../home/alice b /opt/scrape-bench/..x/y.. c\n"
+    assert mask(tmp_path, text.encode()).decode() == "a #/../home/alice b # c\n"
+
+
+def test_mask_own_text_fails_without_a_work_directory(tmp_path):
+    # An empty RF would mask every absolute path; it is an error instead.
+    (tmp_path / "in").write_text("/home/alice\n")
+    res = sh('RF=""; rc=0; mask_own_text "$T/in" > /dev/null 2>&1 || rc=$?; echo "rc=$rc"', T=tmp_path)
+    assert res.stdout.strip() != "rc=0"
+
+
+def test_mask_own_text_in_binary_data_does_not_run_into_the_next_string(tmp_path):
+    # In binary data (a NUL byte: a test binary) a path may be followed
+    # directly by other text. Only the binary's own path (a fixed pattern) is
+    # masked whole; another path under RF keeps all but /opt/scrape-bench, so
+    # a home directory right behind it is still there to be found.
+    data = (b"\x00" + BIN_PATH.encode() + b"2Sabc/def"
+            + b"\x00/opt/scrape-bench/go/src/x.go2\x0b/home/alice\x00")
+    assert mask(tmp_path, data) == b"\x00#2Sabc/def\x00#/go/src/x.go2\x0b/home/alice\x00"
+
+
+def test_a_profile_is_read_as_its_string_table_one_string_per_line(tmp_path):
+    # Field 6 strings, one per line, masked; other fields (here a number in
+    # field 9 and a submessage in field 3) are left out: they hold no text.
+    body = (bytes([9 << 3 | 0, 0x96, 0x01]) + bytes([3 << 3 | 2, 2, 8, 1])
+            + gzip.decompress(pprof_strings("", BIN_PATH, "alice-vm", "x")))
+    assert mask(tmp_path, body, "profile") == b"\n#\nalice-vm\nx\n"
+
+
+@pytest.mark.parametrize("body", [bytes([6 << 3 | 2, 9]) + b"abc",       # a field longer than the file
+                                  bytes([6 << 3 | 2, 0x80]),               # a number cut off
+                                  bytes([6 << 3 | 3])])                    # a wire type a profile has not
+def test_a_profile_that_cannot_be_parsed_is_an_error(tmp_path, body):
+    (tmp_path / "cpu.pprof").write_bytes(gzip.compress(body))
+    res = sh('add_identity user word abcd; SCAN_DIR="$T/scan"; rc=0; privacy_scan "$T/cpu.pprof" || rc=$?; echo "rc=$rc"',
+             T=tmp_path)
+    assert res.stdout.splitlines() == [f"ERROR reading {tmp_path}/cpu.pprof", "rc=2"]
+
+
+def test_mask_own_text_fails_on_a_missing_file(tmp_path):
+    res = sh('rc=0; mask_own_text "$T/nosuch" > /dev/null 2>&1 || rc=$?; echo "rc=$rc"', T=tmp_path)
+    assert res.stdout.strip() != "rc=0"
+    found = sh('add_identity user word abcd; SCAN_DIR="$T/scan"; rc=0; privacy_scan "$T/nosuch" || rc=$?; echo "rc=$rc"',
+               T=tmp_path)
+    assert found.stdout.splitlines() == [f"ERROR reading {tmp_path}/nosuch", "rc=2"]
+
+
+def test_identity_check_passes_on_own_paths_with_a_vm_named_scrape_bench(tmp_path):
+    # A test binary (NUL bytes) and machine files; the binary names its own
+    # path, as an unstripped binary may.
+    (tmp_path / "cache.test").write_bytes(b"\x7fELF\x00" + BIN_PATH.encode() + b"\x00go1.22.6\x00")
+    (tmp_path / "machine.txt").write_text("machine: Intel(R) Xeon(R) CPU @ 2.60GHz\n")
+    script = ('load_identity() { ID_KIND=(host instance-name); ID_MODE=(word word); '
+              'ID_VALUE=(scrape-bench scrape-bench); IDS_LOADED=1; }\n'
+              'rc=0; (identity_check "$T/cache.test" "$T/machine.txt") || rc=$?; echo "rc=$rc"\n')
+    res = sh(script, T=tmp_path)
+    assert res.stdout.splitlines()[-1] == "rc=0", res.stderr
+    assert "identity check: ok (2 files; skipped: none; masked first: /opt/scrape-bench and every path under it;" \
+        in res.stdout
+
+
+def test_finish_with_a_vm_named_scrape_bench_is_ok_and_packs_the_files_unchanged(tmp_path):
+    # The whole finish step, with RF ending in /opt/scrape-bench (a temporary
+    # copy of the real layout): result files and a profile name the run's own
+    # paths, bundle/SHA256SUMS names run-scrape-bench.sh. The run is ok, and
+    # the archive holds the files exactly as written: the masking works on a
+    # copy only.
+    rf_rel = "opt/scrape-bench"
+    run = tmp_path / rf_rel / "runs" / f"{STAMP}-m1"
+    bin_path = f"{run}/work/bin/cache-1d3b1b00.test"
+    cpu = pprof_strings("samples", bin_path, "abc/def")
+    meta = f"measurement: M1\nlog: {run}/work/build-1d3b1b00.log\n".encode()
+    sums = ("c" * 64 + "  bench/run-scrape-bench.sh\n").encode()
+    setup = ('mkdir -p "$STAGE/m1-1d3b1b00" "$STAGE/bundle"\n'
+             'cp "$T/cpu.pprof" "$T/meta.txt" "$STAGE/m1-1d3b1b00/"\n'
+             'cp "$T/SHA256SUMS" "$STAGE/bundle/SHA256SUMS"\n'
+             'echo "Look at $RF/runs/latest/console.log" >> "$RUN/console.log"\n')
+    (tmp_path / "cpu.pprof").write_bytes(cpu)
+    (tmp_path / "meta.txt").write_bytes(meta)
+    (tmp_path / "SHA256SUMS").write_bytes(sums)
+    res, rf, _ = run_finish(tmp_path, setup, 0, "done", rf_rel=rf_rel, ids=VM_IDS)
+    assert res.returncode == 0, res.stderr
+    name = f"rf-scrape-m1-{STAMP}.tar.gz"
+    assert archives(rf) == [name]
+    files = check_sums(rf / "out" / name)
+    status = files["rf-scrape-result/STATUS"].decode()
+    assert "status: ok\n" in status
+    assert "privacy: ok\n" in status
+    assert "console privacy: ok\n" in status
+    assert f"privacy masked before the search (this run's own names): {rf} and every path under it; " \
+           "bench/run-scrape-bench.sh " in status
+    assert files["rf-scrape-result/m1-1d3b1b00/cpu.pprof"] == cpu
+    assert files["rf-scrape-result/m1-1d3b1b00/meta.txt"] == meta
+    assert files["rf-scrape-result/bundle/SHA256SUMS"] == sums
+    assert not (run / "scan").exists()
+
+
+def test_finish_with_a_vm_named_scrape_bench_still_fails_on_its_name_in_a_result(tmp_path):
+    setup = ('mkdir -p "$STAGE/m1-1d3b1b00"\n'
+             'echo "hostname scrape-bench" > "$STAGE/m1-1d3b1b00/meta.txt"\n')
+    res, rf, _ = run_finish(tmp_path, setup, 0, "done", rf_rel="opt/scrape-bench", ids=VM_IDS)
+    assert res.returncode == 0, res.stderr
+    name = f"rf-scrape-m1-{STAMP}-FAILED.tar.gz"
+    assert archives(rf) == [name]
+    status = check_sums(rf / "out" / name)["rf-scrape-result/STATUS"].decode()
+    assert "privacy: FOUND host in m1-1d3b1b00/meta.txt\nprivacy: FOUND instance-name in m1-1d3b1b00/meta.txt\n" \
+        in status
 
 
 # ------------------------------------------------------------- status
@@ -535,7 +775,8 @@ def test_status_finished_ok(tmp_path):
                   f"status: ok\nstep: done\nexit: 0 (done)\nprivacy: ok\narchive: {name}\n", name)
     out = status_of(tmp_path).stdout
     assert out.startswith(f"finished ok: {rf}/out/{name}\n")
-    assert f"gcloud compute scp <your instance>:{rf}/out/{name} runs/" in out
+    assert f"gcloud compute scp scrape-bench:{rf}/out/{name} runs/ --zone=us-central1-a" in out
+    assert "Stop the VM when the download is done; delete it after the last run." in out
 
 
 def test_status_failed(tmp_path):
@@ -784,62 +1025,6 @@ cat "$STAGE/machine.txt"
     lines = res.stdout.splitlines()
     assert [ln.split(": ", 1)[0] for ln in lines] == ["machine", "os", "kernel", "gce", "apt units"]
     assert lines[-1] == "apt units: stopped for this boot (apt-daily.timer stop exit 0, now inactive)"
-
-
-def check_gce_with(tmp_path, kind, value, run):
-    """Calls check_gce with one identity string (kind, whole-word match) and
-    RUN set to `run`. Returns the result; the last stdout line is the exit
-    code of check_gce and STOP_REASON."""
-    script = CHECK_GCE_STANDINS + f'''
-load_identity() {{ ID_KIND=({kind}); ID_MODE=(word); ID_VALUE=("$V"); IDS_LOADED=1; }}
-RUN="$R"
-rc=0; (check_gce; echo "never") > "$T/out.txt" || rc=$?
-echo "rc=$rc"
-'''
-    res = sh(script, T=tmp_path, V=value, R=run)
-    res.check_out = (tmp_path / "out.txt").read_text()
-    return res
-
-
-def test_check_gce_stops_if_an_instance_name_occurs_in_the_run_paths(tmp_path):
-    # The VM is named "scrape-bench": a whole word inside /opt/scrape-bench/...,
-    # the path Go writes into cpu.pprof and mem.pprof. The runners' early check
-    # does not see that path (the binaries are built with -trimpath), so
-    # check_gce must stop here, before anything is timed.
-    res = check_gce_with(tmp_path, "instance-name", "scrape-bench", f"/opt/scrape-bench/runs/{STAMP}-m1")
-    assert res.stdout.splitlines()[-1] == "rc=2"
-    assert "never" not in res.check_out
-    assert "run paths: FOUND instance-name" in res.stderr
-    assert "default instance name" in res.stderr
-
-
-def test_check_gce_stops_if_an_identity_occurs_only_in_the_run_directory(tmp_path):
-    # A planted host name in the run directory (not in /opt/scrape-bench) is
-    # found too. Neither the path nor the string is printed.
-    run = tmp_path / SECRET / "runs" / f"{STAMP}-m1"
-    res = check_gce_with(tmp_path, "host", SECRET, run)
-    assert res.stdout.splitlines()[-1] == "rc=2"
-    assert "run paths: FOUND host" in res.stderr
-    assert SECRET not in res.stdout + res.stderr + res.check_out
-
-
-def test_check_gce_passes_when_no_identity_occurs_in_the_run_paths(tmp_path):
-    # GCP's default instance name, and words of the path as parts of longer
-    # words, are not hits: "runs" in "reruns" is not a whole word.
-    res = check_gce_with(tmp_path, "instance-name", "instance-20261209-000000", f"/opt/scrape-bench/runs/{STAMP}-m1")
-    assert res.stdout.splitlines()[-1] == "rc=0", res.stderr
-    assert "run paths: no identity string" in res.check_out
-    res = check_gce_with(tmp_path, "user", "reruns", f"/opt/scrape-bench/runs/{STAMP}-m1")
-    assert res.stdout.splitlines()[-1] == "rc=0", res.stderr
-
-
-@pytest.mark.parametrize("value", ["bin", "work", "1d3b1b00", "fake-engine"])
-def test_check_gce_scans_the_binary_paths_of_both_runners(tmp_path, value):
-    # Words that occur only in the binary paths: M1's $RUN/work/bin/cache-<c8>.test
-    # (pin and main) and M2's $RUN/work/m2/bin/{cache.test,fake-engine}.
-    res = check_gce_with(tmp_path, "project-id", value, tmp_path / "r" / f"{STAMP}-m1")
-    assert res.stdout.splitlines()[-1] == "rc=2"
-    assert "run paths: FOUND project-id" in res.stderr
 
 
 def test_the_child_stops_the_apt_units_right_after_check_machine(tmp_path, bundle_dir):

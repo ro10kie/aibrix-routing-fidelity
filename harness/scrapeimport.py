@@ -32,7 +32,8 @@ of step 7 and the placing.
 Exit status (as on the machine): 0 done; 1 another failure; 2 a check of the
 input or a precondition failed; 3 fewer than MIN_FOCUS_SAMPLES samples under
 the focus, or pprof's count differs from Python's; 4 a share disagrees with
-pprof's report.
+pprof's report, or a sample's stack reaches the profiler's depth limit (see
+harness/scrapebench.py, "Cut stacks").
 
 The go, pprof, benchstat and AIBrix-export calls all go through one function,
 `run_command`, which the tests replace, so the tests need no Go.
@@ -405,8 +406,9 @@ def make_reports(run: Path, commit: str, src: Path, run_cmd=run_command) -> None
 
 def shares(run: Path) -> None:
     """write_shares checks the floor (MIN_FOCUS_SAMPLES, exit 3), pprof's count
-    in floor.txt against Python's (exit 3) and the shares against pprof's
-    focus reports (exit 4), and writes shares.json only if all pass."""
+    in floor.txt against Python's (exit 3), the shares against pprof's
+    focus reports and each stack's depth against the profiler's limit
+    (exit 4), and writes shares.json only if all pass."""
     code = scrapebench.write_shares(run)
     if code:
         raise Stop(code if code in (3, 4) else 1, f"{run.name}: the share step exited with {code}")
@@ -502,14 +504,42 @@ def identity_patterns(repo: Path) -> list[tuple[str, re.Pattern]]:
     return patterns
 
 
+def profile_strings(raw: bytes) -> bytes:
+    """The string table (field 6) of a decompressed profile, one string per
+    line. All of a profile's text is there; its other fields hold numbers.
+    In the raw bytes every string is followed directly by the next one's key
+    byte, "2" (field 6, wire type 2), a digit, so a whole-word pattern would
+    miss a name that is a string of its own. bench/vm/bootstrap.sh
+    (mask_own_text) reads profiles the same way."""
+    strings, i = [], 0
+    while i < len(raw):
+        key, i = pprofscrub._varint(raw, i)
+        field, wire = key >> 3, key & 7
+        if wire == 0:
+            _, i = pprofscrub._varint(raw, i)
+        elif wire == 1:
+            i += 8
+        elif wire == 5:
+            i += 4
+        elif wire == 2:
+            n, i = pprofscrub._varint(raw, i)
+            if field == pprofscrub.STRING_TABLE:
+                strings.append(raw[i:i + n])
+            i += n
+        else:
+            raise ValueError(f"unsupported wire type {wire}")
+    return b"\n".join(strings)
+
+
 def scan(files: list[Path], patterns: list[tuple[str, re.Pattern]], root: Path) -> list[str]:
     """`file:line: pattern name` for every hit; never the matched text.
-    Profiles are read decompressed."""
+    Profiles are read decompressed, as their strings, one per line: line n
+    is string n - 1 of the table (string 0 is the empty string)."""
     hits = []
     for path in files:
         data = path.read_bytes()
         if path.suffix == ".pprof":
-            data = gzip.decompress(data)
+            data = profile_strings(gzip.decompress(data))
         for lineno, line in enumerate(data.decode("utf-8", "replace").split("\n"), 1):
             for name, rx in patterns:
                 if rx.search(line):
