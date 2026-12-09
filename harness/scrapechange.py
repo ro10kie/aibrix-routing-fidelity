@@ -85,7 +85,7 @@ from harness.cluster import parse_prometheus
 # defined once in harness.scrapebench. _meta reads a "key: value" line of
 # M1's meta.txt, as M1's own table does.
 from harness.scrapebench import (ITEM_NAMES, ITEM_THRESHOLD, MAIN, TOGETHER_THRESHOLD, _meta, exceeds, pct_text,
-                                 reaches, share)
+                                 bound_text, reaches, share)
 from harness.scrapeimport import whole_word
 
 PHASES = ("idle", "load")
@@ -483,7 +483,9 @@ def m1_shares(m1_dir: Path, payload_sha: str, commit: str = MAIN) -> dict:
     - focus_total: everything under the worker's focus;
     - parse: the part under parseFamilies (the parsing group);
     - together: the union of the items 1, 2 and 4 that this run lists;
-    - parsing_and_listed: the part under both parseFamilies and a listed item.
+    - parsing_and_listed: the part under both parseFamilies and a listed item;
+    - cut: c of amendment E3, the value of the possibly cut samples outside the
+      focus; every share above may be off by up to cut / focus_total.
 
     and "listed", the items that run lists. Refuses unless the run is at
     `commit`, its payload has the sha256 of payload-load.txt, and it is a
@@ -508,7 +510,10 @@ def m1_shares(m1_dir: Path, payload_sha: str, commit: str = MAIN) -> dict:
         out[measure] = {"focus_total": s[key]["focus_total"],
                         "parse": s[key]["groups"]["parsing"]["value"],
                         "together": s["together"][key]["value"],
-                        "parsing_and_listed": s["parsing_and_listed"][key]}
+                        "parsing_and_listed": s["parsing_and_listed"][key],
+                        # Amendment E3: c, the value of the samples that may
+                        # have lost the worker's frame, over the focus.
+                        "cut": s["cut_stacks"][key]["value"]}
     return out
 
 
@@ -542,6 +547,19 @@ def _usable(c: dict) -> str:
     return f"**not usable for the estimate** ({figure}, more than {DROPPED_LIMIT} %)"
 
 
+def cut_stacks_line(m1: dict) -> str:
+    """M1's bound for stacks cut by the profiler (amendment E3), printed next
+    to the parse share M4 takes from M1. M4's verdicts are not judged again
+    with it: the estimate moves with the engine's load by far more than the
+    bound, which is at most a tenth of a point in a run that passed M1."""
+    parts = [f"{label} c = {m1[key]['cut']:,} of {m1[key]['focus_total']:,}, at most "
+             f"{bound_text(m1[key]['cut'], m1[key]['focus_total'])} points"
+             for key, label in (("cpu", "CPU samples:"), ("bytes", "allocated bytes:"))]
+    return ("M1's bound for stacks cut by the profiler (amendment E3), on the parse share above: "
+            + "; ".join(parts) + ". M4's verdicts are not judged again for cut stacks: the estimate "
+            "moves with the load by far more than a tenth of a point.")
+
+
 def estimate_lines(m1: dict | None, ctx: dict, shares: dict, commit: str) -> list[str]:
     """The item 3 estimate and "together" (amendment E2, 3(a), 3(d) and 4).
 
@@ -573,7 +591,7 @@ def estimate_lines(m1: dict | None, ctx: dict, shares: dict, commit: str) -> lis
     estimate = None  # measure -> Fraction, when the load phase is usable
     if not load["usable"]:
         lines += [f"The load phase is not usable for the estimate: {_usable(load)}. No estimate is made, "
-                  "and item 3 is not listed.", ""]
+                  "and item 3 is not listed.", "", cut_stacks_line(m1), ""]
     else:
         lines += [f"Load phase: the unchanged share of the read bytes is {_pct(shares['load']['ratio'])} "
                   f"(ratio of sums, which enters the estimate) at {rate} finished requests a second; "
@@ -596,6 +614,7 @@ def estimate_lines(m1: dict | None, ctx: dict, shares: dict, commit: str) -> lis
             ok = reaches(estimate[key], ITEM_THRESHOLD)
             lines.append(f"| {label} | {_pct(parse)} | {_pct(estimate[key])} | {idle} | {median} | {floor} | "
                          f"{rate} | {'yes' if ok else 'no'} |")
+        lines += ["", cut_stacks_line(m1)]
         listed3 = any(reaches(x, ITEM_THRESHOLD) for x in estimate.values())
         lines += ["", f"Item 3 is listed by its estimate (S-F (b), {ITEM_THRESHOLD} % on either measure, "
                   f"judged on the load column as printed): {'yes' if listed3 else 'no'}.", ""]

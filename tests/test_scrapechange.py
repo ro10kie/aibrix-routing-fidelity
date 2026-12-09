@@ -198,11 +198,11 @@ def test_response_summary_is_nearest_rank():
 # --- M1's parse share ---------------------------------------------------------------------
 
 def m1_run(path, commit=MAIN, sha="ab" * 32, done=True, shares=True, cpu=(6000, 10000), mem=(4000, 10000),
-           listed=(), together=(0, 0), overlap=(0, 0)):
+           listed=(), together=(0, 0), overlap=(0, 0), cut=(0, 0)):
     """An M1 run directory with meta.txt and shares.json. cpu and mem are
     (parseFamilies, everything under the focus) as integer counts; together
     is the union of the listed items per measure; overlap is the value under
-    both parseFamilies and a listed item."""
+    both parseFamilies and a listed item; cut is c of amendment E3."""
     path.mkdir(parents=True)
     meta = [f"measurement: M1, docs/design.md 5.17",
             f"aibrix: {commit}, fetched from https://github.com/vllm-project/aibrix.git (depth 1), exported with git archive",
@@ -215,7 +215,8 @@ def m1_run(path, commit=MAIN, sha="ab" * 32, done=True, shares=True, cpu=(6000, 
              "alloc_space": {"focus_total": mem[1], "groups": {"parsing": {"value": mem[0]}}},
              "listed": list(listed),
              "together": {"cpu": {"value": together[0]}, "alloc_space": {"value": together[1]}},
-             "parsing_and_listed": {"cpu": overlap[0], "alloc_space": overlap[1]}}
+             "parsing_and_listed": {"cpu": overlap[0], "alloc_space": overlap[1]},
+             "cut_stacks": {"cpu": {"value": cut[0]}, "alloc_space": {"value": cut[1]}}}
         (path / "shares.json").write_text(json.dumps(s))
     return path
 
@@ -224,8 +225,8 @@ def test_m1_shares_returns_integer_counts_for_cpu_and_bytes(tmp_path):
     run = m1_run(tmp_path / "m1", listed=["item1"], together=(900, 800), overlap=(0, 3))
     assert sc.m1_shares(run, "ab" * 32) == {
         "listed": ["item1"],
-        "cpu": {"focus_total": 10000, "parse": 6000, "together": 900, "parsing_and_listed": 0},
-        "bytes": {"focus_total": 10000, "parse": 4000, "together": 800, "parsing_and_listed": 3}}
+        "cpu": {"focus_total": 10000, "parse": 6000, "together": 900, "parsing_and_listed": 0, "cut": 0},
+        "bytes": {"focus_total": 10000, "parse": 4000, "together": 800, "parsing_and_listed": 3, "cut": 0}}
 
 
 @pytest.mark.parametrize("kw", [{"commit": "1d3b1b005a06f3c548f672aee8a400a1054dbc0d"}, {"sha": "cd" * 32},
@@ -451,6 +452,9 @@ def test_table_estimates_from_cpu_and_bytes_judged_as_printed(tmp_path, monkeypa
     # Listed if either measure reaches 5 %.
     assert "judged on the load column as printed): yes." in text
     assert "Waits for M1" not in text
+    # Amendment E3: M1's bound is printed next to the parse share it gives.
+    assert "M1's bound for stacks cut by the profiler (amendment E3), on the parse share above: CPU samples: c = 0" in text
+    assert "not judged again for cut stacks" in text
 
 
 def test_table_lists_item_3_only_if_a_measure_reaches(tmp_path, monkeypatch):
@@ -490,3 +494,14 @@ def test_an_unusable_idle_phase_is_marked_in_the_estimate(tmp_path, monkeypatch)
     cpu_row = next(line for line in text.splitlines() if line.startswith("| of the worker's CPU samples"))
     assert cpu_row == ("| of the worker's CPU samples | 54.5 % | 5.0 % | not usable | 5.0 % | 5.0 % | 20.00 "
                        "| yes |")
+
+
+def test_the_estimate_prints_m1s_cut_stack_bound_and_does_not_judge_again():
+    # Amendment E3: M4 prints M1's bound next to the parse share it takes from
+    # M1, and says its verdicts are not judged again for cut stacks.
+    m1 = {"listed": [], "cpu": {"focus_total": 8000, "parse": 4000, "together": 0, "parsing_and_listed": 0, "cut": 8},
+          "bytes": {"focus_total": 10000, "parse": 5000, "together": 0, "parsing_and_listed": 0, "cut": 0}}
+    line = sc.cut_stacks_line(m1)
+    assert "CPU samples: c = 8 of 8,000, at most 0.1 points" in line
+    assert "allocated bytes: c = 0 of 10,000, at most 0.0 points" in line
+    assert "not judged again for cut stacks" in line
