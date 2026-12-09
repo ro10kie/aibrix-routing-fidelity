@@ -39,11 +39,11 @@ M1 of `docs/design.md`, section 5.17 (with amendments E1 to E3), ran once on the
 
 **Next**
 
-- M4's capture on the kind cluster, then M1 on the captured payload and item 3's estimate; M2. Each on its own go-ahead. What follows from this table is the owner's decision.
+- M4's capture on the kind cluster, then M1 on the captured payload and item 3's estimate; M2.
 
 ## 2026-12-09 — Measurement code for the scrape path: M1, M2 and M4
 
-The protocol of `docs/design.md`, section 5.17, now has code: M1 (one scrape), M2 (the refresh loop against the number of pods) and M4 (how much of a scrape changes). Nothing that counts has run. M1 and M2 run on a rented `linux/amd64` machine (amendment E1); M4's capture needs the kind cluster. Each run waits for its own go-ahead.
+The protocol of `docs/design.md`, section 5.17, now has code: M1 (one scrape), M2 (the refresh loop against the number of pods) and M4 (how much of a scrape changes). Nothing that counts has run. M1 and M2 run on a rented `linux/amd64` machine (amendment E1); M4's capture needs the kind cluster.
 
 **Failed attempt: M1's profile on the laptop**
 
@@ -98,7 +98,7 @@ The protocol of `docs/design.md`, section 5.17, now has code: M1 (one scrape), M
 **Next**
 
 - M1 at the pin and at main on the rented machine, then the import and the table here.
-- M2 and M4's capture, each on its own go-ahead.
+- M2 and M4's capture.
 
 ## 2026-12-09 — The optimisation item moves to the metric scrape path
 
