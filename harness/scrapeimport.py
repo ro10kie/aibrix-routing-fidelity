@@ -1,0 +1,628 @@
+"""Import the archive of an M1 or M2 run on the rented machine
+(docs/design.md, section 5.17): check it, make the reports on the laptop, and
+place the run under results/scrape/.
+
+The machine (bench/vm/bootstrap.sh) packs one archive, `rf-scrape-result/...`.
+This script, run from the repository root on the laptop:
+
+1. Checks the archive before anything is written: only regular files and
+   directories, all under `rf-scrape-result/`, no absolute names, no `..`,
+   at most MAX_BYTES in total.
+2. Extracts it into a new directory `runs/scrape-import-<archive stem>/`.
+3. Checks that `SHA256SUMS` matches every file, that `STATUS` says ok, that
+   the bundle the machine ran is a commit of this repository with the same
+   files, the layout, and each run's `meta.txt`.
+4. Rewrites the work directory `/opt/scrape-bench/` in the profiles to `<work>/`.
+5. Makes the pprof reports with go1.22.6's pprof (the toolchain that built the
+   binaries), with `-list` against exports of the two AIBrix commits.
+6. Computes the shares (harness/scrapebench.py), checks pprof's sample count
+   against Python's, runs benchstat, and writes the table.
+7. Scans every file to be placed for paths and names that must not be
+   committed, and only then copies the run directories, the table and the
+   comparison under results/scrape/. It commits nothing.
+
+`STATUS`, `console.log`, `steps.txt` and `tools.txt` stay in the staging
+directory under `runs/` (git-ignored); they are never placed.
+
+An M2 archive (bench/scrape/run-scrape-loop.sh) gets steps 1-3, its own file
+set and meta keys, no profiles, pprof reports, shares or benchstat, and then
+the table of harness/scrapeloop.py (`table.md` in its run directory), the scan
+of step 7 and the placing.
+
+Exit status (as on the machine): 0 done; 1 another failure; 2 a check of the
+input or a precondition failed; 3 fewer than MIN_FOCUS_SAMPLES samples under
+the focus, or pprof's count differs from Python's; 4 a share disagrees with
+pprof's report.
+
+The go, pprof, benchstat and AIBrix-export calls all go through one function,
+`run_command`, which the tests replace, so the tests need no Go.
+
+Usage: uv run python -m harness.scrapeimport runs/<archive>.tar.gz [--aibrix ../aibrix]
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime
+import getpass
+import gzip
+import hashlib
+import io
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import tarfile
+from pathlib import Path, PurePosixPath
+
+from harness import pprofscrub, scrapebench, scrapeloop
+
+# The two AIBrix commits, defined once in harness.scrapebench.
+PIN, MAIN = scrapebench.PIN, scrapebench.MAIN
+MODULE = "github.com/vllm-project/aibrix"
+# The toolchain that built the binaries on the machine; its pprof reads them.
+PPROF_TOOLCHAIN = "go1.22.6"
+# benchstat at a fixed version. Its go.mod needs go 1.26 or later, so it runs
+# with the laptop's own Go (GOTOOLCHAIN=local), not with go1.22.6.
+BENCHSTAT = "golang.org/x/perf/cmd/benchstat@v0.0.0-20261117185222-4febdb082b2c"
+BENCHSTAT_MIN_GO = (1, 26)
+# The functions the line-level reports show: the group functions of items 1,
+# 2 and 4, two functions section 5.17 names inside items 2 and 4, and the two
+# functions it names on their own.
+LIST = (r"pkg/metrics\.(GetHistogramValue|\(\*HistogramMetricValue\)\.GetPercentile"
+        r"|\(\*histogramCollector\)\.Set|buildMetricLabels|DefaultMetricLabels"
+        r"|orderedGaugeLabelValues|mergeEngineSeries|mergeFamilyEngines"
+        r"|defaultIncrementCounterMetric|\(\*EngineMetricsFetcher\)\.fetchTypedMetrics)$")
+
+PREFIX = "rf-scrape-result"
+MAX_BYTES = 200 * 2**20
+# The machine's work directory. Profiles name the test binary by its path.
+WORK_DIR = "/opt/scrape-bench/"
+WORK_REPLACEMENT = "<work>/"
+
+# What the archive holds at its top, besides the run directories. tools.txt is
+# allowed but not required: the machine writes it only when it installed
+# packages.
+TOP_FILES = {"STATUS", "SHA256SUMS", "steps.txt", "console.log", "machine.txt", "lscpu.txt"}
+TOP_OPTIONAL = {"tools.txt"}
+BUNDLE_FILES = {"BUNDLE", "SHA256SUMS"}
+# What one M1 run directory holds (bench/run-scrape-bench.sh).
+RUN_FILES = {"meta.txt", "lscpu.txt", "raw.txt", "startup-log.txt", "bench-profile.txt",
+             "profile-stderr.txt", "floor.txt", "cpu.pprof", "mem.pprof"}
+# What one M2 run directory holds (bench/scrape/run-scrape-loop.sh);
+# engine-log.txt is normally empty.
+RUN_FILES_M2 = {"meta.txt", "lscpu.txt", "raw.jsonl", "startup-log.txt", "engine-log.txt"}
+# Keys every meta.txt has exactly once (docs/design.md 5.17's fixed keys).
+COMMON_META_KEYS = ("measurement", "aibrix", "harness", "payload", "go", "binary", "machine", "os",
+                    "kernel", "gce", "unset variables", "done")
+# M1's own keys besides.
+META_KEYS = COMMON_META_KEYS + ("rounds", "profile", "profile focus samples (pprof)")
+GO_LINE = "go version go1.22.6 linux/amd64"
+FLOOR_KEY = "profile focus samples (pprof)"
+
+
+class Stop(Exception):
+    """The import stops; `code` is the exit status."""
+
+    def __init__(self, code: int, message: str):
+        super().__init__(message)
+        self.code = code
+
+
+def run_command(cmd: list[str], cwd: Path | None = None, env: dict[str, str] | None = None
+                ) -> subprocess.CompletedProcess:
+    """Run a command (an argument list, no shell) and return its result, with
+    stdout and stderr as bytes. `env` adds to the current environment. The
+    tests replace this function."""
+    try:
+        return subprocess.run(cmd, cwd=cwd, env={**os.environ, **(env or {})},
+                              capture_output=True, check=True)
+    except subprocess.CalledProcessError as e:
+        tail = e.stderr.decode("utf-8", "replace").strip().splitlines()[-5:]
+        raise Stop(1, f"{' '.join(cmd[:4])} ... failed (exit {e.returncode}):\n" + "\n".join(tail))
+
+
+def _git(repo: Path, *args: str) -> subprocess.CompletedProcess:
+    """git in this repository. Always real, never replaced: the bundle check
+    must read this repository's own history."""
+    return subprocess.run(["git", "-C", str(repo), *args], capture_output=True)
+
+
+def _fields(text: str) -> dict[str, list[str]]:
+    """The `key: value` lines of a STATUS, BUNDLE or meta.txt file, as
+    key -> every value it has (a key can appear more than once)."""
+    out: dict[str, list[str]] = {}
+    for line in text.splitlines():
+        m = re.match(r"^([^:]+):(?: (.*))?$", line)
+        if m:
+            out.setdefault(m.group(1), []).append((m.group(2) or "").strip())
+    return out
+
+
+def _sha256(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+# --- 1. The archive's members, before anything is written ---------------------
+
+def check_members(archive: Path) -> None:
+    with tarfile.open(archive, "r:gz") as tar:
+        members = tar.getmembers()
+    total = 0
+    for m in members:
+        name = m.name.rstrip("/")
+        if name.startswith("/") or ".." in PurePosixPath(name).parts:
+            raise Stop(2, f"archive member {m.name!r}: absolute or with '..'")
+        if name != PREFIX and not name.startswith(PREFIX + "/"):
+            raise Stop(2, f"archive member {m.name!r}: not under {PREFIX}/")
+        # Only regular files and directories: a link could point outside the
+        # staging directory, and a device or FIFO has no business here.
+        if not (m.isreg() or m.isdir()):
+            raise Stop(2, f"archive member {m.name!r}: not a regular file or directory")
+        total += m.size
+    if total > MAX_BYTES:
+        raise Stop(2, f"archive holds {total} bytes, more than {MAX_BYTES}")
+
+
+# --- 2. Extract into a new staging directory ---------------------------------
+
+def archive_stem(archive: Path) -> str:
+    name = archive.name
+    if not name.endswith(".tar.gz"):
+        raise Stop(2, f"{name}: expected a .tar.gz archive")
+    return name[: -len(".tar.gz")]
+
+
+def extract(archive: Path, staging: Path) -> Path:
+    if staging.exists():
+        raise Stop(2, f"{staging} exists: remove it to import this archive again")
+    staging.mkdir(parents=True)
+    with tarfile.open(archive, "r:gz") as tar:
+        # filter="data" refuses links, absolute names and special files a
+        # second time, and drops owners and odd permissions.
+        tar.extractall(staging, filter="data")
+    return staging / PREFIX
+
+
+# --- 3. Integrity: SHA256SUMS against every file ------------------------------
+
+def check_integrity(stage: Path) -> None:
+    if not (stage / "SHA256SUMS").is_file():
+        raise Stop(2, "the archive has no SHA256SUMS")
+    sums: dict[str, str] = {}
+    for line in (stage / "SHA256SUMS").read_text().splitlines():
+        m = re.fullmatch(r"([0-9a-f]{64}) [ *](.+)", line)
+        if not m:
+            raise Stop(2, f"SHA256SUMS: unreadable line {line!r}")
+        path = m.group(2).removeprefix("./")  # `find .` writes ./ before each name
+        if path in sums:
+            raise Stop(2, f"SHA256SUMS: {path} listed twice")
+        sums[path] = m.group(1)
+    on_disk = {p.relative_to(stage).as_posix() for p in stage.rglob("*") if p.is_file()}
+    on_disk.discard("SHA256SUMS")
+    if set(sums) != on_disk:
+        missing, extra = sorted(set(sums) - on_disk), sorted(on_disk - set(sums))
+        raise Stop(2, f"SHA256SUMS: files listed but missing {missing}, files not listed {extra}")
+    for path, digest in sums.items():
+        if _sha256((stage / path).read_bytes()) != digest:
+            raise Stop(2, f"SHA256SUMS: {path} does not match")
+
+
+# --- 4. STATUS ----------------------------------------------------------------
+
+def read_status(stage: Path, archive_name: str) -> dict[str, list[str]]:
+    if "-FAILED" in archive_name:
+        raise Stop(2, f"{archive_name}: the machine marked this run as failed")
+    if not (stage / "STATUS").is_file():
+        raise Stop(2, "the archive has no STATUS")
+    status = _fields((stage / "STATUS").read_text())
+    if status.get("status") != ["ok"]:
+        raise Stop(2, f"STATUS: status {status.get('status')}, step {status.get('step')}, "
+                      f"exit {status.get('exit')}")
+    # One `privacy: ok` line; a hit is one `privacy: FOUND ...` line each.
+    if status.get("privacy") != ["ok"]:
+        raise Stop(2, f"STATUS: privacy {status.get('privacy')}")
+    # A hit in the console log only does not fail the run (the console log is
+    # never placed), but the owner should see it.
+    print(f"console privacy on the machine: {', '.join(status.get('console privacy', ['?']))}")
+    if status.get("measurement") not in (["m1"], ["m2"]):
+        raise Stop(2, f"STATUS: measurement {status.get('measurement')}")
+    return status
+
+
+# --- 5. Bundle trace: the scripts the machine ran are committed here ----------
+
+def check_bundle(stage: Path, repo: Path, status: dict[str, list[str]]) -> tuple[str, str]:
+    """Return the bundle's commit and its payload path ("" for upstream's sample)."""
+    bundle_dir = stage / "bundle"
+    if not bundle_dir.is_dir() or {p.name for p in bundle_dir.iterdir()} != BUNDLE_FILES:
+        raise Stop(2, f"bundle/ must hold exactly {sorted(BUNDLE_FILES)}")
+    bundle = _fields((bundle_dir / "BUNDLE").read_text())
+    commit = (bundle.get("repository commit") or [""])[0]
+    if [commit] != status.get("bundle commit"):
+        raise Stop(2, f"bundle commit: STATUS says {status.get('bundle commit')}, BUNDLE says {commit!r}")
+    if bundle.get("measurements") != status.get("measurement"):
+        raise Stop(2, f"BUNDLE: measurements {bundle.get('measurements')}, STATUS says "
+                      f"{status.get('measurement')}")
+    payload = (bundle.get("payload") or ["?"])[0]
+    if [payload] != status.get("payload"):
+        raise Stop(2, f"payload: STATUS says {status.get('payload')}, BUNDLE says {payload!r}")
+    if not re.fullmatch(r"[0-9a-f]{40}", commit) or _git(repo, "cat-file", "-e", f"{commit}^{{commit}}").returncode:
+        raise Stop(2, f"bundle commit {commit!r} is not a commit of this repository")
+    for line in (bundle_dir / "SHA256SUMS").read_text().splitlines():
+        m = re.fullmatch(r"([0-9a-f]{64}) [ *](.+)", line)
+        if not m:
+            raise Stop(2, f"bundle/SHA256SUMS: unreadable line {line!r}")
+        shown = _git(repo, "show", f"{commit}:{m.group(2)}")
+        if shown.returncode or _sha256(shown.stdout) != m.group(1):
+            raise Stop(2, f"bundle file {m.group(2)} differs from commit {commit[:8]}")
+    return commit, "" if payload == "none" else payload
+
+
+# --- 6. Layout and meta -------------------------------------------------------
+
+def payload_base(payload: str) -> str:
+    """`bench/testdata/.../payload-load.txt` -> `payload-load`."""
+    return PurePosixPath(payload).name.removesuffix(".txt")
+
+
+def expected_runs(payload: str, measurement: str = "m1") -> dict[str, str]:
+    """Run directory name -> the AIBrix commit it measured. M1 measures
+    upstream's sample at the pin and at main, and a captured payload at main
+    only; M2 runs at main only."""
+    if measurement == "m2":
+        return {f"m2-{MAIN[:8]}" + (f"-{payload_base(payload)}" if payload else ""): MAIN}
+    if payload:
+        return {f"m1-{MAIN[:8]}-{payload_base(payload)}": MAIN}
+    return {f"m1-{PIN[:8]}": PIN, f"m1-{MAIN[:8]}": MAIN}
+
+
+def check_layout(stage: Path, runs: dict[str, str], run_files: set[str] = RUN_FILES) -> None:
+    files = {p.name for p in stage.iterdir() if p.is_file()}
+    dirs = {p.name for p in stage.iterdir() if p.is_dir()}
+    if dirs != set(runs) | {"bundle"}:
+        raise Stop(2, f"directories {sorted(dirs)}, expected {sorted(set(runs) | {'bundle'})}")
+    if not TOP_FILES <= files <= TOP_FILES | TOP_OPTIONAL:
+        raise Stop(2, f"top-level files {sorted(files)}, expected {sorted(TOP_FILES)} "
+                      f"(and optionally {sorted(TOP_OPTIONAL)})")
+    for name in runs:
+        run = stage / name
+        found = {p.name for p in run.iterdir()}
+        if found != run_files:
+            raise Stop(2, f"{name}: missing {sorted(run_files - found)}, extra {sorted(found - run_files)}")
+
+
+def check_meta(run: Path, commit: str, bundle_commit: str, measurement: str = "m1") -> None:
+    """Check a run's meta.txt. The floor (MIN_FOCUS_SAMPLES) and the agreement
+    of pprof's count with Python's are checked later, by
+    scrapebench.write_shares, on floor.txt: the same number the machine copied
+    into meta.txt's FLOOR_KEY line. Here only that line's form is checked."""
+    meta = _fields((run / "meta.txt").read_text())
+    keys = META_KEYS if measurement == "m1" else COMMON_META_KEYS
+    for key in keys:
+        if len(meta.get(key, [])) != 1:
+            raise Stop(2, f"{run.name}/meta.txt: {key!r} appears {len(meta.get(key, []))} times, expected once")
+    value = {key: meta[key][0] for key in keys}
+    if not value["measurement"].startswith(measurement.upper() + ","):
+        raise Stop(2, f"{run.name}/meta.txt: measurement {value['measurement']!r}, STATUS says {measurement}")
+    if value["aibrix"].split(",")[0].strip() != commit:
+        raise Stop(2, f"{run.name}/meta.txt: aibrix {value['aibrix'][:40]!r} is not {commit}")
+    if not value["go"].startswith(GO_LINE):
+        raise Stop(2, f"{run.name}/meta.txt: go {value['go']!r}, expected {GO_LINE!r}")
+    if value["harness"] != bundle_commit:
+        raise Stop(2, f"{run.name}/meta.txt: harness {value['harness']!r} is not the bundle commit")
+    if not value["done"]:
+        raise Stop(2, f"{run.name}/meta.txt: empty done")
+    if measurement == "m1" and not re.fullmatch(r"\d+", value[FLOOR_KEY]):
+        raise Stop(2, f"{run.name}/meta.txt: {FLOOR_KEY} {value[FLOOR_KEY]!r} is not a number")
+
+
+# --- 7. Scrub the work directory out of the profiles --------------------------
+
+def scrub_profiles(run: Path) -> None:
+    for name in ("cpu.pprof", "mem.pprof"):
+        n = pprofscrub.scrub(run / name, WORK_DIR, WORK_REPLACEMENT)
+        print(f"{run.name}/{name}: {n} strings under {WORK_DIR} rewritten to {WORK_REPLACEMENT}")
+
+
+# --- Tools on the laptop -----------------------------------------------------
+
+def check_tools(aibrix: Path, commits: list[str], run=run_command) -> tuple[str, str]:
+    """Return the laptop's `go version` (for benchstat) and pprof's (go1.22.6)."""
+    for c in commits:
+        out = run(["git", "-C", str(aibrix), "rev-parse", "-q", "--verify", f"{c}^{{commit}}"])
+        if out.stdout.decode().strip() != c:
+            raise Stop(2, f"the AIBrix repository at {aibrix} lacks {c}")
+    laptop = run(["go", "version"], env={"GOTOOLCHAIN": "local"}).stdout.decode().strip()
+    m = re.match(r"go version go(\d+)\.(\d+)", laptop)
+    if not m or (int(m.group(1)), int(m.group(2))) < BENCHSTAT_MIN_GO:
+        raise Stop(2, f"benchstat needs go 1.26 or later; the laptop has {laptop!r}")
+    pprof_go = run(["go", "version"], env={"GOTOOLCHAIN": PPROF_TOOLCHAIN}).stdout.decode().strip()
+    if not pprof_go.startswith(f"go version {PPROF_TOOLCHAIN} "):
+        raise Stop(2, f"GOTOOLCHAIN={PPROF_TOOLCHAIN} gives {pprof_go!r}")
+    return laptop, pprof_go
+
+
+def export_source(aibrix: Path, commit: str, src: Path, run=run_command) -> None:
+    """Export one AIBrix commit under its module path, for `-list`. The
+    profiles name files as `github.com/vllm-project/aibrix/...` (-trimpath)."""
+    dest = src / MODULE
+    dest.mkdir(parents=True)
+    out = run(["git", "-C", str(aibrix), "archive", commit])
+    with tarfile.open(fileobj=io.BytesIO(out.stdout), mode="r:") as tar:
+        tar.extractall(dest, filter="data")
+
+
+# --- 8.2 pprof reports --------------------------------------------------------
+
+def make_reports(run: Path, commit: str, src: Path, run_cmd=run_command) -> None:
+    """Write cpu.txt, cpu.focus.txt, mem.txt, mem.focus.txt, cpu.list.txt,
+    mem.list.txt and list-meta.txt into the run directory.
+
+    A focus that matches no sample stops the import here too: pprof's `-list`
+    with that focus exits 1 ("Focus expression matched no samples"), and
+    run_cmd turns that into Stop(1). (The `-top` before it exits 0 and prints
+    `Total samples = 0`; write_shares' floor and cross-check would stop on
+    that report as well.)"""
+    pp = ["go", "tool", "pprof"]
+    # TZ=UTC: pprof prints the profile's time in the local zone otherwise.
+    env = {"GOTOOLCHAIN": PPROF_TOOLCHAIN, "TZ": "UTC"}
+    focus = ["-focus", scrapebench.FOCUS, "-relative_percentages"]
+    list_meta = [
+        "command: uv run python -m harness.scrapeimport",
+        f"aibrix: {commit}, exported with git archive",
+        f"toolchain: {PPROF_TOOLCHAIN}",
+        f"focus: {scrapebench.FOCUS}",
+        f"list: {LIST}",
+    ]
+    for kind, profile, index in (("cpu", "cpu.pprof", []), ("mem", "mem.pprof", ["-sample_index=alloc_space"])):
+        # Profiles are named relative to the run directory, so no path enters a report.
+        top = run_cmd(pp + index + ["-top", "-cum", "-nodecount=80", profile], cwd=run, env=env)
+        (run / f"{kind}.txt").write_bytes(top.stdout)
+        # -nodefraction=0 and a large -nodecount, so that every function under
+        # the focus is listed, however small, for the cross-check.
+        foc = run_cmd(pp + index + ["-top", "-cum", "-nodefraction=0", "-nodecount=100000"] + focus + [profile],
+                      cwd=run, env=env)
+        (run / f"{kind}.focus.txt").write_bytes(foc.stdout)
+        lst = run_cmd(pp + index + ["-list", LIST] + focus + ["-source_path", str(src), profile],
+                      cwd=run, env=env)
+        (run / f"{kind}.list.txt").write_bytes(lst.stdout)
+        text = lst.stdout.decode("utf-8", "replace")
+        routines = re.findall(r"^ROUTINE =+ (.*) in ", text, re.M)
+        if not routines:
+            raise Stop(1, f"{run.name}/{kind}.list.txt: no function matched the list pattern")
+        both = (text + lst.stderr.decode("utf-8", "replace")).lower()
+        for missing in ("could not find", "no such file", "no source information"):
+            if missing in both:
+                raise Stop(1, f"{run.name}/{kind}.list.txt: source missing ({missing!r})")
+        list_meta.append(f"{kind}: " + ", ".join(r.removeprefix(MODULE + "/") for r in routines))
+    (run / "list-meta.txt").write_text("\n".join(list_meta) + "\n")
+
+
+# --- 8.3 Shares, benchstat, report meta, table --------------------------------
+
+def shares(run: Path) -> None:
+    """write_shares checks the floor (MIN_FOCUS_SAMPLES, exit 3), pprof's count
+    in floor.txt against Python's (exit 3) and the shares against pprof's
+    focus reports (exit 4), and writes shares.json only if all pass."""
+    code = scrapebench.write_shares(run)
+    if code:
+        raise Stop(code if code in (3, 4) else 1, f"{run.name}: the share step exited with {code}")
+
+
+def benchstat(run: Path, run_cmd=run_command) -> None:
+    # Run inside the run directory with the relative name, so benchstat's
+    # column is `raw.txt`, not a local path.
+    env = {"GOTOOLCHAIN": "local"}
+    out = run_cmd(["go", "run", BENCHSTAT, "raw.txt"], cwd=run, env=env)
+    (run / "benchstat.txt").write_bytes(out.stdout)
+    out = run_cmd(["go", "run", BENCHSTAT, "-format", "csv", "raw.txt"], cwd=run, env=env)
+    (run / "benchstat.csv").write_bytes(out.stdout)
+
+
+def compare(stage: Path, run_cmd=run_command) -> Path:
+    """benchstat of the pin against main (S-A (c)). The `label=file` form
+    names the columns `pin` and `main` instead of by their paths."""
+    out = run_cmd(["go", "run", BENCHSTAT, f"pin=m1-{PIN[:8]}/raw.txt", f"main=m1-{MAIN[:8]}/raw.txt"],
+                  cwd=stage, env={"GOTOOLCHAIN": "local"})
+    path = stage / "m1-compare.txt"
+    path.write_bytes(out.stdout)
+    return path
+
+
+def importer_commit(repo: Path) -> str:
+    """This script's own commit, marked when harness/ has uncommitted changes."""
+    head = _git(repo, "rev-parse", "HEAD").stdout.decode().strip() or "?"
+    dirty = _git(repo, "status", "--porcelain", "--", "harness").stdout.strip()
+    return head + (" (with uncommitted or untracked changes in harness/)" if dirty else "")
+
+
+def write_report_meta(run: Path, archive_sha: str, laptop_go: str, pprof_go: str, importer: str) -> None:
+    now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    (run / "report-meta.txt").write_text("\n".join([
+        "command: uv run python -m harness.scrapeimport",
+        f"archive sha256: {archive_sha}",
+        f"imported: {now}",
+        f"importer: {importer}",
+        f"pprof: {pprof_go}",
+        f"benchstat: {BENCHSTAT}, run with {laptop_go}",
+    ]) + "\n")
+
+
+def table_name(payload: str) -> str:
+    return f"m1-{payload_base(payload)}-table.md" if payload else "m1-table.md"
+
+
+# --- 8.4 Privacy scan ---------------------------------------------------------
+
+def whole_word(text: str) -> re.Pattern:
+    """`text` not inside a longer name: no letter, digit or `_` just before or
+    after it. So a user named `scrape` is not found in `scrape_benchmark`."""
+    return re.compile(r"(?<![A-Za-z0-9_])" + re.escape(text) + r"(?![A-Za-z0-9_])", re.I)
+
+
+# Paths and machine names that must never be committed.
+GENERIC_PATTERNS = [
+    (f"path {p}", re.compile(re.escape(p)))
+    for p in ("/home/", "/root", "/Users/", "/var/folders/", "/private/", "/tmp/", "/var/tmp/",
+              "/opt/scrape-bench")
+] + [
+    ("GCE internal DNS name", re.compile(r"\.internal\b")),
+    ("GCE metadata server", re.compile(r"metadata\.google")),
+    ("GCP project path", re.compile(r"projects/[0-9]")),
+    # OS Login names users USERNAME_DOMAIN_SUFFIX.
+    ("OS Login user name", re.compile(r"[a-z0-9]+_[a-z0-9_]+_(com|org|net|edu|io)\b")),
+]
+
+
+def identity_patterns(repo: Path) -> list[tuple[str, re.Pattern]]:
+    """The laptop's user and host, the git identity, and the lines of the
+    owner's optional private/vm-strings.txt. Strings shorter than 3
+    characters are skipped: they would match almost anything."""
+    values = [("laptop user", getpass.getuser()),
+              ("laptop host", socket.gethostname().split(".")[0])]
+    for key in ("user.name", "user.email"):
+        out = _git(repo, "config", key)
+        values.append((f"git {key}", out.stdout.decode().strip()))
+    vm_strings = repo / "private" / "vm-strings.txt"
+    if vm_strings.exists():
+        lines = [line.strip() for line in vm_strings.read_text().splitlines()]
+        values += [(f"private/vm-strings.txt line {i}", v) for i, v in enumerate(lines, 1) if v]
+        print(f"privacy scan: private/vm-strings.txt used ({sum(1 for v in lines if v)} strings)")
+    else:
+        print("privacy scan: no private/vm-strings.txt")
+    patterns = []
+    for name, value in values:
+        if len(value) < 3:
+            print(f"privacy scan: {name} skipped (shorter than 3 characters)")
+            continue
+        patterns.append((name, whole_word(value)))
+    return patterns
+
+
+def scan(files: list[Path], patterns: list[tuple[str, re.Pattern]], root: Path) -> list[str]:
+    """`file:line: pattern name` for every hit; never the matched text.
+    Profiles are read decompressed."""
+    hits = []
+    for path in files:
+        data = path.read_bytes()
+        if path.suffix == ".pprof":
+            data = gzip.decompress(data)
+        for lineno, line in enumerate(data.decode("utf-8", "replace").split("\n"), 1):
+            for name, rx in patterns:
+                if rx.search(line):
+                    hits.append(f"{path.relative_to(root).as_posix()}:{lineno}: {name}")
+    return hits
+
+
+# --- 8.4 Place ----------------------------------------------------------------
+
+def place(stage: Path, results: Path, names: list[str]) -> None:
+    """Copy the run directories and the files named into results/. Nothing is
+    copied if any destination exists."""
+    existing = [n for n in names if (results / n).exists()]
+    if existing:
+        raise Stop(2, f"already in {results}: {existing}; nothing placed")
+    results.mkdir(parents=True, exist_ok=True)
+    for n in names:
+        if (stage / n).is_dir():
+            shutil.copytree(stage / n, results / n)
+        else:
+            shutil.copy2(stage / n, results / n)
+        print(f"placed {results / n}")
+
+
+# --- The whole import ---------------------------------------------------------
+
+def import_archive(archive: Path, repo: Path, results: Path, aibrix: Path, run=run_command) -> None:
+    """Every step in order; raises Stop on the first failure."""
+    stem = archive_stem(archive)
+    check_members(archive)
+    staging = repo / "runs" / f"scrape-import-{stem}"
+    stage = extract(archive, staging)
+    print(f"extracted to {staging}")
+
+    check_integrity(stage)
+    status = read_status(stage, archive.name)
+    measurement = status["measurement"][0]
+    bundle_commit, payload = check_bundle(stage, repo, status)
+    runs = expected_runs(payload, measurement)
+    check_layout(stage, runs, RUN_FILES if measurement == "m1" else RUN_FILES_M2)
+    for name, c in runs.items():
+        check_meta(stage / name, c, bundle_commit, measurement)
+    print(f"checks passed: {measurement}, bundle commit {bundle_commit}, "
+          f"payload {payload or 'upstream sample'}, runs {', '.join(runs)}")
+
+    if measurement == "m2":
+        # No profiles, reports, shares or benchstat: the table, then the scan.
+        for name in runs:
+            try:
+                scrapeloop.table(stage / name)
+            except ValueError as e:  # a missing field, a repeated case, no records
+                raise Stop(2, f"{name}: no table: {e}")
+        scan_and_place(stage, staging, repo, results, list(runs))
+        return
+
+    for name in runs:
+        scrub_profiles(stage / name)
+
+    commits = sorted(set(runs.values()), key=[PIN, MAIN].index)
+    laptop_go, pprof_go = check_tools(aibrix, commits, run)
+    for c in commits:
+        export_source(aibrix, c, staging / "src" / c[:8], run)
+    for name, c in runs.items():
+        make_reports(stage / name, c, staging / "src" / c[:8], run)
+
+    importer = importer_commit(repo)
+    archive_sha = _sha256(archive.read_bytes())
+    for name in runs:
+        shares(stage / name)
+        benchstat(stage / name, run)
+        write_report_meta(stage / name, archive_sha, laptop_go, pprof_go, importer)
+    placed = list(runs)
+    if not payload:
+        placed.append(compare(stage, run).name)
+    table = stage / table_name(payload)
+    table.write_text(scrapebench.table([stage / name for name in runs]))
+    placed.append(table.name)
+    scan_and_place(stage, staging, repo, results, placed)
+
+
+def scan_and_place(stage: Path, staging: Path, repo: Path, results: Path, placed: list[str]) -> None:
+    """The final privacy scan over every file to be placed, then the placing."""
+    files = []
+    for n in placed:
+        if (stage / n).is_dir():
+            files += sorted(p for p in (stage / n).rglob("*") if p.is_file())
+        else:
+            files.append(stage / n)
+    hits = scan(files, GENERIC_PATTERNS + identity_patterns(repo), stage)
+    if hits:
+        raise Stop(2, "privacy scan found, nothing placed:\n" + "\n".join(hits))
+    place(stage, results, placed)
+
+    if results.resolve().is_relative_to(repo.resolve()):
+        rel = results.resolve().relative_to(repo.resolve()).as_posix()
+        print(_git(repo, "status", "--short", "--", rel).stdout.decode(), end="")
+    print(f"STATUS, console.log, steps.txt and tools.txt stay in {staging}. Nothing was committed.")
+
+
+def main(argv: list[str]) -> None:
+    parser = argparse.ArgumentParser(prog="python -m harness.scrapeimport", description=__doc__.split("\n")[0])
+    parser.add_argument("archive", type=Path)
+    parser.add_argument("--aibrix", type=Path, default=Path("../aibrix"))
+    args = parser.parse_args(argv)
+    repo = Path.cwd()
+    if not (repo / "harness" / "scrapeimport.py").exists():
+        sys.exit("run this from the repository root")
+    try:
+        import_archive(args.archive, repo, repo / "results" / "scrape", args.aibrix.resolve())
+    except Stop as e:
+        print(f"import stopped: {e}", file=sys.stderr)
+        sys.exit(e.code)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

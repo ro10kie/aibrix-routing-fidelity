@@ -1,0 +1,783 @@
+import gzip
+import json
+import re
+import shutil
+import subprocess
+from fractions import Fraction
+from pathlib import Path
+
+import pytest
+
+from harness import scrapebench as sb
+from harness.pprofscrub import _put_varint
+
+ROOT = Path(__file__).resolve().parent.parent
+RUNNER = ROOT / "bench" / "run-scrape-bench.sh"
+
+M = "github.com/vllm-project/aibrix/pkg/metrics."
+WORKER = "github.com/vllm-project/aibrix/pkg/cache.(*Store).worker"
+FETCH = M + "(*EngineMetricsFetcher).fetchMetricsFromURL"
+
+
+# --- A small profile encoder, for synthetic profiles -------------------------
+
+def _field(number: int, payload) -> bytes:
+    if isinstance(payload, int):
+        return _put_varint(number << 3 | 0) + _put_varint(payload)
+    return _put_varint(number << 3 | 2) + _put_varint(len(payload)) + payload
+
+
+def _packed(values) -> bytes:
+    return b"".join(_put_varint(v) for v in values)
+
+
+def encode(sample_types, samples, packed=True, gz=True) -> bytes:
+    """A perftools Profile. `samples` is a list of (stack, values); a stack is a
+    list of locations, leaf first, and a location is a list of function names,
+    innermost (inlined) first, as in a real profile."""
+    strings = [""]
+
+    def s(text):
+        if text not in strings:
+            strings.append(text)
+        return strings.index(text)
+
+    out = b""
+    for t in sample_types:
+        out += _field(1, _field(1, s(t)) + _field(2, s("count")))
+    functions, locations = {}, {}
+    for stack, values in samples:
+        loc_ids = []
+        for loc in stack:
+            key = tuple(loc)
+            if key not in locations:
+                locations[key] = len(locations) + 1
+                for name in loc:
+                    functions.setdefault(name, len(functions) + 1)
+            loc_ids.append(locations[key])
+        if packed:
+            body = _field(1, _packed(loc_ids)) + _field(2, _packed(values))
+        else:
+            body = b"".join(_field(1, i) for i in loc_ids) + b"".join(_field(2, v) for v in values)
+        out += _field(2, body)
+    for key, loc_id in locations.items():
+        lines = b"".join(_field(4, _field(1, functions[name]) + _field(2, 10)) for name in key)
+        out += _field(4, _field(1, loc_id) + lines)
+    for name, fn_id in functions.items():
+        out += _field(5, _field(1, fn_id) + _field(2, s(name)))
+    for text in strings:
+        out += _put_varint(6 << 3 | 2) + _put_varint(len(text.encode())) + text.encode()
+    return gzip.compress(out) if gz else out
+
+
+def stack(*names):
+    """A stack of single-function locations, given caller first (as one reads
+    it) and stored leaf first."""
+    return [[n] for n in reversed(names)]
+
+
+def emit(*names):
+    return stack(WORKER, M + "EmitMetricToPrometheus", *names)
+
+
+def fetch(*names):
+    return stack(WORKER, M + "(*EngineMetricsFetcher).fetchTypedMetrics", FETCH, *names)
+
+
+# CPU samples: (samples, cpu ns). 100 samples in all, 80 under the worker, and
+# each of the eight group functions on some stack.
+CPU = [
+    (stack("runtime.gcBgMarkWorker", "runtime.scanobject"), [20, 200]),
+    (fetch(M + "parseFamilies", "expfmt.parse"), [40, 400]),
+    (fetch(M + "mergeEngineSeries"), [4, 40]),
+    (fetch(M + "mergeSGLangDPSeries"), [1, 10]),
+    (fetch("net/http.(*Client).Do"), [3, 30]),
+    (stack(WORKER, M + "(*EngineMetricsFetcher).fetchTypedMetrics", M + "GetHistogramValue", "fmt.Sprintf"), [3, 30]),
+    # GetPercentile twice on one stack (recursion is counted once).
+    (emit(M + "(*HistogramMetricValue).GetPercentile", M + "(*HistogramMetricValue).GetPercentile"), [6, 60]),
+    (emit(M + "(*histogramCollector).Set", "strconv.ParseFloat"), [2, 20]),
+    (emit(M + "buildMetricLabels", M + "DefaultMetricLabels"), [5, 50]),
+    (emit(M + "orderedGaugeLabelValues"), [2, 20]),
+    (emit("runtime.mallocgc"), [4, 40]),
+    (stack(WORKER, "github.com/vllm-project/aibrix/pkg/cache.(*Store).worker.func1"), [10, 100]),
+]
+
+# pprof's cum% under the focus for CPU, computed by hand from CPU above (of 80).
+CUM = {
+    WORKER: 100.0,
+    FETCH: 60.0,                                   # 40 + 4 + 1 + 3
+    M + "parseFamilies": 50.0,
+    M + "(*HistogramMetricValue).GetPercentile": 7.5,
+    M + "buildMetricLabels": 6.25,
+    M + "mergeEngineSeries": 5.0,
+    M + "GetHistogramValue": 3.75,
+    M + "(*histogramCollector).Set": 2.5,
+    M + "orderedGaugeLabelValues": 2.5,
+    M + "mergeSGLangDPSeries": 1.25,
+}
+
+
+def top_text(cum: dict, focus: str = sb.FOCUS, kind: str = "cpu") -> str:
+    """Text in the shape of `go tool pprof -top -cum -nodefraction=0 -focus ...`
+    (checked against go1.22.6's output on the smoke profile, 2026-12-09)."""
+    rows = "".join(f"         0     0%     0%      0.80s {pct:.2f}%  {name}\n"
+                   for name, pct in sorted(cum.items(), key=lambda kv: -kv[1]))
+    return (f"File: cache-1d3b1b00.test\nType: {kind}\nActive filters:\n   focus={focus}\n"
+            "Showing nodes accounting for 0.80s, 100% of 0.80s total\n"
+            "      flat  flat%   sum%        cum   cum%\n" + rows)
+
+
+def cpu_profile():
+    return sb.parse_profile(encode(["samples", "cpu"], CPU))
+
+
+# --- Reading profiles ------------------------------------------------------------
+
+def test_parse_profile_reads_types_and_function_sets():
+    p = cpu_profile()
+    assert p.sample_types == ["samples", "cpu"]
+    assert len(p.samples) == len(CPU)
+    names, values = p.samples[1]
+    assert M + "parseFamilies" in names and WORKER in names
+    assert values == (40, 400)
+
+
+def test_parse_profile_packed_unpacked_and_plain_agree():
+    a = sb.parse_profile(encode(["samples", "cpu"], CPU, packed=True))
+    b = sb.parse_profile(encode(["samples", "cpu"], CPU, packed=False, gz=False))
+    assert a.samples == b.samples
+
+
+def test_parse_profile_expands_inlined_lines():
+    # One location holding two lines: parseFamilies inlined into fetchMetricsFromURL.
+    s = [([[M + "parseFamilies", FETCH], [WORKER]], [5])]
+    p = sb.parse_profile(encode(["samples"], s))
+    assert p.samples[0][0] == {M + "parseFamilies", FETCH, WORKER}
+
+
+# --- Shares ----------------------------------------------------------------------
+
+def test_shares_of_the_cpu_profile():
+    s = sb.shares(cpu_profile(), "samples")
+    assert s["total"] == 100 and s["focus_total"] == 80
+    g = {k: v["value"] for k, v in s["groups"].items()}
+    assert g == {
+        "item1": 3 + 6 + 2,    # GetHistogramValue, GetPercentile (once, though twice on the stack), Set
+        "item2": 5 + 2,        # buildMetricLabels (with DefaultMetricLabels under it), orderedGaugeLabelValues
+        "parsing": 40,
+        "item4": 4,
+        "fetch": 3,            # fetchMetricsFromURL less parseFamilies and both merges
+        "rest": 1 + 4 + 10,    # mergeSGLangDPSeries, other work in Emit, the worker's own
+    }
+    assert sum(g.values()) == 80
+    # Integer counts only: a share is made from them by share(), in one way.
+    assert s["groups"]["parsing"] == {"value": 40}
+    assert sb.group_share(s, "parsing") == Fraction(1, 2)
+    assert sb.share(s["groups"]["parsing"]["value"], s["total"]) == Fraction(2, 5)
+    assert s["overlap"] == {"value": 0}
+    # No record counts (stack records are not samples).
+    assert "focus_samples" not in s and "samples" not in s["overlap"]
+
+
+def test_shares_use_the_requested_sample_type():
+    s = sb.shares(cpu_profile(), "cpu")
+    assert s["focus_total"] == 800 and s["groups"]["parsing"]["value"] == 400
+
+
+def test_a_sample_in_two_groups_counts_in_both_and_as_overlap():
+    samples = [
+        (emit(M + "buildMetricLabels", M + "GetHistogramValue"), [2]),
+        (stack(WORKER, M + "parseFamilies"), [8]),
+    ]
+    p = sb.parse_profile(encode(["samples"], samples))
+    s = sb.shares(p, "samples")
+    assert s["groups"]["item1"]["value"] == 2 and s["groups"]["item2"]["value"] == 2
+    assert s["overlap"] == {"value": 2}
+    assert s["groups"]["rest"]["value"] == 0
+    # Together is a union, not a sum.
+    assert sb.union(p, "samples", ["item1", "item2"]) == {"value": 2, "focus_total": 10}
+
+
+def test_focus_must_be_the_worker_itself():
+    # worker.func1 alone does not match the focus; the worker frame is needed.
+    samples = [(stack("github.com/vllm-project/aibrix/pkg/cache.(*Store).worker.func1", M + "parseFamilies"), [3])]
+    s = sb.shares(sb.parse_profile(encode(["samples"], samples)), "samples")
+    assert s["focus_total"] == 0
+
+
+def test_group_patterns_do_not_match_other_functions_of_the_same_name():
+    # (*SimpleMetricValue).GetHistogramValue and (*HistogramMetricValue).GetHistogramValue
+    # are not item 1's package function; pkg/cache.buildMetricLabels is not item 2's.
+    samples = [
+        (stack(WORKER, M + "(*SimpleMetricValue).GetHistogramValue"), [1]),
+        (stack(WORKER, M + "(*HistogramMetricValue).GetHistogramValue"), [1]),
+        (stack(WORKER, "github.com/vllm-project/aibrix/pkg/cache.buildMetricLabels"), [1]),
+    ]
+    s = sb.shares(sb.parse_profile(encode(["samples"], samples)), "samples")
+    assert s["groups"]["item1"]["value"] == 0 and s["groups"]["item2"]["value"] == 0
+    assert s["groups"]["rest"]["value"] == 3
+
+
+# --- Exact shares, the threshold rule, listed items and together (E2, item 4) -----
+
+def test_share_is_an_exact_fraction_of_integer_counts():
+    assert sb.share(3, 80) == Fraction(3, 80)
+    assert sb.share(0, 0) == 0
+    for bad in ((1.0, 2), (1, 2.0), (True, 2)):
+        with pytest.raises(TypeError):
+            sb.share(*bad)
+    with pytest.raises(ValueError):
+        sb.share(-1, 2)
+
+
+def test_tenths_rounds_half_up_and_refuses_floats():
+    # floor(1000 * k / n + 1/2): ties go up.
+    assert sb.tenths(Fraction(495, 10000)) == 50        # 4.95 % exactly: a tie, printed 5.0
+    assert sb.tenths(Fraction(485, 10000)) == 49        # 4.85 % exactly: a tie, printed 4.9
+    assert sb.tenths(Fraction(4949, 100000)) == 49      # 4.949 %: below the tie, printed 4.9
+    assert sb.tenths(Fraction(49999, 1000000)) == 50    # 4.9999 %
+    assert sb.tenths(Fraction(1, 3)) == 333             # 33.33... %
+    assert sb.tenths(Fraction(0)) == 0 and sb.tenths(1) == 1000
+    with pytest.raises(TypeError):
+        sb.tenths(0.0495)
+    with pytest.raises(ValueError):
+        sb.tenths(Fraction(-1, 10))
+
+
+def test_pct_text_prints_the_tenths():
+    assert sb.pct_text(Fraction(495, 10000)) == "5.0"
+    assert sb.pct_text(Fraction(4949, 100000)) == "4.9"
+    assert sb.pct_text(Fraction(11, 80)) == "13.8"      # 13.75 %: a tie, up
+    assert sb.pct_text(Fraction(1, 1000)) == "0.1" and sb.pct_text(Fraction(0)) == "0.0"
+    assert sb.pct_text(Fraction(1)) == "100.0"
+
+
+def test_reaches_and_exceeds_are_judged_on_the_printed_figure():
+    assert sb.reaches(Fraction(495, 10000), 5) and not sb.reaches(Fraction(4949, 100000), 5)
+    assert sb.reaches(Fraction(1995, 10000), 20) and not sb.reaches(Fraction(19949, 100000), 20)
+    # 10.04 % is printed 10.0 and does not exceed 10; 10.05 % is printed 10.1 and does.
+    assert not sb.exceeds(Fraction(1004, 10000), 10) and sb.exceeds(Fraction(1005, 10000), 10)
+    # The verdict never contradicts the printed figure, for every k of n = 2,000
+    # (the floor's sample count) and of n = 2,001 around both thresholds.
+    for n in (2000, 2001, 7):
+        for k in range(n + 1):
+            x = sb.share(k, n)
+            printed = Fraction(sb.pct_text(x))
+            assert sb.reaches(x, sb.ITEM_THRESHOLD) == (printed >= sb.ITEM_THRESHOLD)
+            assert sb.reaches(x, sb.TOGETHER_THRESHOLD) == (printed >= sb.TOGETHER_THRESHOLD)
+            assert sb.exceeds(x, 10) == (printed > 10)
+
+
+def _groups(focus_total=10000, **values):
+    """A result of shares() reduced to what listed_items reads: integer values
+    of the focus's total."""
+    return {"focus_total": focus_total, "groups": {k: {"value": values.get(k, 0)} for k in sb.ITEMS}}
+
+
+def test_listed_items_need_five_percent_on_either_measure():
+    # The review's scenario: item 1 at 12.5 %, items 2 and 4 at 4 % on both.
+    assert sb.listed_items(_groups(item1=1250, item2=400, item4=400),
+                           _groups(item1=1250, item2=400, item4=400)) == ["item1"]
+    # Listed by bytes alone (the smoke's shape for item 4: CPU 2.45 %, bytes 5.69 %).
+    assert sb.listed_items(_groups(item4=245), _groups(item4=569)) == ["item4"]
+    # 4.95 % exactly prints as 5.0 and is listed; 4.949 % prints as 4.9 and is not.
+    assert sb.listed_items(_groups(item2=495), _groups()) == ["item2"]
+    assert sb.listed_items(_groups(100000, item2=4949), _groups(100000, item2=4949)) == []
+
+
+def _pair(rows):
+    """CPU and bytes profiles from rows of (stack, CPU samples, bytes)."""
+    cpu = sb.parse_profile(encode(["samples", "cpu"], [(s, [c, c * 10]) for s, c, _ in rows]))
+    mem = sb.parse_profile(encode(["alloc_objects", "alloc_space", "inuse_objects", "inuse_space"],
+                                  [(s, [1, b, 0, 0]) for s, _, b in rows]))
+    return cpu, mem
+
+
+def test_an_item_listed_by_bytes_only_counts_in_both_unions():
+    cpu_p, mem_p = _pair([
+        (emit(M + "GetHistogramValue"), 100, 100),     # item 1: 10 % CPU, 10 % bytes
+        (fetch(M + "mergeEngineSeries"), 25, 57),      # item 4: 2.5 % CPU, 5.7 % bytes
+        (fetch(M + "parseFamilies"), 875, 843),
+    ])
+    cpu, mem = sb.shares(cpu_p, "samples"), sb.shares(mem_p, "alloc_space")
+    listed = sb.listed_items(cpu, mem)
+    assert listed == ["item1", "item4"]
+    assert sb.union(cpu_p, "samples", listed)["value"] == 125
+    assert sb.union(mem_p, "alloc_space", listed)["value"] == 157
+    assert sb.union(mem_p, "alloc_space", listed)["focus_total"] == 1000
+
+
+def test_parsing_and_listed_counts_samples_under_both():
+    samples = [
+        (fetch(M + "parseFamilies", M + "GetHistogramValue"), [3]),   # under parsing and item 1
+        (fetch(M + "parseFamilies"), [10]),
+        (emit(M + "GetHistogramValue"), [5]),
+        (fetch(M + "mergeEngineSeries", M + "parseFamilies"), [2]),   # under item 4 and parsing
+    ]
+    p = sb.parse_profile(encode(["samples"], samples))
+    assert sb.parsing_and_listed(p, "samples", ["item1"]) == 3
+    assert sb.parsing_and_listed(p, "samples", ["item1", "item4"]) == 5
+    assert sb.parsing_and_listed(p, "samples", []) == 0
+    # The test profile CPU has none: its parseFamilies stacks hold no item.
+    assert sb.parsing_and_listed(cpu_profile(), "samples", list(sb.ITEMS)) == 0
+
+
+# --- The cross-check against pprof ------------------------------------------------
+
+def test_pprof_cum_pct_reads_rows_and_drops_inline_suffixes():
+    text = top_text(CUM).replace(FETCH, FETCH + " (inline)").replace(
+        M + "mergeEngineSeries", M + "mergeEngineSeries (partial-inline)")
+    cum = sb.pprof_cum_pct(text)
+    assert cum[M + "parseFamilies"] == 50.0
+    assert cum[FETCH] == 60.0
+    assert cum[M + "mergeEngineSeries"] == 5.0
+    assert cum[WORKER] == 100.0
+    assert sb.pprof_focus(text) == sb.FOCUS
+
+
+def test_cross_check_agrees_on_every_function():
+    lines = sb.cross_check(cpu_profile(), "samples", top_text(CUM))
+    assert len(lines) == len(sb.CROSS_CHECK) == 9
+    assert all(l.startswith("ok ") for l in lines), lines
+
+
+def test_cross_check_flags_a_differing_share():
+    bad = sb.cross_check(cpu_profile(), "samples", top_text(CUM | {M + "parseFamilies": 51.0}))
+    assert [l for l in bad if l.startswith("MISMATCH")] == [
+        "MISMATCH samples " + M + "parseFamilies: ours 50.000 %, pprof 51.00 %"]
+
+
+def test_cross_check_flags_a_function_on_one_side_only():
+    # A group function at 2.5 % in ours that pprof does not list.
+    missing = {k: v for k, v in CUM.items() if k != M + "orderedGaugeLabelValues"}
+    lines = sb.cross_check(cpu_profile(), "samples", top_text(missing))
+    assert any(l.startswith("MISMATCH") and "orderedGaugeLabelValues" in l and "absent from pprof" in l
+               for l in lines)
+    # A function pprof lists that is on none of our stacks.
+    extra = top_text(CUM)
+    p = sb.parse_profile(encode(["samples", "cpu"], [r for r in CPU if M + "mergeSGLangDPSeries" not in r[0][0]]))
+    lines = sb.cross_check(p, "samples", extra)
+    assert any(l.startswith("MISMATCH") and "mergeSGLangDPSeries" in l and "absent from ours" in l for l in lines)
+
+
+def test_cross_check_accepts_the_second_merge_absent_from_both_but_not_a_group_function():
+    rows = [r for r in CPU if M + "mergeSGLangDPSeries" not in r[0][0]]
+    p = sb.parse_profile(encode(["samples", "cpu"], rows))
+    # Shares of 79: recompute what pprof would print for the remaining functions.
+    cum = {name: sb.function_pct(p, "samples", re.escape(name) + "$") for name in CUM}
+    cum = {k: v for k, v in cum.items() if v is not None}
+    lines = sb.cross_check(p, "samples", top_text(cum))
+    assert "ok samples " + sb.CROSS_CHECK[-1] + ": absent from both" in lines
+    assert all(l.startswith("ok ") for l in lines)
+    # A group function on no stack and not listed fails: the eight must be listed.
+    rows = [r for r in rows if M + "(*histogramCollector).Set" not in r[0][1]]
+    p = sb.parse_profile(encode(["samples", "cpu"], rows))
+    cum = {name: sb.function_pct(p, "samples", re.escape(name) + "$") for name in CUM}
+    lines = sb.cross_check(p, "samples", top_text({k: v for k, v in cum.items() if v is not None}))
+    assert [l for l in lines if l.startswith("MISMATCH")] == [
+        "MISMATCH samples " + sb.GROUP_FUNCTIONS[2] + ": a group function, on no sample's stack"]
+
+
+def test_cross_check_finds_a_small_function_in_a_nodefraction_0_report():
+    # 0.05 % of the focus: pprof's default -nodefraction (0.005) would drop it;
+    # the importer's reports use -nodefraction=0, which lists it.
+    rows = [(s, [v[0] * 100, v[1] * 100]) for s, v in CPU if M + "mergeSGLangDPSeries" not in s[0]]
+    rows.append((fetch(M + "mergeSGLangDPSeries"), [4, 40]))  # 4 of 7,904
+    p = sb.parse_profile(encode(["samples", "cpu"], rows))
+    small = sb.function_pct(p, "samples", re.escape(M + "mergeSGLangDPSeries") + "$")
+    assert f"{small:.2f}" == "0.05"
+    cum = {name: sb.function_pct(p, "samples", re.escape(name) + "$") for name in CUM}
+    assert all(l.startswith("ok ") for l in sb.cross_check(p, "samples", top_text(cum)))
+    dropped = {k: v for k, v in cum.items() if k != M + "mergeSGLangDPSeries"}
+    assert any(l.startswith("MISMATCH") for l in sb.cross_check(p, "samples", top_text(dropped)))
+
+
+def test_cross_check_requires_the_focus_and_a_parsable_report():
+    other = sb.cross_check(cpu_profile(), "samples", top_text(CUM, focus=r"cache\.\(\*Store\)\.worker$"))
+    assert other[0].startswith("MISMATCH samples: the report's focus is")
+    empty = sb.cross_check(cpu_profile(), "samples", "")
+    assert empty and all(l.startswith("MISMATCH") for l in empty)
+
+
+def test_function_pct_ignores_samples_whose_value_is_zero():
+    # pprof skips samples with a zero value, so such a function is absent there.
+    samples = [(stack(WORKER, M + "parseFamilies"), [5]), (stack(WORKER, M + "mergeEngineSeries"), [0])]
+    p = sb.parse_profile(encode(["samples"], samples))
+    assert sb.function_pct(p, "samples", M + "mergeEngineSeries$") is None
+
+
+# --- write_shares: the floor, the checks, and shares.json only when valid ----------
+
+def _run_dir(parent: Path, cpu_rows, name="m1-1d3b1b00", floor=None, cpu_text=None, mem_text=None):
+    """A run directory as the importer leaves it before write_shares."""
+    run = parent / name
+    run.mkdir(parents=True)
+    (run / "cpu.pprof").write_bytes(encode(["samples", "cpu"], cpu_rows))
+    mem = [(s, [v[0], v[0] * 1000, 0, 0]) for s, v in cpu_rows]  # bytes proportional to CPU samples
+    (run / "mem.pprof").write_bytes(encode(["alloc_objects", "alloc_space", "inuse_objects", "inuse_space"], mem))
+    p = sb.parse_profile(encode(["samples", "cpu"], cpu_rows))
+    under = sum(v for _, v in sb._under_focus(p, "samples"))
+    cum = {name: sb.function_pct(p, "samples", re.escape(name) + "$") for name in CUM}
+    cum = {k: v for k, v in cum.items() if v is not None}
+    (run / "floor.txt").write_text(
+        f"File: cache.test\nType: samples\nDuration: 60.1s, Total samples = {under if floor is None else floor} \n"
+        f"Active filters:\n   focus={sb.FOCUS}\n")
+    (run / "cpu.focus.txt").write_text(top_text(cum) if cpu_text is None else cpu_text)
+    (run / "mem.focus.txt").write_text(top_text(cum, kind="alloc_space") if mem_text is None else mem_text)
+    return run
+
+
+def scaled(factor):
+    return [(s, [v[0] * factor, v[1] * factor]) for s, v in CPU]
+
+
+def test_write_shares_floor(tmp_path):
+    # 80 x 25 = 2,000 CPU samples under the focus: exactly the floor passes.
+    run = _run_dir(tmp_path / "a", scaled(25))
+    assert sb.write_shares(run) == 0
+    s = json.loads((run / "shares.json").read_text())
+    assert s["cpu"]["focus_total"] == 2000 and s["min_focus_samples"] == 2000
+    # 1,999: one sample fewer under the focus (from the worker's own frame).
+    rows = scaled(25)
+    rows[-1] = (rows[-1][0], [249, 2490])
+    run = _run_dir(tmp_path / "b", rows)
+    assert sb.write_shares(run) == 3
+    assert not (run / "shares.json").exists()
+    assert "FLOOR: 1999 CPU samples under the focus, fewer than 2000" in (run / "shares-check.txt").read_text()
+
+
+def test_write_shares_requires_pprofs_floor_count_to_agree(tmp_path):
+    run = _run_dir(tmp_path, scaled(100), floor=8001)
+    assert sb.write_shares(run) == 3
+    assert not (run / "shares.json").exists()
+    assert "floor.txt (pprof) 8001" in (run / "shares-check.txt").read_text()
+    (run / "floor.txt").unlink()
+    assert sb.write_shares(run) == 3
+
+
+def test_write_shares_exit_4_writes_the_check_but_no_shares(tmp_path):
+    run = _run_dir(tmp_path / "a", scaled(100), cpu_text=top_text(CUM | {M + "parseFamilies": 40.0}))
+    assert sb.write_shares(run) == 4
+    assert not (run / "shares.json").exists()
+    check = (run / "shares-check.txt").read_text()
+    assert "MISMATCH samples " + M + "parseFamilies" in check and check.endswith("result: exit 4\n")
+    # An empty bytes report fails: the bytes side is required.
+    run = _run_dir(tmp_path / "b", scaled(100), mem_text="")
+    assert sb.write_shares(run) == 4
+    # Another focus in a report fails.
+    run = _run_dir(tmp_path / "c", scaled(100), mem_text=top_text(CUM, focus="worker", kind="alloc_space"))
+    assert sb.write_shares(run) == 4
+
+
+def test_write_shares_removes_a_stale_shares_json(tmp_path):
+    run = _run_dir(tmp_path, scaled(100))
+    assert sb.write_shares(run) == 0
+    (run / "floor.txt").write_text("Total samples = 1\n")
+    assert sb.write_shares(run) == 3
+    assert not (run / "shares.json").exists()
+
+
+def test_write_shares_records_listed_items_and_together(tmp_path):
+    run = _run_dir(tmp_path, scaled(100))
+    assert sb.write_shares(run) == 0
+    s = json.loads((run / "shares.json").read_text())
+    # item 1: 11/80 = 13.75 %; item 2: 7/80 = 8.75 %; item 4: 4/80 = 5.0 %; all listed.
+    assert s["listed"] == ["item1", "item2", "item4"]
+    assert s["together"]["cpu"] == {"value": 2200, "focus_total": 8000}
+    assert s["together"]["alloc_space"]["value"] == 2200 * 1000
+    # No sample lies under both parseFamilies and a listed item.
+    assert s["parsing_and_listed"] == {"cpu": 0, "alloc_space": 0}
+    # The keys M4 reads: integer counts.
+    assert s["cpu"]["groups"]["parsing"]["value"] == 4000 and s["cpu"]["focus_total"] == 8000
+    assert s["alloc_space"]["groups"]["parsing"]["value"] == 4_000_000
+    assert s["alloc_space"]["focus_total"] == 8_000_000
+    # No float share anywhere in the file.
+    assert "pct" not in json.dumps(s)
+    check = (run / "shares-check.txt").read_text().splitlines()
+    assert sum(l.startswith("ok ") for l in check) == 1 + 2 * 9  # the floor, then 9 functions per profile
+
+
+# --- The table ---------------------------------------------------------------------
+
+BENCHSTAT_CSV = """goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/cache
+,raw.txt,
+,sec/op,CI
+PodMetricsScrape,0.00076,1%
+PodMetricsScrape-2,0.00068,2%
+PodMetricsScrape-4,0.00065,∞
+geomean,0.0007,
+
+,raw.txt,
+,B/op,CI
+PodMetricsScrape,549805,0%
+PodMetricsScrape-2,551784,0%
+PodMetricsScrape-4,555852,0%
+geomean,552474,
+
+,raw.txt,
+,allocs/op,CI
+PodMetricsScrape,11725,0%
+PodMetricsScrape-2,11724,0%
+PodMetricsScrape-4,11726,0%
+geomean,11725,
+"""
+
+
+def test_parse_benchstat_keys_by_gomaxprocs():
+    stats = sb.parse_benchstat(BENCHSTAT_CSV)
+    assert stats[(1, "sec/op")].value == pytest.approx(0.00076)
+    assert stats[(4, "sec/op")].ci == "∞"
+    assert stats[(2, "allocs/op")].value == 11724
+    assert len(stats) == 9
+
+
+def test_parse_benchstat_reads_a_labelled_csv():
+    # `benchstat pin=... main=...` names the column by its label, not a path.
+    stats = sb.parse_benchstat(BENCHSTAT_CSV.replace(",raw.txt,", ",1d3b1b00,"))
+    assert stats[(1, "B/op")].value == 549805
+
+
+def test_parse_benchstat_rejects_other_benchmarks_and_repeats():
+    with pytest.raises(ValueError):
+        sb.parse_benchstat(",raw.txt,\n,sec/op,CI\nOther,1,1%\n")
+    with pytest.raises(ValueError):
+        sb.parse_benchstat(",raw.txt,\n,sec/op,CI\nPodMetricsScrape,1,1%\nPodMetricsScrape,2,1%\n")
+
+
+def _raw(rounds: int, short_at_4: int = 0) -> str:
+    out = "goos: linux\ngoarch: amd64\npkg: github.com/vllm-project/aibrix/pkg/cache\n"
+    for r in range(rounds):
+        out += "BenchmarkPodMetricsScrape     \t 1572\t 756123 ns/op\t 549805 B/op\t 11725 allocs/op\n"
+        out += "BenchmarkPodMetricsScrape-2   \t 1700\t 680000 ns/op\t 551784 B/op\t 11724 allocs/op\n"
+        if r >= short_at_4:
+            out += "BenchmarkPodMetricsScrape-4   \t 1800\t 650000 ns/op\t 555852 B/op\t 11726 allocs/op\n"
+        out += "PASS\n"
+    return out
+
+
+META = """measurement: M1, docs/design.md 5.17
+aibrix: {commit}, fetched from https://github.com/vllm-project/aibrix.git (depth 1), exported with git archive
+harness: 0123456789abcdef0123456789abcdef01234567
+payload: upstream sample pkg/metrics/testdata/vllm_metrics.txt, 62725 bytes, 657 lines, sha256 b6120c79
+go: go version go1.22.6 linux/amd64; GOTOOLCHAIN=go1.22.6, GOFLAGS=-modcacherw, CGO_ENABLED=0, -trimpath
+binary: {c8} go1.22.6, sha256 00
+machine: Intel(R) Xeon(R) CPU @ 2.60GHz, 4 CPUs online, 1 thread(s) per core, 31 GiB
+os: Debian GNU/Linux 12 (bookworm)
+kernel: Linux 6.1.0-57-cloud-amd64 x86_64
+gce: n2-standard-8, us-central1-a, cpu platform Intel Ice Lake, image debian-cloud/debian-12
+unset variables: none
+rounds: 10; each: -test.count 1 -test.cpu 1,2,4 -test.benchmem, default -test.benchtime (1s); order interleaved
+profile: -test.cpu 1 -test.benchtime 60s, -test.cpuprofile, -test.memprofile; focus {focus}; floor 2000
+idle: ok
+profile focus samples (pprof): 8000
+done: 2026-12-09T12:00:00Z
+"""
+
+
+def _table_dir(parent: Path, commit: str, rounds_in_raw: int = 10, short_at_4: int = 0, rows=None) -> Path:
+    run = _run_dir(parent, scaled(100) if rows is None else rows, name=f"m1-{commit[:8]}")
+    assert sb.write_shares(run) == 0
+    (run / "benchstat.csv").write_text(BENCHSTAT_CSV)
+    (run / "raw.txt").write_text(_raw(rounds_in_raw, short_at_4))
+    (run / "meta.txt").write_text(META.format(commit=commit, c8=commit[:8], focus=sb.FOCUS))
+    return run
+
+
+def test_table_shows_times_shares_and_thresholds(tmp_path):
+    pin = _table_dir(tmp_path, sb.PIN)
+    main = _table_dir(tmp_path, sb.MAIN)
+    text = sb.table([pin, main])
+    assert "### m1-1d3b1b00 (pin)" in text and "### m1-20865462 (main)" in text
+    assert text.index("### m1-1d3b1b00") < text.index("### m1-20865462")
+    assert "| 1 | 10 | 760.0 ± 1% | 536.9 ± 0% | 11,725 ± 0% |" in text
+    assert "| 4 | 10 | 650.0 ± ∞ |" in text
+    rows = {l.split(" | ")[0].lstrip("| "): l for l in text.splitlines() if l.startswith("| ")}
+    # item 1: 11/80 = 13.75 % (printed 13.8; 11 of 100 = 11.0 % of all CPU samples).
+    assert rows[sb.GROUPS[0].label].endswith("| 13.8 | 11.0 | 13.8 | 11.0 | yes (CPU, bytes) |")
+    assert rows[sb.GROUPS[3].label].endswith("| 5.0 | 4.0 | 5.0 | 4.0 | yes (CPU, bytes) |")
+    assert rows[sb.GROUPS[2].label].endswith("| open until M4 |")
+    assert rows[sb.GROUPS[4].label].endswith("|  |")
+    assert ("| listed items together (item 1, item 2, item 4) | 27.5 | | 27.5 | | "
+            "20 % together: yes (CPU, bytes) |") in text
+    # The focus line: 8,000 of 10,000 CPU samples (80.0 %); 8,000,000 of
+    # 10,000,000 bytes, and 8,000,000 / 2**20 = 7.63 MiB.
+    assert (f"under the focus `{sb.FOCUS}`: 8,000 CPU samples, 80.0 % of all CPU samples; "
+            "7.6 MiB allocated, 80.0 % of all allocated bytes.") in text
+    assert ("Samples in more than one group: 0 CPU samples (0.0 %), 0.0 MiB allocated (0.0 %).") in text
+    assert "Under both `parseFamilies` and a listed item: 0 CPU samples, 0 bytes allocated." in text
+
+
+# 1,500 CPU samples under parseFamilies and item 1's GetHistogramValue at once.
+UNDER_BOTH = (fetch(M + "parseFamilies", M + "GetHistogramValue"), [1500, 15000])
+
+
+def test_table_prints_the_overlap_and_the_samples_under_parsing_and_a_listed_item(tmp_path):
+    text = sb.table([_table_dir(tmp_path, sb.MAIN, rows=scaled(100) + [UNDER_BOTH])])
+    # Under the focus: 8,000 + 1,500 = 9,500 of 11,500 CPU samples (82.6 %);
+    # bytes are 1,000 per CPU sample: 9,500,000 / 2**20 = 9.06 MiB, 82.6 %.
+    assert (f"under the focus `{sb.FOCUS}`: 9,500 CPU samples, 82.6 % of all CPU samples; "
+            "9.1 MiB allocated, 82.6 % of all allocated bytes.") in text
+    # The sample is in two groups (parsing and item 1): 1,500 / 9,500 = 15.8 %;
+    # 1,500,000 / 2**20 = 1.43 MiB.
+    assert "Samples in more than one group: 1,500 CPU samples (15.8 %), 1.4 MiB allocated (15.8 %)." in text
+    # Items 1 (2,600 / 9,500 = 27.4 %) and 2 (700 / 9,500 = 7.4 %) are listed, so
+    # the sample lies under parseFamilies and a listed item.
+    assert "Under both `parseFamilies` and a listed item: 1,500 CPU samples, 1,500,000 bytes allocated." in text
+
+
+def _m4_inputs(run: Path):
+    """M4's view of an M1 run: meta.txt as M4 requires it (at main, on a
+    payload with this sha256, done), read back through M4's own m1_shares."""
+    from harness import scrapechange as sc
+    (run / "meta.txt").write_text(
+        f"aibrix: {sb.MAIN}, exported with git archive\n"
+        f"payload: bench/testdata/vllm-0.34-cpu-metrics/payload-load.txt, 1 bytes, sha256 {'ab' * 32}\n"
+        "done: 2026-12-10T00:00:00Z\n")
+    m1 = sc.m1_shares(run, "ab" * 32)
+    # A usable load phase in which half the read bytes are unchanged: item 3's
+    # estimate is then half of the parse share, far above 5 %, so M4 would
+    # add it to the listed items' union.
+    half = Fraction(1, 2)
+    ctx = {"load": {"usable": True, "finished_per_s": 20.0}, "idle": {"usable": True}}
+    shares = {"load": {"ratio": half, "median": half, "floor": half}, "idle": {"ratio": half}}
+    return sc, m1, ctx, shares
+
+
+def test_samples_under_parsing_and_a_listed_item_stop_m4(tmp_path):
+    # M1's real share step on real profiles, then M4's check on its output:
+    # a non-zero count must stop M4 before item 3 is added to "together".
+    run = _run_dir(tmp_path / "a", scaled(100) + [UNDER_BOTH], name="m1-20865462-payload-load")
+    assert sb.write_shares(run) == 0
+    s = json.loads((run / "shares.json").read_text())
+    assert s["listed"] == ["item1", "item2"]
+    assert s["parsing_and_listed"] == {"cpu": 1500, "alloc_space": 1_500_000}
+    sc, m1, ctx, shares = _m4_inputs(run)
+    assert m1["cpu"]["parsing_and_listed"] == 1500 and m1["bytes"]["parsing_and_listed"] == 1_500_000
+    with pytest.raises(SystemExit, match="both parseFamilies and a listed item \\(CPU 1500, bytes 1500000\\)"):
+        sc.estimate_lines(m1, ctx, shares, sb.MAIN)
+    # The same profile without that sample: the count is 0 and M4 adds item 3.
+    run = _run_dir(tmp_path / "b", scaled(100), name="m1-20865462-payload-load")
+    assert sb.write_shares(run) == 0
+    sc, m1, ctx, shares = _m4_inputs(run)
+    assert m1["cpu"]["parsing_and_listed"] == 0 and m1["bytes"]["parsing_and_listed"] == 0
+    assert "Listed: item 1, item 2, item 4, item 3. Together: yes (CPU, bytes)." in sc.estimate_lines(
+        m1, ctx, shares, sb.MAIN)
+
+
+def test_table_heading_copies_the_meta_lines(tmp_path):
+    text = sb.table([_table_dir(tmp_path, sb.PIN)])
+    section = text[text.index("### m1-1d3b1b00"):]
+    for key in ("aibrix", "payload", "profile", "go", "machine", "os", "kernel", "gce", "rounds"):
+        line = next(l for l in META.splitlines() if l.startswith(key + ": "))
+        line = line.format(commit=sb.PIN, c8=sb.PIN[:8], focus=sb.FOCUS)
+        assert f"- {line}\n" in section, key
+
+
+def test_table_names_a_constant_command_and_no_path(tmp_path):
+    text = sb.table([_table_dir(tmp_path, sb.PIN)])
+    assert "`uv run python -m harness.scrapebench table <run directories>`" in text
+    assert str(tmp_path) not in text and "/private/" not in text
+
+
+def test_table_counts_n_from_raw_txt(tmp_path):
+    text = sb.table([_table_dir(tmp_path, sb.PIN, short_at_4=1)])
+    assert "| 1 | 10 |" in text
+    assert "| 4 | 9, expected 10 |" in text
+
+
+def test_table_raises_without_shares_or_benchstat(tmp_path):
+    run = _table_dir(tmp_path / "a", sb.PIN)
+    (run / "shares.json").unlink()
+    with pytest.raises(FileNotFoundError, match="shares.json"):
+        sb.table([run])
+    run = _table_dir(tmp_path / "b", sb.PIN)
+    (run / "benchstat.csv").unlink()
+    with pytest.raises(FileNotFoundError, match="benchstat.csv"):
+        sb.table([run])
+    with pytest.raises(ValueError):
+        sb.table([])
+
+
+def test_table_together_verdict_when_not_reached(tmp_path):
+    # Only item 1 listed, at 12.5 % on both measures: not 20 % together.
+    rows = [
+        (emit(M + "GetHistogramValue"), [250, 2500]),
+        (emit(M + "buildMetricLabels"), [80, 800]),
+        (fetch(M + "mergeEngineSeries"), [80, 800]),
+        (fetch(M + "parseFamilies"), [1590, 15900]),
+    ]
+    p = sb.parse_profile(encode(["samples", "cpu"], rows))
+    cpu = sb.shares(p, "samples")
+    listed = sb.listed_items(cpu, cpu)
+    assert listed == ["item1"]
+    # shares.json as write_shares writes it, with the CPU profile standing in
+    # for the bytes profile (only the table is under test here).
+    run = tmp_path / "m1-1d3b1b00"
+    run.mkdir()
+    (run / "shares.json").write_text(json.dumps({
+        "focus": sb.FOCUS,
+        "groups": {g.key: {"label": g.label} for g in sb.GROUPS} | {sb.REST: {"label": sb.REST_LABEL}},
+        "cpu": cpu, "alloc_space": cpu, "listed": listed,
+        "together": {"cpu": sb.union(p, "samples", listed), "alloc_space": sb.union(p, "samples", listed)},
+        "parsing_and_listed": {"cpu": sb.parsing_and_listed(p, "samples", listed),
+                               "alloc_space": sb.parsing_and_listed(p, "samples", listed)}}))
+    (run / "benchstat.csv").write_text(BENCHSTAT_CSV)
+    (run / "raw.txt").write_text(_raw(10))
+    (run / "meta.txt").write_text(META.format(commit=sb.PIN, c8=sb.PIN[:8], focus=sb.FOCUS))
+    text = sb.table([run])
+    assert ("| listed items together (item 1) | 12.5 | | 12.5 | | 20 % together: not reached by items 1, 2 "
+            "and 4 alone; item 3 open until M4 |") in text
+    assert text.count("| 4.0 | 4.0 | 4.0 | 4.0 | no |") == 2  # items 2 and 4
+
+
+# --- The upstream check (owner item A5: beside ours, no verdict) --------------------
+
+def test_upstream_check_prints_numbers_beside_ours_without_a_verdict():
+    stats = sb.parse_benchstat(BENCHSTAT_CSV)
+    shares_json = {"cpu": {"total": 1000, "groups": {"parsing": {"value": 603}}}}
+    lines = sb.upstream_check(stats, shares_json)
+    text = "\n".join(lines)
+    assert "| allocations per scrape | 11,725 | 11,720 | +0.04 % |" in text
+    assert "| bytes per scrape, against 535 KiB | 549,805 | 547,840 | +0.36 % |" in text
+    assert "| bytes per scrape, against 535 kB | 549,805 | 535,000 | +2.77 % |" in text
+    assert "| µs per scrape | 760.0 | 2,100.0 | other machine; not compared |" in text
+    assert "| parseFamilies, % of all CPU samples | 60.3 % |" in text
+    for word in ("agree", "DISAGREE", "tolerance", "pass", "fail"):
+        assert word not in text
+
+
+def test_upstream_check_is_printed_for_the_pin_on_the_sample_only(tmp_path):
+    text = sb.table([_table_dir(tmp_path, sb.PIN), _table_dir(tmp_path, sb.MAIN)])
+    assert text.count("Upstream's numbers beside ours") == 1
+    assert text.index("Upstream's numbers") < text.index("### m1-20865462")
+
+
+# --- The runner ----------------------------------------------------------------------
+
+def _shell_value(name: str) -> str:
+    m = re.search(rf"^{name}='?([^'\n]*)'?$", RUNNER.read_text(), re.M)
+    assert m, name
+    return m.group(1)
+
+
+def test_runner_uses_the_same_focus_and_floor():
+    assert _shell_value("FOCUS") == sb.FOCUS
+    assert int(_shell_value("MIN_FOCUS_SAMPLES")) == sb.MIN_FOCUS_SAMPLES
+
+
+@pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
+def test_runner_parses_and_stops_on_missing_or_bad_settings(tmp_path):
+    assert subprocess.run(["bash", "-n", str(RUNNER)]).returncode == 0
+    base = {"PATH": "/usr/bin:/bin", "HOME": str(tmp_path)}
+    r = subprocess.run(["bash", str(RUNNER)], env=base, capture_output=True, text=True)
+    assert r.returncode == 2 and "AIBRIX is not set" in r.stderr
+    full = base | {k: str(tmp_path / k) for k in
+                   ("AIBRIX", "OUT_PARENT", "WORK", "MACHINE_FILE", "LSCPU_FILE")} | {
+        "COMMITS": sb.PIN, "HARNESS_COMMIT": "0" * 40}
+    r = subprocess.run(["bash", str(RUNNER)], env=full | {"M1_ORDER": "random"}, capture_output=True, text=True)
+    assert r.returncode == 2 and "M1_ORDER" in r.stderr
+    r = subprocess.run(["bash", str(RUNNER)], env=full | {"SMOKE": "yes"}, capture_output=True, text=True)
+    assert r.returncode == 2 and "SMOKE" in r.stderr
+    assert not (tmp_path / "WORK").exists() and not (tmp_path / "OUT_PARENT").exists()
