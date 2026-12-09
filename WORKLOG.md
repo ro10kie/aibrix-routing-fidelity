@@ -2,6 +2,76 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-09 — The optimisation item moves to the metric scrape path
+
+The three hot spots of the profiles, and a fourth candidate, prefix-match cost with many holders, were weighed against what upstream accepts. None is filed. The optimisation is now looked for on the gateway's metric scrape path; `docs/design.md`, section 5.17, has the choice and a protocol that is proposed and not confirmed.
+
+Nothing was run for this entry. AIBrix was read at the pin `1d3b1b00` and compared with main at `b4bd176a`; upstream's issues and pull requests were read through `gh api`.
+
+**Prefix-match cost with many holders: checked, not filed**
+
+- The claim: in both prefix indexes a request's match does map work per (block, holder) pair, and the candidate stage (K=64) does not bound it.
+- By reading, it holds.
+  - Standard index: `seqSearchPrefix` and `matchPods` (`pkg/utils/prefixcacheindexer/hash.go`) walk the smaller of a block's holders and the pods still matching, with a map read and one or two map writes per pod.
+  - Sync index: `MatchPrefix` (`pkg/utils/syncprefixcacheindexer/sync_hash.go:279`) ranges over every holder of every matched block, ready or not.
+  - Above 64 pods each request matches once against the whole ready set: `FindCandidates` above 512 pods, `CandidateScores` over the whole-fleet scout up to 512 (`algorithms/candidates.go:338`). #3343 removes the repeats, not the first match.
+  - `AddPrefix` of the standard index scans every holder of every block for stale ones under the table's one write lock (`hash.go:183`).
+- What weakens it.
+  - Upstream describes the cost the same way: "a request costs O(pods holding its prefix) per block" (#3291), with holders "typically `0..32`" (#3553).
+  - Upstream benchmarks the worst case of the sync index. `BenchmarkMatchPrefixSharedPrefix` (#3089) makes every pod hold all 3,750 blocks, at 8 and 96 pods, and its description leaves "the per-pair map read and write" as the remaining cost. So it is true of the router-level benchmarks and of the standard index that no upstream benchmark makes every pod hold a prefix, and not true of the sync index.
+  - How many pods hold one prefix in real routing was not measured. Under the default blend a prompt stays on the pods that hold it until the load-imbalance gate moves it, which a maintainer confirmed as intended (#3718).
+  - A maintainer declined a change to the standard index on 2026-12-04 because it saved 25 to 30 µs a request, "invisible next to time to first token", and asked for a production profile before reopening (#3651).
+- A benchmark of it was tried on the laptop, outside this repository. Its numbers are not results and are not recorded.
+  - It used the code-default block sizes, 4 bytes in the standard index and 16 in the sync index. The shipped manifest sets 128, and the sync index switches to the engine's block size at the first event: 64 tokens, 256 bytes, on the L4 engines here. Its block counts were 32 and 16 times too high for the same token bytes.
+  - Its fixtures stayed live for the whole process, so each case ran with the others' heaps in place.
+  - Its update mode passed every pod to `PostRouteUpdate`, where the gateway passes the candidates.
+- Found on the way, by reading.
+  - With KV-event sync, `kvSyncPrefixCacheRouter.PostRouteUpdate` matches the whole ready list again to get the hashes and drops the matches (`prefixcache/router.go:603`). Without the candidate stage that is a second full match a request. The open #3788 keeps the line.
+  - `AddPrefixWithMedium` stops at `maxPrefixesPerContext` before it looks the prefix up (`sync_hash.go:586`), so at the cap a routed pod is not added to a prefix that is already indexed. The cap is not applied to KV events.
+
+**What upstream accepts as a performance change** (read: #3752 and #3775, #3651 and #3654, #3545, #3740, #3455, #3295, #3718, `CONTRIBUTING.md` and the pull-request template on main)
+
+- An accepted issue has evidence from upstream's own benchmark at a named commit; numbers at the deployed core count, since the shipped gateway has `cpu: 1`; a root cause by file and line; a small change with an explicit out-of-scope list.
+- A merged change shows that its output is unchanged in three ways: differential tests against a copy of the old code, fuzzing, and a mutation check. Benchmarks are interleaved rounds with ranges, at `-cpu=1,2,4`.
+- Declined: intended behaviour (#3718); a default the maintainers want kept (#3295); a small saving at one core in concurrency-sensitive code (#3651).
+- `CONTRIBUTING.md`: an issue is opened when the work is not already tracked, and implementation waits for `triage/accepted`.
+
+**The other candidates** (`docs/design.md`, section 5.17, has the table)
+
+- Typed decoding of KV events: 132.7 µs for the 4,864 token IDs of the captured batches, about 27 ns per token ID. Small by #3651's yardstick, and the open #3766 and #3788 change the file.
+- `GeneratePodKey` and the lookups after it: tens of microseconds a decision, on a path with several contributors.
+- The repeated match in `PostRouteUpdate` without KV-event sync, the hot spot of the profiles: by arithmetic about 48 µs a decision (21.7 % of 221.4 µs at 64 pods), and only on the path that skips the candidate stage. Not filed.
+- The same repeat with KV-event sync (above, by reading): not profiled; held until #3788 merges.
+- Memory per block of the two prefix indexes: kept as future work. By adding up structure sizes, 0.7 to 0.8 KB (standard) and about 0.4 KB (sync) live per block. Upstream's #3792 reports about 2.5 KB of resident memory per block for a table of 10 M blocks, on a 0.5.x fork and counting the whole process. Neither estimate is measured.
+
+**The metric scrape path** (by reading; upstream's numbers are from #3455)
+
+- The shipped manifest sets the metric refresh to 50 ms; the code default is 1,000 ms. A pull request to drop the override was closed: "50ms is required" (#3295).
+- Upstream measured one scrape at 2.10 ms in its benchmark and 2.28 ms of process CPU with a compressed response, with 11,720 allocations and 535 KB; and 1.21 to 1.27 cores for 25 pods at 50 ms. By arithmetic, 20 to 24 pods fill one CPU, and the gateway has one.
+- Upstream's profile before that change put about 75 % of a scrape in the parser. If its whole saving came out of the parser, 64 % is still there.
+- Four pieces of repeated work in one scrape, none named in an upstream issue or pull request:
+  1. each histogram bucket bound is formatted to text once (`pkg/metrics/utils.go:212`) and parsed back four times: three times for p50, p90 and p99 (`types.go:199`) and once for the exported snapshot (`custom_metrics.go:369`);
+  2. every call that exports a metric rebuilds the pod's label set (`custom_metrics.go:535`, `:572`);
+  3. a family whose text has not changed since the last scrape is parsed again;
+  4. the merge of a data-parallel pod's engines copies every series that has an `engine` label, also when the pod has one engine (`pkg/metrics/engine_series.go:48`).
+- With upstream's vLLM sample a scrape converts 26 of the 44 requested metrics, 11 of them histograms; 13 more are mapped but absent, and each builds two errors.
+- Item 3 can skip parsing, not exporting: the worker adds each counter's cumulative value on every scrape (open issue #3649), so skipping an export would change those series.
+- Per tick, `updateModelReplicaMetrics` sets a constant gauge for every ready pod (`pkg/cache/cache_metrics.go:790`).
+- The cited code is unchanged on main at `b4bd176a`. #3790 added to each scrape there: two histograms, one-minute means for more histograms, and a prefix-cache hit ratio.
+- Open upstream work on the same files, for other reasons: #3653 (the fix for #3649), #3741, #3473 (draft), #2692.
+
+**Not verified**
+
+- What share of a scrape each of the four items takes. No profile was taken.
+- Whether a real vLLM engine compresses its `/metrics` response, and how often its families change between scrapes.
+- The memory estimates of the two indexes.
+- The Google Doc of upstream's RFC #3751 was not read.
+
+**Next**
+
+1. Settle the choices S-A to S-F of section 5.17.
+2. M1: the benchmark and profiles of upstream's `BenchmarkPodMetricsScrape`.
+
 ## 2026-12-08 — Line-level reports of the two profiles
 
 C5 of `docs/design.md`, section 5.16, asked for `-list` reports; the profile run made none. They are made now from the committed profiles, with no benchmark run again.

@@ -28,7 +28,7 @@ Schedule: two checkpoints, 2026-11-28 to 12-04 and 12-05 to 12-13. Until 2026-11
 | 1 | 11-28 to 12-04 | AIBrix runs locally; vLLM CPU spike done; harness replays shared-prefix requests and injects restarts; the two candidate defects (section 7) verified or rejected; issues filed for the confirmed ones |
 | 2 | 12-05 to 12-13 | Harness injects event replay and eviction; fixes for accepted issues submitted; validated against real engines on two small GPUs; one or two measured optimisations; routing overhead versus fleet size using mock instances; draft of the blog post |
 
-The order of the fault work in checkpoint 2, and one measurement added to its GPU run, are in section 5.4. Section 5.9 (decided on 2026-12-07) sets the AIBrix commit checkpoint 2 runs on, how each of its items is done and in what order, and what is left narrower than this table says. Sections 5.10 to 5.16 are the protocols of its items and of the partition trigger of the half-open subscription.
+The order of the fault work in checkpoint 2, and one measurement added to its GPU run, are in section 5.4. Section 5.9 (decided on 2026-12-07) sets the AIBrix commit checkpoint 2 runs on, how each of its items is done and in what order, and what is left narrower than this table says. Sections 5.10 to 5.16 are the protocols of its items and of the partition trigger of the half-open subscription. Section 5.17 (proposed on 2026-12-09) chooses the path of the optimisation item, the gateway's metric scrape path, and is its protocol.
 
 ## 3. How the gateway learns engine state
 
@@ -39,7 +39,7 @@ Summary from reading AIBrix main at commit `5eb34877ee63` (2026-11-28). Not yet 
 - KV-event sync is enabled only when both `AIBRIX_PREFIX_CACHE_KV_EVENT_SYNC_ENABLED` and `AIBRIX_PREFIX_CACHE_USE_REMOTE_TOKENIZER` are true (`pkg/kvevent/manager.go`, `validateConfiguration`). The gateway also needs to be built with `-tags="zmq"`.
 - The remote tokenizer is probed with an empty prompt before use. If the probe fails, the gateway falls back to its default tokenizer and retries later (`pkg/utils/tokenizer/remote_tokenizer.go`, `pkg/plugins/gateway/algorithms/prefixcache/tokenizer_pool.go`).
 
-TODO: load-state path (metrics scraping), and how the harness observes which pod a request was routed to.
+TODO: the load-state path. Its scrape half, how the gateway fetches and parses each pod's metrics, is described in section 5.17 as read at `1d3b1b00`. The rest is not written yet: the gateway's own request counts, and what each routing strategy reads. How the harness observes which pod a request was routed to is answered in section 4.
 
 ## 4. Architecture
 
@@ -928,7 +928,7 @@ What is confirmed before any number: for P2 to P5, the scenario or benchmark, wh
 - *Event replay* (sections 2, 5.1, 5.2 and 5.5, which speak of a fake publisher or of replayed events): lost batches and the gateway's gap replay only. No duplicated or reordered batches, and no fake publisher (P2).
 - *Fleet size* (section 2): in-process benchmarks with synthetic pods. No running gateway with mock instances (P3).
 - *GPU engines* (section 2): on Modal the restart is an approximation, and the validation depends on the spike (P4a). The in-place container restart on GPU engines waits for a GPU machine.
-- *Optimisations* (section 2): none, if the profiles show no cost worth an issue. One whose issue is accepted is implemented after that, possibly after the rest of the checkpoint (P5). *Decided on 2026-12-08:* the optimisation item stays. Which of the three hot spots of section 5.16 to file is open. The decoding one overlaps two open pull requests (#3766, #3788); the routing ones save microseconds a request, in an area upstream is optimising. (Corrected: an earlier note of the same day said none would be filed and dropped the item; that was not decided.)
+- *Optimisations* (section 2): none, if the profiles show no cost worth an issue. One whose issue is accepted is implemented after that, possibly after the rest of the checkpoint (P5). *Decided on 2026-12-08:* the optimisation item stays. Which of the three hot spots of section 5.16 to file is open. The decoding one overlaps two open pull requests (#3766, #3788); the routing ones save microseconds a request, in an area upstream is optimising. (Corrected: an earlier note of the same day said none would be filed and dropped the item; that was not decided.) *Decided on 2026-12-09:* none of the three is filed, and the optimisation is looked for on the metric scrape path instead (section 5.17).
 
 **Wider than planned.**
 
@@ -1693,11 +1693,203 @@ Recommendation: (a).
   - Binaries are built with `-trimpath`, and the script checks that no profile names a local path before they are committed.
   - Line-level reports (`-list`) are made against a fresh export of the pin with `-source_path`. *As run:* none with the run; made afterwards from the committed profiles by `bench/list-profiles.sh`, against an export of the pin with the size patch and the ingestion benchmark, under each case's focus (see Method).
 
+### 5.17 The optimisation item: the metric scrape path, and its protocol
+
+Status: **proposed on 2026-12-09; not confirmed.** The item "one or two measured optimisations" of section 2. The path is chosen (below). The choices S-A to S-F are open, and the rest is written for the recommended ones. Nothing has run.
+
+**The choice of path.** *Decided on 2026-12-09:* the optimisation is looked for on the gateway's metric scrape path, and it gets an issue of its own. The candidates were read at the pin `1d3b1b00` and searched for in upstream's issues and pull requests on 2026-12-09.
+
+| Candidate | Outcome | Why |
+|---|---|---|
+| The metric scrape path: the gateway fetches and parses every ready pod's `/metrics` on each refresh | Chosen | The only candidate whose cost is counted in CPU cores: by arithmetic on upstream's numbers, 20 to 24 pods fill the gateway's one CPU (below). Four pieces of repeated work were found by reading, and no upstream issue or pull request names them |
+| Prefix-match cost with many holders: both prefix indexes do map work per (block, holder) pair, and the candidate stage does not bound it | Not filed | Upstream states the complexity itself (#3291, #3553) and benchmarks the worst case of the sync index (`BenchmarkMatchPrefixSharedPrefix`, #3089). A benchmark tried on the laptop used the code-default block sizes, 4 bytes in the standard index and 16 in the sync index, where the shipped manifest sets 128 and the blocks of the L4 engines here are 64 tokens (256 bytes); its block counts were 32 and 16 times too high for the same token bytes, and it is not a result. How many pods hold one prefix in real routing was not measured: under the default blend a prompt stays on its holders until the load gate moves it (#3718) |
+| The eviction pass of the sync index | Not taken | Not measured. By reading, `evictExpiredPodsInBatch` (`sync_hash.go:990`) holds a context's write lock while it visits every prefix and holder, once per eviction interval, 60 s by default |
+| Typed decoding of KV events (section 5.16) | Not filed | Decoding and handling took 132.7 µs for the captured batches, 38 blocks of 128 tokens: about 27 ns per token ID. At 1,000 new tokens a request, an assumption, that is about 3 % of a CPU per 1,000 requests a second. A maintainer called a saving of 25 to 30 µs a request "invisible next to time to first token" (#3651). The open #3766 and #3788 change the same file |
+| `GeneratePodKey` and the cache lookups after it (section 5.16) | Not filed | Tens of microseconds a decision, on a path several contributors are changing |
+| The repeated prefix match in `PostRouteUpdate` without KV-event sync (section 5.16; `prefixcache/router.go:556`) | Not filed | 21.7 % of a decision at 64 pods in the profiled run: by arithmetic about 48 µs of the 221.4 µs of section 5.15's run. It exists only on the path that skips the candidate stage, where #3343 left it on purpose. Small by #3651's yardstick |
+| The same repeat with KV-event sync | Held | By reading; not profiled. `kvSyncPrefixCacheRouter.PostRouteUpdate` matches the whole ready list again for the hashes alone and drops the matches (`prefixcache/router.go:603`), on every request that does not go through the candidate stage. The open #3788 rewrites the functions around that line |
+| Tokenisation on the routing path | Not taken | Upstream's open #2019 covers it. What is missing there is a local tokenizer, which is a feature |
+| Memory per block of the two prefix indexes | Future work | Below |
+
+**Kept as future work: memory per block of the two prefix indexes.** Recorded on 2026-12-09. Not started; nothing measured.
+
+- *Standard index.* A block is an LRU entry plus `Block.modelToPods`, a `map[string]map[string]time.Time` (`pkg/utils/prefixcacheindexer/hash.go:75`). Adding up the sizes of those structures for one model and one pod, with Go 1.22's map layout, gives 0.7 to 0.8 KB live per block.
+  - Upstream's open #3792 reports a gateway at 22 to 27 GiB with a table of 10 M blocks, about 2.5 KB of resident memory per block. A maintainer answers there that 10 M blocks is in scope and asks whether the index lock or GC needs work next.
+  - The two figures are not the same thing. The report is from a 0.5.x vendor fork; 10 M is the configured capacity, and how full the table was is not stated; resident memory covers the whole process and the GC's headroom; and that deployment has about 10 pods of two model families. What the remaining gap is made of is not known.
+- *Sync index.* A prefix has a `map[string]*PodInfo` and a `PodInfo` per holder, and a block stored by an event has entries in three more maps (`pkg/utils/syncprefixcacheindexer/sync_hash.go:120`, `:795`): about 0.4 KB live per block by the same arithmetic. Its README gives "~64 bytes per prefix entry". `AIBRIX_SYNC_MAX_PREFIXES_PER_CONTEXT` is applied in `AddPrefixWithMedium` only (`sync_hash.go:586`), not to `BlockStored` events.
+- *Direction.* A compact list of holders in place of the per-block maps. It would also cut the per-pair map work of the second candidate above.
+- *Why not now.*
+  - It changes the core structure of an index, which every match and every update goes through; the scrape items are separate functions.
+  - Equivalence has to be shown over sequences of operations with expiry and concurrent use, not for one input at a time.
+  - Pod names would become small IDs, and an ID freed too early would point an old entry at another pod.
+  - The standard index is serialised for state sync (`sync.go`), whose format must not change; the sync index is being changed by the open #3788.
+  - It is one large change, not several small ones, and an issue needs a prototype before it has numbers. 10 M blocks needs a machine with about 64 GB.
+- *First step if taken up.* Measure the bytes per block and the GC cost of the real tables at 1 M blocks.
+
+**What was read first.** AIBrix at the pin `1d3b1b00`. Each point holds on main at `b4bd176a` (2026-12-09) unless it says otherwise; line numbers are the pin's. By reading; nothing was run.
+
+- *The cadence.* The shipped manifest and the Helm values set `AIBRIX_POD_METRIC_REFRESH_INTERVAL_MS` to 50 (`config/gateway/gateway-plugin/gateway-plugin.yaml:103`, `dist/chart/values.yaml:97`). The code default has been 1,000 since #2635 (`pkg/cache/cache_metrics.go:47`). A pull request that removed the manifests' override was closed with a maintainer's "50ms is required, because some routing strategies heavily depend on these metrics" (#3295).
+- *The CPU.* The shipped gateway has `cpu: 1` (`gateway-plugin.yaml:93`) and imports `automaxprocs` (`cmd/plugins/main.go:36`), so `GOMAXPROCS` is 1. The release overlay has 2 (`config/overlays/release/gateway_plugins_patch.yaml:24`).
+- *The scheduler.* A ticker at that interval (`pkg/cache/cache_init.go:588`) calls `updatePodMetrics` (`cache_metrics.go:335`). It offers one job per ready pod to a queue of 100, served by 10 workers (`cache_metrics.go:48`). A pod that is already queued or in flight, in back-off, or that finds the queue full is skipped until the next tick. So the interval is a target: when the workers cannot keep up, each pod is scraped less often.
+- *One scrape* (`worker`, `cache_metrics.go:390`):
+  1. An HTTP GET of the pod's `/metrics` through a zero-value `http.Transport`, which asks for gzip (`pkg/metrics/engine_fetcher.go:68`).
+  2. `parseFamilies` (`pkg/metrics/family_filter.go:38`): the line filter of #3455 blanks the families the gateway does not read, and `expfmt`'s text parser turns the rest into `dto.MetricFamily` values.
+  3. `mergeEngineSeries` (`engine_fetcher.go:903`, `pkg/metrics/engine_series.go:42`) folds the series of a data-parallel pod's engines into one.
+  4. The requested metrics are converted to typed values (`fetchTypedMetrics`, `engine_fetcher.go:246`).
+     - Every scrape asks for all 44 metrics the cache lists: 22 counters and gauges, 17 histograms and 5 label metrics (`getAllAvailableMetrics`, `cache_metrics.go:848`). On main it is 46: #3790 added two histograms.
+     - A metric is converted when it has a mapping for the pod's engine and its family is in the response. With upstream's vLLM sample that is 26 of the 44: 10 counters and gauges, 11 histograms and 5 label metrics, from 23 families, the number #3455 gives. On main it is 13 histograms.
+  5. Each value is stored in the cache and exported again on the gateway's own `/metrics` (`EmitMetricToPrometheus`, `pkg/metrics/custom_metrics.go:461`); a histogram also as three gauges, p50, p90 and p99 (`custom_metrics.go:485`). On main one of the two added histograms is cached and not exported.
+- *Repeated work in one scrape.* The four items the measurements are about:
+  1. *Bucket bounds are turned into text once and parsed back four times.* `GetHistogramValue` formats each bucket's upper bound with `fmt.Sprintf("%f", …)` as the key of a `map[string]float64` (`pkg/metrics/utils.go:212`). `GetPercentile` parses every key back, collects and sorts them (`pkg/metrics/types.go:199`, `:210`), once for each of the three gauges. `histogramCollector.Set` parses every key again (`custom_metrics.go:369`). `%f` keeps six decimals, so the round trip rounds a bound: a change has to keep that rounding to leave the output unchanged.
+  2. *Label sets are rebuilt on every call of `EmitMetricToPrometheus`.* A histogram's four series share one call.
+     - `buildMetricLabels` (`custom_metrics.go:535`) calls `DefaultMetricLabels` (`:572`): a new map of nine labels, `GetEngineType(*pod)` with the pod passed by value (`pkg/metrics/utils.go:261`), and two or three scans of the pod's container environment (`GetPodEnv`, `pkg/utils/pod.go:499`). Then it makes three or four slices and sorts once or twice.
+     - Setting a gauge builds one more map (`orderedGaugeLabelValues`, `custom_metrics.go:199`), and so does adding to a counter (`custom_metrics.go:254`).
+     - The five label metrics build a label set and export nothing (`custom_metrics.go:479`).
+     - A pod's labels do not change between scrapes.
+  3. *Families are parsed again when their text has not changed.* A histogram's lines change only when it takes an observation. Nothing compares a family's bytes with the previous scrape before parsing them.
+     - This item can skip parsing, not exporting. The worker adds each scraped counter's cumulative value to a Prometheus counter on every scrape (`custom_metrics.go:285`), which the open issue #3649 reports as a defect; leaving out the export of an unchanged family would change those series.
+  4. *The engine merge copies every series, also for a pod with one engine.* vLLM puts an `engine` label on its series. For each family that has it, `mergeFamilyEngines` (`engine_series.go:48`) builds a sorted label key per series (`:100`) and copies the series, a histogram bucket by bucket (`:113`).
+- *Smaller, in the same scrape.* Each requested metric that is mapped but absent from the response, 13 with the sample, builds two errors (`engine_fetcher.go:480` or `:701`, then `:349` or `:358`).
+- *Repeated work per tick.* `updateModelReplicaMetrics` (`cache_metrics.go:790`) sets the constant gauge `model_replicas` to 1 for every ready pod on every tick, building its labels each time.
+- *Upstream's numbers* (#3455, merged 2026-11-16; its author's machine, an Intel Xeon Platinum 8352Y, Go 1.22.6):
+  - Benchmark time for one scrape of a 62 KB vLLM sample, `GOMAXPROCS=1`: 2.10 ms, 11,720 allocations and 535 KB after that change; 3.03 ms before it. A maintainer reproduced the ratio on another machine, 2.50 to 1.68 ms.
+  - Process CPU time per scrape by `getrusage`, with the response compressed: 2.28 ms after the change, 3.13 ms before; 5.54 ms for a pod of four engines.
+  - "In a CPU profile of the metrics worker, the parser was about 75% of each scrape", before the change. If the whole saving came out of the parser, the parser is 1.34 of the 2.10 ms after it, 64 %. That is arithmetic, not a profile.
+  - The refresh loop at 50 ms with 10 workers, `GOMAXPROCS=2`: 25 pods take 1.21 to 1.27 CPU cores. At 50 pods the loop is CPU-bound and completes 781 to 805 of the 1,000 scrapes a second it aims at.
+  - By arithmetic on these: 20 scrapes a second cost 42 to 46 ms per pod per second by the two per-scrape figures and 48 to 51 ms by the loop's, so 20 to 24 pods fill one CPU. A prefix-cache routing decision without KV-event sync cost 0.36 ms on the default path at 4,096 pods in section 5.15's run. That is another machine, so the comparison is one of orders of magnitude.
+- *Upstream's benchmarks of this path.*
+  - `BenchmarkPodMetricsScrape` (`pkg/cache/pod_metrics_scrape_benchmark_test.go:34`): one real worker scrape of `pkg/metrics/testdata/vllm_metrics.txt` (62,725 bytes, 657 lines) through an `httptest` server in the same process, uncompressed. Its pod has no containers, so the environment scans of item 2 cost nothing in it. The sample was rendered from vLLM's metric definitions, not scraped from a server (#3455), and it is the same on every scrape.
+  - `TestMetricFreshnessCollectionScale` (`pkg/cache/metric_freshness_scale_test.go:37`, opt-in): the real scheduler and workers against 1,000 to 5,000 fake pods at the 1 s default. Its payload is one sample, and its fake engine waits 20, 50 or 200 ms a request. It measures how many pods go stale, not what a scrape costs.
+- *Not found upstream.* No issue or pull request on the cost of the percentiles, the bucket round trip, label building or the engine merge. Searched on 2026-12-09: `GetPercentile`, `HistogramMetricValue`, `buildMetricLabels`, `DefaultMetricLabels`, `EmitMetricToPrometheus`, `POD_METRIC_REFRESH_INTERVAL`, `FetchAllTypedMetrics`, `expfmt`, `scrape metrics gateway CPU`.
+- *Open upstream work on the same files*, each for another reason:
+  - #3653, the fix for #3649, replaces the worker's two export calls, where item 2's labels are built, and changes `custom_metrics.go`;
+  - #3741 changes `engine_fetcher.go` and `cache_metrics.go`;
+  - #3473, a draft, changes `engine_fetcher.go`, `rawFamiliesToParse` included;
+  - #2692 changes one line of the worker.
+- *The accepted issue next to it.* #2569 (open, `triage/accepted`) lowers the cost by changing behaviour: a longer interval, which was merged for the code default only; collecting fewer metrics; exporting fewer series, the percentile gauges among them. The last two are not done. The items above keep the behaviour and remove work, and #2569 does not name them. If the percentile gauges are dropped, part of item 1 goes with them.
+- *The load view* (section 5.4). This is the scrape half of the load path that section 3 lists as a TODO. Whether the gateway's view of load is correct is not what this section measures; M2's record ages are an input to that question.
+
+**What is measured.** Four measurements; S-B chooses among them.
+
+- *M1. One scrape.*
+  - Upstream's `BenchmarkPodMetricsScrape`, unchanged, on an export of the commit (S-A) made with `git archive`, as in section 5.15.
+  - Time, bytes and allocations per scrape: 10 rounds of `-count=1` at `-cpu=1`, then at 2 and at 4; `benchstat` medians with 95 % intervals. One CPU is the shipped gateway, 2 the release overlay, and upstream asks for 1, 2 and 4.
+  - Profiles at `-cpu=1` with `-benchtime=60s`: CPU and allocated bytes, read under the focus `cache.(*Store).worker` with `-relative_percentages` (section 5.16, C1).
+    - The focus is the worker's own goroutine. It leaves out the benchmark's HTTP server, which runs in the same process; the HTTP client's connection goroutines, which are the gateway's work; and background GC, whose cause, allocation, the bytes profile counts. ns/op includes all three.
+    - So every share below is a share of the worker's samples, not of the time per scrape. The focus's part of all samples is reported beside each share.
+    - The run stops if fewer than 2,000 CPU samples lie under the focus, so that 5 % of them is at least 100 samples.
+  - Shares are reported for groups of functions that are fixed here, before the run:
+    - item 1: `GetHistogramValue`, `GetPercentile`, `histogramCollector.Set`;
+    - item 2: `buildMetricLabels`, `orderedGaugeLabelValues`;
+    - parsing, which item 3 is about: `parseFamilies`;
+    - item 4: `mergeEngineSeries`;
+    - the fetch: `fetchMetricsFromURL` less `parseFamilies` and the two merges;
+    - the rest of the worker.
+  - Line-level reports (`-list`) for the functions of items 1, 2 and 4, for `defaultIncrementCounterMetric`, whose label map is inline, and for `fetchTypedMetrics`, where the errors for absent metrics are built.
+- *M2. The refresh loop against the number of pods.*
+  - The real scheduler and workers as `initMetricsCache` runs them: `updatePodMetrics` and `updateModelMetrics` on a 50 ms ticker, 10 workers, a queue of 100. They run in a test of package `cache` that follows upstream's `TestMetricFreshnessCollectionScale` and is copied into the export, as section 5.16's ingestion benchmark is. It differs from that test in two places: the interval comes from `AIBRIX_POD_METRIC_REFRESH_INTERVAL_MS=50` in the environment, where upstream's test requires 1 s; and a pod's record is read under the model name the payload carries, where upstream's test reads its own payload's `model`.
+  - Pods: 8, 16, 32, 64, 128 and 256. Each pod has its own port on a fake engine, which runs as a separate process and serves the payload (S-C) with no added delay. It answers a request for gzip with a copy compressed once at start, so that compression is not part of what is timed. A port per pod keeps one idle connection per pod, as distinct pod IPs do.
+  - `GOMAXPROCS` 1 and 2. On Linux the test and the fake engine are pinned to different cores, so that the engine's work is not counted as the gateway's; macOS cannot pin, which is said with any laptop number.
+  - A 5 s warm-up, then a 15 s window; 5 rounds per case, reported as the median with the lowest and the highest.
+  - Reported per case: the CPU the test process used over the window (`getrusage`, user plus system), in cores; scrapes completed a second against the target of 20 per pod; and the age of each pod's newest record, sampled every 100 ms, as a median and a 99th percentile.
+- *M3. Routing latency while the loop runs.* With M2's loop running on one CPU, routing decisions are issued at a fixed rate, and their latency is compared with the loop off. Its design depends on whether M2 shows the loop filling the CPU, so its protocol is written after M2 and confirmed on its own.
+- *M4. How much of a scrape changes between scrapes.*
+  - `/metrics` of one vLLM 0.34 engine of the kind cluster is fetched every 50 ms for 60 s, twice: idle, and under the harness's replay load. Each response's body, headers and response time are kept, and the engine's count of finished requests over the window.
+  - For each family the gateway reads (the set `rawFamiliesToParse` gives for the cache's list): the share of consecutive pairs of scrapes in which the family's lines are byte-identical. For each scrape: the share of the bytes the gateway reads that lie in unchanged families.
+  - It gives an estimate for item 3, not a bound: the parse share of M1, taken again on a captured payload, times the unchanged share of the read bytes. Parsing does not cost the same for every byte.
+  - It also shows whether a real engine compresses its response, and it gives M1 and M2 a scraped payload (S-C).
+
+**What goes into the issue.** An item is listed only if all four hold:
+
+1. It is work in AIBrix's code, or a library call that code makes, under the worker. It is not the benchmark's server or its fixtures.
+2. It takes at least the share S-F sets for one item, of the worker's CPU samples or of its allocated bytes (M1). For item 3 the estimate of M4 is used.
+3. Reading shows that it can be removed with every output unchanged: the typed result of the scrape, the cache's records and their timestamps, and the series the gateway exports.
+4. No commit on upstream main, and no open issue or pull request, deals with it. The search is repeated, and main is read again, just before the draft.
+
+The issue is drafted if the listed items reach the share S-F sets for them together. If they do not, that is the result, reported with the profiles, and what follows is decided then.
+
+**S-A. The AIBrix commit.**
+
+| Option | For | Against |
+|---|---|---|
+| (a) The pin `1d3b1b00` only | The commit of every other number here. The fork's checkout has it | The scrape path has changed on main since. #3790, the one commit between the two that touches it, adds two histograms to every scrape, computes one-minute means for more histograms, and adds a prefix-cache hit ratio. An issue would describe code that is no longer main |
+| (b) Upstream main at `b4bd176a`, or at a later commit fixed before the run after the path's files are compared again | What an issue names and what maintainers reproduce on | The fork has to be fetched first, a command run in the fork by hand. These numbers then sit on another commit than the rest of the repository; each states its own |
+| (c) Both | As (a) and (b). The difference between them is what #3790 added to a scrape | M1 runs twice, a few minutes more |
+
+Recommendation: (c) for M1; (b) for M2 and M4.
+
+**S-B. What is measured.**
+
+| Option | For | Against |
+|---|---|---|
+| (a) M1 only | About half a day. Says where the worker's time goes, which is what items 1, 2 and 4 need | Nothing on fleet size, and no estimate for item 3 |
+| (b) M1, M2 and M4 | About two days. Adds the cost against pods on one CPU and how stale the records get, and the estimate for item 3 | Two more pieces of measurement code. M4 needs the cluster |
+| (c) All four | About three days. Adds what the loop does to routing latency, which nobody has measured | M3 is the hardest to make rigorous, and its design waits for M2 |
+
+Recommendation: (b), with M3 decided after M2's result.
+
+**S-C. The payload.**
+
+| Option | For | Against |
+|---|---|---|
+| (a) Upstream's sample only | No capture. The input of upstream's own numbers | Rendered, not scraped, and the same on every scrape |
+| (b) The sample, and payloads scraped from the kind cluster's CPU engines (M4) | A real vLLM 0.34 response. No GPU | The two CPU engines together finish about one request a second (section 5.16), so their families change less often than a GPU engine's under load: the unchanged share is too high for a busy GPU engine. It is reported against the measured rate of finished requests |
+| (c) As (b), and one L4 engine on Modal under load | Change rates at a GPU's request rate | A Modal run, about $1, and its harness |
+
+Recommendation: (b).
+
+**S-D. How a saving is stated in the issue.**
+
+| Option | For | Against |
+|---|---|---|
+| (a) As what the profile shows: each item's share of the worker's samples (M1), which the saving cannot exceed, and for item 3 the estimate of M4. No change to AIBrix's code is written before `triage/accepted` | The rule of section 5.16. Inside `CONTRIBUTING.md`'s "investigation, reproduction, and improving the issue". Upstream's #3545 was accepted with baseline numbers and a plan | A limit and an estimate, not a measured saving |
+| (b) A throwaway prototype of each item, measured before and after, kept out of the fork | A measured saving, as upstream's #3752 and #3651 gave | Code written before acceptance. It has to be read and understood before its numbers are used, and it is wasted if the issue is declined |
+| (c) (b) for items 1, 2 and 4, which are a few dozen lines each; (a) for item 3 | A measured saving where it is cheap | Two ways of stating a saving in one issue |
+
+Recommendation: (a).
+
+**S-E. Where it runs.**
+
+| Option | For | Against |
+|---|---|---|
+| (a) The laptop (Apple M4, `darwin/arm64`), as sections 5.15 and 5.16 | Free and at hand. Two accepted upstream issues quoted `darwin/arm64` numbers (#3545, #3651) | The gateway runs on Linux, and upstream asks for `linux/amd64` numbers at `-cpu=1,2,4` on performance pull requests (#3651, #3752). M2 cannot pin its two processes on macOS |
+| (b) A rented `linux/amd64` machine with no GPU, deleted after the run: for example a GCP `n2-standard-8`, 8 vCPUs on 4 cores, so that M2's test at `GOMAXPROCS=2` and its fake engine each have cores of their own | The platform of upstream's numbers; `-cpu=1,2,4` | An account, a sign-in and the machine have to be set up first. Whether a new account can create it was not checked |
+| (c) M1's profiles on the laptop first; the numbers an issue quotes (M1's benchmark, M2) on the rented machine | Which items exist is known early and for free. Quoted numbers are on upstream's platform | Two machines |
+
+Recommendation: (c).
+
+**S-F. The shares an item needs, and the listed items together.** Shares are of the worker's CPU samples or of its allocated bytes.
+
+| Option | For | Against |
+|---|---|---|
+| (a) 10 % for an item; one listed item is enough | The rule of section 5.16 (Q-A (a)) | One item at 10 % is a weak issue beside the last change on this path, which saved 31 % of the benchmark's time (#3455). Small items that are certain are left out |
+| (b) 5 % for an item; 20 % for the listed items together | Small certain items ride with a larger one. The whole is of the order upstream has merged on this path | Section 5.16 set 5 % aside as nearer to a profile's noise (Q-A (b)). M1 answers that with a 60 s profile and its floor of 2,000 samples, so that 5 % is at least 100 samples |
+| (c) 10 % for an item; 20 % together | Every listed item stands on its own | By the arithmetic above, about 64 % of a scrape may be in the parser. Items 1, 2 and 4 share the rest with the fetch, so some of them may fall under 10 % |
+
+Recommendation: (b).
+
+**What is reported.**
+
+- `results/scrape/`: the raw benchmark output, `meta.txt` (commit, toolchain, machine, load), the `benchstat` output, the profiles and their reports, and a table made by a script.
+- Every number states its commit, machine, `GOMAXPROCS` and payload.
+- Nothing is called a saving unless S-D (b) or (c) measured it.
+
+**Runs.** Each starts on its own go-ahead: M1 on the laptop; the fetch of the fork for S-A (b); M4's capture on the cluster; anything on a rented machine.
+
+**Not covered.**
+
+- SGLang and TensorRT-LLM payloads, and data-parallel vLLM pods. Upstream measured 5.54 ms of CPU a scrape for a pod of four engines (#3455).
+- What serving `/metrics` 20 times a second for each gateway replica costs the engine.
+- The PromQL path (`enqueuePromQL`) and the scrapes of ModelClaim engines.
+- The environment scans of item 2 on a pod that has containers; upstream's fixture has none.
+- A running gateway on a cluster. A change sent upstream brings its own live-cluster evidence if it changes runtime behaviour.
+
 ## 6. Risks
 
 - The KV-event area is crowded and was recently hardened. Merged fixes include duplicate batches and publisher restarts (#3140), sequence-gap replay (#3203, #3385), late events for evicted indexes (#3114), and stale prefix matches (#3125). Fault-only defects may be rarer than the plan assumed. Checkpoint 1's decision point (fallback to llm-d-router) is past. Checkpoint 2 bears this out: eviction left the view correct, blackouts that the connection notices are repaired, and the two new candidates are a reproduction of the closed #2287 and a half-open subscription that needs a partition longer than the engine's TCP timeout (sections 5.10, 5.13, 5.14).
 - Acceptance takes time: #3728 took about 30 hours to `triage/accepted`. A change for an issue filed late in the checkpoint may come after it (section 5.9, P5).
 - Two of the three hot spots of section 5.16 are on the routing path, where upstream is optimising (section 5.9, finding 2). The third, the decoding of KV events, is in a file that an open pull request, #3766, changes.
+- The metric scrape path (section 5.17) sits next to an accepted upstream issue, #2569, whose open parts would stop exporting the percentile gauges and collect fewer metrics. Either would remove part of what section 5.17 sets out to save. Four open pull requests change files on the same path (#3653, #3741, #3473, #2692), and the open issue #3649 limits what an unchanged family may skip. What each of the four items costs is not measured yet. By arithmetic on upstream's numbers most of a scrape may be in the parser, which only item 3 reaches, and item 3's saving is an estimate.
 - `test/kv-event-sync-e2e.rst` referred to `test/e2e/kv_sync_e2e_simple_test.go`, which no longer exists, so upstream KV-sync end-to-end coverage may be thinner than the doc suggested. Upstream rewrote that guide around the tests that exist (#3737, 2026-12-03).
 
 ## 7. Open questions
@@ -1724,7 +1916,7 @@ Candidate defects. The first ones were found by source reading at `5eb34877ee63`
   - The decoding of KV events: a generic `msgpack` decode into `interface{}`. The open #3766 changes the same file, `msgpack_decoder.go`, for other reasons.
   - `GeneratePodKey`, and the cache lookup (`metaPods.Load`) that follows each key: both repeated per pod per routing decision.
   - The repeated prefix match in `PostRouteUpdate`: only on the full path (64 pods or fewer, or the candidate stage off), because #3343 reuses the match on the candidate stage.
-  - Which to file, for the optimisation item that stays in checkpoint 2, is open (section 5.9, "Narrower than planned").
+  - Which to file, for the optimisation item that stays in checkpoint 2, is open (section 5.9, "Narrower than planned"). *Decided on 2026-12-09:* none of the three. The item moves to the metric scrape path; section 5.17 lists each candidate with its reason.
 
 - **Status 2026-12-07: engine restart inside the same pod: filed as #3728, accepted on 2026-12-04, fixed by #3774, merged on 2026-12-07** (section 5.6).
 
@@ -1739,4 +1931,5 @@ Other open questions:
 
 - ~~How the harness observes the routing decision for each request.~~ Answered: the `target-pod` and `request-id` response headers, and the prefix-cache router's log at `-vmodule=router=4` (section 4).
 - Duplicate copies of a block (section 5.10, "Not covered"): by reading, a possible view under-estimate. Not measured.
+- Memory per block of the two prefix indexes (section 5.17, "Kept as future work"): estimated by reading at 0.7 to 0.8 KB and about 0.4 KB. Not measured; not started.
 - Whether the gateway exposes its index state directly. None was found. The harness reads the gateway's per-request match from its log instead (section 4).
