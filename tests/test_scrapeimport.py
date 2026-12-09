@@ -829,3 +829,221 @@ def test_a_session_with_an_existing_destination_places_nothing(tmp_path, repo_se
     assert e.value.code == 2
     assert placed(repo_session) == ["m2-20865462"]
     assert not any((repo_session[0] / "results" / "scrape" / "m2-20865462").iterdir())
+
+
+# --- A failed session: its ok steps are imported, the rest made again ----------
+
+FAILED_SESSION_NAME = SESSION_NAME.replace(".tar.gz", "-FAILED.tar.gz")
+# The step states and the failed step of a session whose step 3 failed, as
+# bench/vm/bootstrap.sh (session_status_lines) writes them.
+STEP3_FAILED = ["step 1: m1-payload-load ok", "step 2: m2-sample ok", "step 3: m2-payload-load FAILED",
+                "failed step: 3 m2-payload-load", "not run: none"]
+
+
+def failed_status(commit: str, name: str, step: str = "run-3-m2-payload-load",
+                  reason: str = "step 3 of 3 (m2-payload-load) failed with exit 1; the steps after it did not run",
+                  step_lines: list[str] = STEP3_FAILED, privacy: str = "privacy: ok") -> str:
+    """A failed session's STATUS, in the order and form of finish() in
+    bench/vm/bootstrap.sh, with its `privacy masked` line (which names the
+    machine's work directory)."""
+    return "\n".join([
+        "status: failed", "measurement: session", f"payload: {PAYLOAD}", f"step: {step}",
+        "exit: 1 (other failure)", f"reason: {reason}", "m2 encoding: plain", *step_lines,
+        f"bundle commit: {commit}", "started: 2026-12-09T12:00:00Z  ended: 2026-12-09T12:45:00Z", privacy,
+        "privacy skipped (shorter than 3 characters): none",
+        "privacy masked before the search (this run's own names): /opt/scrape-bench and every path under it; "
+        "scrape-bench; rf-scrape-m1|m2|session[-<payload>]-<stamp>[-FAILED].tar.gz",
+        "console privacy: ok", f"archive: {name}"]) + "\n"
+
+
+def step3_failed(stage: Path, **kw) -> None:
+    """Step 3 failed after writing part of its run directory: a meta.txt
+    with no `done` line and a cut raw.jsonl, which the import ignores."""
+    (stage / "STATUS").write_text(failed_status(bundle_commit(stage), FAILED_SESSION_NAME, **kw))
+    run = stage / "m2-20865462-payload-load"
+    for f in run.iterdir():
+        f.unlink()
+    (run / "meta.txt").write_text("measurement: M2, docs/design.md 5.17\n")
+    (run / "raw.jsonl").write_text('{"round": 1, "po')
+
+
+def bundle_commit(stage: Path) -> str:
+    """The commit BUNDLE names, for a STATUS written over the stage's."""
+    return si._fields((stage / "bundle" / "BUNDLE").read_text())["repository commit"][0]
+
+
+def make_failed_session_archive(tmp_path, repo, mutate=None) -> Path:
+    """A session whose steps 1 and 2 are ok and whose step 3 failed."""
+    def both(stage):
+        step3_failed(stage)
+        if mutate:
+            mutate(stage)
+    return make_session_archive(tmp_path, repo, both, name=FAILED_SESSION_NAME)
+
+
+def test_a_failed_session_imports_its_ok_steps_and_a_later_session_the_rest(
+        tmp_path, repo_session, shares_fake, capsys):
+    archive = make_failed_session_archive(tmp_path, repo_session)
+    do_import(repo_session, archive)
+    out = capsys.readouterr().out
+    status_file = FAILED_SESSION_NAME.removesuffix(".tar.gz") + "-status.txt"
+    # Steps 1 and 2 with everything a successful session places for them;
+    # step 3's run directory is not placed.
+    assert placed(repo_session) == ["m1-20865462-payload-load", "m1-payload-load-table.md", "m2-20865462",
+                                    status_file]
+    results = repo_session[0] / "results" / "scrape"
+    assert {"cpu.list.txt", "shares.json", "benchstat.txt", "report-meta.txt"} <= \
+        {p.name for p in (results / "m1-20865462-payload-load").iterdir()}
+    assert {p.name for p in (results / "m2-20865462").iterdir()} == si.RUN_FILES_M2 | {"table.md"}
+    # The session status file: what was placed, the archive's sha256, the
+    # command for the rest, and the machine's STATUS lines but `privacy masked`.
+    text = (results / status_file).read_text()
+    assert f"archive sha256: {hashlib.sha256(archive.read_bytes()).hexdigest()}" in text
+    assert "placed runs: m1-20865462-payload-load, m2-20865462" in text
+    assert "ignored (the failed step's run directory, not placed): m2-20865462-payload-load" in text
+    for line in [*STEP3_FAILED, "status: failed", "exit: 1 (other failure)", f"archive: {FAILED_SESSION_NAME}"]:
+        assert line in text.splitlines()
+    assert "/opt/scrape-bench" not in text
+    # The printout names what was placed and the maker command for the rest.
+    command = f'bench/make-scrape-bundle.sh session {PAYLOAD} --steps "m2-payload"'
+    assert "partial import: placed the steps that are ok (1 m1-payload-load, 2 m2-sample)" in out
+    assert "not placed: step 3 m2-payload-load FAILED (exit 1 (other failure)); not run: none" in out
+    assert "ignored: m2-20865462-payload-load (the failed step's run directory)" in out
+    assert out.rstrip().endswith(command)
+
+    # The later session of the remaining step: its run goes into its own
+    # directory, and nothing placed before is touched.
+    before = {p: p.stat().st_mtime_ns for p in results.rglob("*")}
+
+    def only_step3(stage):
+        shutil.rmtree(stage / "m1-20865462-payload-load")
+        shutil.rmtree(stage / "m2-20865462")
+        _edit("STATUS", "step 1: m1-payload-load ok\nstep 2: m2-sample ok\nstep 3: m2-payload-load ok",
+              "step 1: m2-payload-load ok")(stage)
+        _edit("bundle/BUNDLE", f"step: m1 {PAYLOAD}\nstep: m2 none\n", "")(stage)
+    second = "rf-scrape-session-payload-load-20261209T140000Z.tar.gz"
+    (tmp_path / "second").mkdir()
+    do_import(repo_session, make_session_archive(tmp_path / "second", repo_session, only_step3, name=second))
+    assert placed(repo_session) == ["m1-20865462-payload-load", "m1-payload-load-table.md", "m2-20865462",
+                                    "m2-20865462-payload-load", status_file]
+    assert {p.name for p in (results / "m2-20865462-payload-load").iterdir()} == si.RUN_FILES_M2 | {"table.md"}
+    assert all(p.stat().st_mtime_ns == t for p, t in before.items())
+
+
+def test_a_failed_session_without_the_failed_steps_directory_is_imported(tmp_path, repo_session, shares_fake,
+                                                                         capsys):
+    do_import(repo_session, make_failed_session_archive(
+        tmp_path, repo_session, _remove_run("m2-20865462-payload-load")))
+    assert "m2-20865462-payload-load" not in placed(repo_session)
+    out = capsys.readouterr().out
+    assert "ignored:" not in out
+    text = next((repo_session[0] / "results" / "scrape").glob("*-status.txt")).read_text()
+    assert "ignored (the failed step's run directory, not placed): none" in text
+
+
+def _status(**kw):
+    """Replace STATUS with a failed session's, with the given changes."""
+    return lambda s: (s / "STATUS").write_text(failed_status(bundle_commit(s), FAILED_SESSION_NAME, **kw))
+
+
+STEP2_FAILED = ["step 1: m1-payload-load ok", "step 2: m2-sample FAILED", "step 3: m2-payload-load not run",
+                "failed step: 2 m2-sample", "not run: 3 m2-payload-load"]
+
+
+@pytest.mark.parametrize("mutate,match", [
+    # The setup failed: no step lines, nothing ran.
+    (lambda s: [_status(step="install-go", reason="", step_lines=[
+        "failed step: setup (install-go)", "not run: every step (the list of steps was not read)"])(s),
+        *[shutil.rmtree(s / r) for r in ("m1-20865462-payload-load", "m2-20865462")]],
+     "in \\['setup \\(install-go\\)'\\] .* not in a step"),
+    # The setup failed after the list of steps was read: every step "not run".
+    (lambda s: [_status(step="fetch-aibrix", reason="", step_lines=[
+        "step 1: m1-payload-load not run", "step 2: m2-sample not run", "step 3: m2-payload-load not run",
+        "failed step: setup (fetch-aibrix)", "not run: 1 m1-payload-load, 2 m2-sample, 3 m2-payload-load"])(s),
+        *[shutil.rmtree(s / r) for r in SESSION_RUNS]],
+     "in \\['setup \\(fetch-aibrix\\)'\\] .* not in a step"),
+    # A privacy hit refuses the whole archive, whichever file it is in.
+    (_status(privacy="privacy: FOUND user in m2-20865462-payload-load/meta.txt"), "privacy \\['FOUND"),
+    (_status(privacy="privacy: not checked (the identity strings could not be read)"), "privacy \\['not checked"),
+    # An ok step that fails its own checks: a missing file, an extra file.
+    (lambda s: (s / "m2-20865462" / "raw.jsonl").unlink(), "m2-20865462: missing \\['raw.jsonl'\\]"),
+    (lambda s: (s / "m1-20865462-payload-load" / "notes.txt").write_text("x\n"), "extra \\['notes.txt'\\]"),
+    (_edit("m2-20865462/meta.txt", "engine encoding: plain", "engine encoding: gzip"), "engine encoding \\['gzip'\\]"),
+    # A not-run step must have no run directory.
+    (lambda s: [_status(step="run-2-m2-sample", step_lines=STEP2_FAILED)(s),
+                (s / "m2-20865462-payload-load" / "raw.jsonl").write_text(m2_record())],
+     "directories .*expected \\['bundle', 'm1-20865462-payload-load'\\] \\(and possibly \\['m2-20865462'\\]"),
+    # STATUS must agree with itself: the failed step, its line, the steps after it.
+    (_status(step_lines=[*STEP3_FAILED[:3], "failed step: 2 m2-sample", "not run: none"]), "STATUS: step 2"),
+    (_status(step_lines=[*STEP3_FAILED[:4], "not run: 3 m2-payload-load"]), "STATUS: not run"),
+    (_edit("STATUS", f"archive: {FAILED_SESSION_NAME}", "archive: other.tar.gz"), "STATUS: archive"),
+    (_edit("STATUS", "status: failed", "status: ok"), "but STATUS says status \\['ok'\\]"),
+], ids=["setup failed", "setup failed after the steps were read", "privacy found", "privacy not checked",
+        "an ok step's file missing", "an ok step's extra file",
+        "an ok step's encoding", "a not-run step's directory", "failed step disagrees", "not run disagrees",
+        "another archive name", "status ok"])
+def test_a_failed_session_is_refused_whole(tmp_path, repo_session, shares_fake, mutate, match):
+    with pytest.raises(si.Stop, match=match) as e:
+        do_import(repo_session, make_failed_session_archive(tmp_path, repo_session, mutate))
+    assert e.value.code == 2
+    assert placed(repo_session) == []
+
+
+def test_a_failed_session_whose_first_step_failed_places_nothing(tmp_path, repo_session, shares_fake):
+    lines = ["step 1: m1-payload-load FAILED", "step 2: m2-sample not run", "step 3: m2-payload-load not run",
+             "failed step: 1 m1-payload-load", "not run: 2 m2-sample, 3 m2-payload-load"]
+    mutate = lambda s: [_status(step="run-1-m1-payload-load", step_lines=lines)(s),
+                        *[shutil.rmtree(s / r) for r in ("m2-20865462", "m2-20865462-payload-load")]]
+    with pytest.raises(si.Stop, match='the first step failed.*\n.*--steps "m1-payload m2-sample m2-payload"') as e:
+        do_import(repo_session, make_failed_session_archive(tmp_path, repo_session, mutate))
+    assert e.value.code == 2
+    assert placed(repo_session) == []
+
+
+def test_a_failed_session_whose_ok_m1_step_is_under_the_floor_is_refused_whole(tmp_path, repo_session):
+    # No shares_fake: the real share step reads profiles with 1999 samples
+    # under the focus in the ok M1 step and stops with exit 3.
+    run = "m1-20865462-payload-load"
+    with pytest.raises(si.Stop, match=f"{run}: the share step exited with 3") as e:
+        do_import(repo_session, make_failed_session_archive(
+            tmp_path, repo_session, lambda s: _profiles_under_the_focus(s / run, 1999, 1999)))
+    assert e.value.code == 3
+    assert placed(repo_session) == []
+
+
+def test_a_failed_single_measurement_is_refused_whole(tmp_path, repo, shares_fake):
+    _rejected(tmp_path, repo, match="marked this run as failed", name=f"rf-scrape-m1-{STAMP}-FAILED.tar.gz",
+              mutate=_edit("STATUS", "status: ok", "status: failed"))
+
+
+def test_a_failed_m1_step_after_an_ok_m2_step_gets_no_report(tmp_path, repo_session, shares_fake, capsys):
+    # A session made with --steps "m2-sample m1-payload" whose M1 step
+    # failed with its run directory complete (as after a signal at its end).
+    # That directory is not scrubbed, reported or placed, and no M1 table is
+    # written: no pprof, benchstat or AIBrix export runs at all.
+    lines = ["step 1: m2-sample ok", "step 2: m1-payload-load FAILED", "failed step: 2 m1-payload-load",
+             "not run: none"]
+
+    def mutate(s):
+        _edit("bundle/BUNDLE", f"step: m1 {PAYLOAD}\nstep: m2 none\nstep: m2 {PAYLOAD}\n",
+              f"step: m2 none\nstep: m1 {PAYLOAD}\n")(s)
+        shutil.rmtree(s / "m2-20865462-payload-load")
+        _status(step="run-2-m1-payload-load", step_lines=lines)(s)
+    tools = FakeTools()
+    do_import(repo_session, make_session_archive(tmp_path, repo_session, mutate, name=FAILED_SESSION_NAME), tools)
+    status_file = FAILED_SESSION_NAME.removesuffix(".tar.gz") + "-status.txt"
+    assert placed(repo_session) == ["m2-20865462", status_file]
+    assert tools.calls == []
+    assert shares_fake["tables"] == []
+    out = capsys.readouterr().out
+    assert "ignored: m1-20865462-payload-load (the failed step's run directory)" in out
+    assert out.rstrip().endswith(f'bench/make-scrape-bundle.sh session {PAYLOAD} --steps "m1-payload"')
+
+
+def test_a_failed_session_without_an_exit_line_still_prints_the_command(tmp_path, repo_session, shares_fake,
+                                                                       capsys):
+    do_import(repo_session, make_failed_session_archive(
+        tmp_path, repo_session, _edit("STATUS", "exit: 1 (other failure)\n", "")))
+    out = capsys.readouterr().out
+    assert "not placed: step 3 m2-payload-load FAILED (exit ?); not run: none" in out
+    assert out.rstrip().endswith(f'bench/make-scrape-bundle.sh session {PAYLOAD} --steps "m2-payload"')

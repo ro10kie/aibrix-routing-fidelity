@@ -9,9 +9,10 @@ This script, run from the repository root on the laptop:
    directories, all under `rf-scrape-result/`, no absolute names, no `..`,
    at most MAX_BYTES in total.
 2. Extracts it into a new directory `runs/scrape-import-<archive stem>/`.
-3. Checks that `SHA256SUMS` matches every file, that `STATUS` says ok, that
-   the bundle the machine ran is a commit of this repository with the same
-   files, the layout, and each run's `meta.txt`.
+3. Checks that `SHA256SUMS` matches every file, that `STATUS` says ok (a
+   failed session: see below), that the bundle the machine ran is a commit
+   of this repository with the same files, the layout, and each run's
+   `meta.txt`.
 4. Rewrites the work directory `/opt/scrape-bench/` in the profiles to `<work>/`.
 5. Makes the pprof reports with go1.22.6's pprof (the toolchain that built the
    binaries), with `-list` against exports of the two AIBrix commits.
@@ -38,11 +39,28 @@ for each M2 run of a session alike.
 A session archive (bench/make-scrape-bundle.sh session) holds the run
 directories of several steps, which the machine ran one after another. BUNDLE
 lists the steps (`step: <m> <payload path or none>`) and STATUS gives each
-one's state (`step <n>: <label> ok`); every step must be ok. Each run
-directory is checked against its own measurement's file set and meta keys,
-and BUNDLE's `m2 encoding:` must be plain, as each M2 run's is. Then each M1
+one's state (`step <n>: <label> ok`); every step must be ok (for a failed
+session, see the next paragraph). Each run directory is checked against its
+own measurement's file set and meta keys, and BUNDLE's `m2 encoding:` must
+be plain, as each M2 run's is. Then each M1
 run gets steps 4-6 and each M2 run its table, as above, and one scan (step 7)
 covers everything before anything is placed.
+
+A failed session (a session archive whose name ends in -FAILED) is imported
+in part, so that a step that fails late does not cost the steps before it.
+This needs all of: STATUS says `status: failed`, `privacy: ok`, and names a
+step (not the setup) as `failed step: <n> <label>`; the steps before it are
+ok and the steps after it `not run`; and STATUS's `archive:` is this
+archive's name. Then only the ok steps are imported, each with every check
+of a successful session; the failed step's run directory, if the runner
+left one, is ignored (and named), and the not-run steps must have none.
+Next to the runs it places `<archive stem>-status.txt`, which quotes the
+session's STATUS lines and gives the archive's sha256, and it prints the
+command that makes a bundle of the steps that were not placed
+(bench/make-scrape-bundle.sh session <payload> --steps "..."). That later
+archive is a session of its own; its runs go into their own directories,
+and the placing refuses any destination that exists. Anything else that is
+-FAILED (the setup, a privacy hit, a single measurement) is refused whole.
 
 Exit status (as on the machine): 0 done; 1 another failure; 2 a check of the
 input or a precondition failed; 3 fewer than MIN_FOCUS_SAMPLES samples under
@@ -233,24 +251,52 @@ def check_integrity(stage: Path) -> None:
 
 # --- 4. STATUS ----------------------------------------------------------------
 
-def read_status(stage: Path, archive_name: str) -> dict[str, list[str]]:
-    if "-FAILED" in archive_name:
-        raise Stop(2, f"{archive_name}: the machine marked this run as failed")
+def read_status(stage: Path, archive_name: str) -> tuple[dict[str, list[str]], bool]:
+    """STATUS's fields, and whether this is a failed session to be imported
+    in part (see the module's docstring). Every other failed archive stops
+    here."""
+    failed = "-FAILED" in archive_name
     if not (stage / "STATUS").is_file():
-        raise Stop(2, "the archive has no STATUS")
+        raise Stop(2, f"{archive_name}: the machine marked this run as failed" if failed
+                   else "the archive has no STATUS")
     status = _fields((stage / "STATUS").read_text())
-    if status.get("status") != ["ok"]:
+    # Only a session can be imported in part: a single measurement is one
+    # step, so a failed one has nothing that finished.
+    if failed and status.get("measurement") != ["session"]:
+        raise Stop(2, f"{archive_name}: the machine marked this run as failed")
+    if not failed and status.get("status") != ["ok"]:
         raise Stop(2, f"STATUS: status {status.get('status')}, step {status.get('step')}, "
                       f"exit {status.get('exit')}")
-    # One `privacy: ok` line; a hit is one `privacy: FOUND ...` line each.
+    # One `privacy: ok` line; a hit is one `privacy: FOUND ...` line each. A
+    # hit refuses a failed session whole too, whichever file it is in.
     if status.get("privacy") != ["ok"]:
-        raise Stop(2, f"STATUS: privacy {status.get('privacy')}")
+        prefix = f"{archive_name}: the machine marked this run as failed; " if failed else ""
+        raise Stop(2, f"{prefix}STATUS: privacy {status.get('privacy')}")
+    if failed:
+        check_failed_session(status, archive_name)
     # A hit in the console log only does not fail the run (the console log is
     # never placed), but the owner should see it.
     print(f"console privacy on the machine: {', '.join(status.get('console privacy', ['?']))}")
     if status.get("measurement") not in (["m1"], ["m2"], ["session"]):
         raise Stop(2, f"STATUS: measurement {status.get('measurement')}")
-    return status
+    return status, failed
+
+
+def check_failed_session(status: dict[str, list[str]], archive_name: str) -> None:
+    """A failed session may be imported in part only if a step failed (not
+    the setup) and STATUS names this archive. Which steps are ok is checked
+    against BUNDLE later, by read_steps."""
+    if status.get("status") != ["failed"]:
+        # The machine names an archive -FAILED with `status: ok` only for a
+        # privacy hit, which read_status has refused already.
+        raise Stop(2, f"{archive_name}: the machine marked this run as failed, but STATUS says "
+                      f"status {status.get('status')}")
+    failed_step = status.get("failed step", [])
+    if len(failed_step) != 1 or not re.fullmatch(r"\d+ \S+", failed_step[0]):
+        raise Stop(2, f"{archive_name}: the machine marked this run as failed, in {failed_step} "
+                      f"(exit {status.get('exit')}), not in a step: nothing of it is imported")
+    if status.get("archive") != [archive_name]:
+        raise Stop(2, f"STATUS: archive {status.get('archive')}, but this archive is {archive_name!r}")
 
 
 # --- 5. Bundle trace: the scripts the machine ran are committed here ----------
@@ -289,15 +335,18 @@ def step_label(measurement: str, payload: str) -> str:
     return f"{measurement}-{payload_base(payload) if payload else 'sample'}"
 
 
-def read_steps(status: dict[str, list[str]], bundle: dict[str, list[str]], payload: str
-               ) -> list[tuple[str, str]]:
+def read_steps(status: dict[str, list[str]], bundle: dict[str, list[str]], payload: str,
+               failed: bool = False) -> tuple[list[tuple[str, str]], int]:
     """The steps of the archive, in order, as (measurement, payload path or
-    ""). A single measurement is one step. A session's steps come from
-    BUNDLE's `step:` lines; each must be a known step, listed once, and
-    STATUS must name each one, in the same order, as ok, and no other."""
+    ""), and the number of the failed step (0 if none failed). A single
+    measurement is one step. A session's steps come from BUNDLE's `step:`
+    lines; each must be a known step, listed once, and STATUS must name each
+    one, in the same order, and no other: as ok, or, for a failed session
+    (`failed`), the steps before the failed one as ok, it as FAILED, and the
+    steps after it as not run, as its `not run:` line lists them."""
     measurement = status["measurement"][0]
     if measurement != "session":
-        return [(measurement, payload)]
+        return [(measurement, payload)], 0
     steps: list[tuple[str, str]] = []
     for line in bundle.get("step", []):
         m, _, p = line.partition(" ")
@@ -309,14 +358,33 @@ def read_steps(status: dict[str, list[str]], bundle: dict[str, list[str]], paylo
         steps.append((m, p))
     if not steps:
         raise Stop(2, "BUNDLE: a session with no steps")
+    # The failed step, as check_failed_session has read its form: `<n> <label>`.
+    failed_at = 0
+    if failed:
+        number, label = status["failed step"][0].split(" ")
+        failed_at = int(number)
+        if not 1 <= failed_at <= len(steps) or label != step_label(*steps[failed_at - 1]):
+            raise Stop(2, f"STATUS: failed step {status['failed step'][0]!r} is not a step that BUNDLE lists")
     for i, (m, p) in enumerate(steps, 1):
-        want = f"{step_label(m, p)} ok"
+        state = "ok" if not failed_at or i < failed_at else "FAILED" if i == failed_at else "not run"
+        want = f"{step_label(m, p)} {state}"
         if status.get(f"step {i}") != [want]:
             raise Stop(2, f"STATUS: step {i} is {status.get(f'step {i}')}, expected [{want!r}]")
     extra = sorted(k for k in status if re.fullmatch(r"step \d+", k) and int(k.split()[1]) > len(steps))
     if extra:
         raise Stop(2, f"STATUS names steps that BUNDLE does not list: {extra}")
-    return steps
+    if failed_at:
+        # The machine's `not run:` line: "<n> <label>, ..." or "none".
+        later = ", ".join(f"{i} {step_label(m, p)}" for i, (m, p) in enumerate(steps, 1) if i > failed_at)
+        if status.get("not run") != [later or "none"]:
+            raise Stop(2, f"STATUS: not run {status.get('not run')}, expected [{later or 'none'!r}]")
+    return steps, failed_at
+
+
+def maker_step_name(measurement: str, payload: str) -> str:
+    """A step's name for bench/make-scrape-bundle.sh --steps: m1-payload,
+    m2-sample or m2-payload (STATUS's label names the payload instead)."""
+    return f"{measurement}-{'payload' if payload else 'sample'}"
 
 
 # The only engine encoding an M2 run placed under results/ may have
@@ -368,14 +436,17 @@ def runs_of_steps(steps: list[tuple[str, str]]) -> dict[str, tuple[str, str]]:
     return runs
 
 
-def check_layout(stage: Path, runs: dict[str, str], run_files: set[str] | dict[str, set[str]] = RUN_FILES) -> None:
+def check_layout(stage: Path, runs: dict[str, str], run_files: set[str] | dict[str, set[str]] = RUN_FILES,
+                 ignored: set[str] = frozenset()) -> None:
     """The top level and each run directory hold exactly the expected files.
     `run_files` is one file set for every run, or a set per run name (a
-    session holds M1 and M2 runs)."""
+    session holds M1 and M2 runs). A directory in `ignored` (the failed
+    step's, in a failed session) may be there or not, and is not checked."""
     files = {p.name for p in stage.iterdir() if p.is_file()}
     dirs = {p.name for p in stage.iterdir() if p.is_dir()}
-    if dirs != set(runs) | {"bundle"}:
-        raise Stop(2, f"directories {sorted(dirs)}, expected {sorted(set(runs) | {'bundle'})}")
+    if dirs - ignored != set(runs) | {"bundle"}:
+        raise Stop(2, f"directories {sorted(dirs)}, expected {sorted(set(runs) | {'bundle'})}"
+                      + (f" (and possibly {sorted(ignored)}, ignored)" if ignored else ""))
     if not TOP_FILES <= files <= TOP_FILES | TOP_OPTIONAL:
         raise Stop(2, f"top-level files {sorted(files)}, expected {sorted(TOP_FILES)} "
                       f"(and optionally {sorted(TOP_OPTIONAL)})")
@@ -680,15 +751,30 @@ def import_archive(archive: Path, repo: Path, results: Path, aibrix: Path, run=r
     print(f"extracted to {staging}")
 
     check_integrity(stage)
-    status = read_status(stage, archive.name)
+    # `failed`: a failed session, to be imported in part (only its ok steps).
+    status, failed = read_status(stage, archive.name)
     measurement = status["measurement"][0]
     bundle_commit, payload, bundle = check_bundle(stage, repo, status)
     # One step for m1 or m2; a session's steps from BUNDLE and STATUS.
-    steps = read_steps(status, bundle, payload)
+    steps, failed_at = read_steps(status, bundle, payload, failed)
     session_encoding(bundle, steps)  # a session's BUNDLE must say plain
-    runs = runs_of_steps(steps)
+    runs_of_steps(steps)  # no two steps write the same run directory
+    # The steps imported: all, or those before the failed one. The rest
+    # (the failed step and the steps not run) must be made again.
+    done = steps[:failed_at - 1] if failed_at else steps
+    again = steps[len(done):]
+    again_command = (f'bench/make-scrape-bundle.sh session {payload} '
+                     f'--steps "{" ".join(maker_step_name(m, p) for m, p in again)}"')
+    if failed_at and not done:
+        raise Stop(2, f"{archive.name}: the first step failed, so no step can be imported; "
+                      f"make a new bundle and run it again:\n{again_command}")
+    runs = runs_of_steps(done)
+    # The failed step's run directory may hold what its runner wrote before
+    # it failed: it is ignored, never checked or placed.
+    ignored = set(runs_of_steps(again[:1])) if failed_at else set()
     check_layout(stage, {name: c for name, (_, c) in runs.items()},
-                 {name: RUN_FILES if m == "m1" else RUN_FILES_M2 for name, (m, _) in runs.items()})
+                 {name: RUN_FILES if m == "m1" else RUN_FILES_M2 for name, (m, _) in runs.items()},
+                 ignored)
     for name, (m, c) in runs.items():
         check_meta(stage / name, c, bundle_commit, m)
         if m == "m2":
@@ -699,7 +785,7 @@ def import_archive(archive: Path, repo: Path, results: Path, aibrix: Path, run=r
     placed = list(runs)
     m1_runs = {name: c for name, (m, c) in runs.items() if m == "m1"}
     if m1_runs:
-        placed += m1_reports(stage, staging, repo, archive, aibrix, steps, m1_runs, run)
+        placed += m1_reports(stage, staging, repo, archive, aibrix, done, m1_runs, run)
     # M2: no profiles, reports, shares or benchstat; its table in its run directory.
     for name, (m, _) in runs.items():
         if m == "m2":
@@ -707,7 +793,57 @@ def import_archive(archive: Path, repo: Path, results: Path, aibrix: Path, run=r
                 scrapeloop.table(stage / name)
             except ValueError as e:  # a missing field, a repeated case, no records
                 raise Stop(2, f"{name}: no table: {e}")
+    if failed_at:
+        found_ignored = sorted(n for n in ignored if (stage / n).is_dir())
+        placed.append(write_session_status(stage, archive, repo, list(runs), found_ignored, again_command))
     scan_and_place(stage, staging, repo, results, placed)
+    if failed_at:
+        print_partial(status, done, found_ignored, again_command)
+
+
+def write_session_status(stage: Path, archive: Path, repo: Path, run_names: list[str],
+                         ignored: list[str], again_command: str) -> str:
+    """Write `<archive stem>-status.txt` next to the run directories of a
+    failed session: what was placed, which directory was ignored, the
+    command for the rest, and the session's STATUS as the machine wrote it.
+    Returns the file's name."""
+    now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    lines = [
+        "partial import of a failed session: only the steps marked ok are placed",
+        "command: uv run python -m harness.scrapeimport",
+        f"archive: {archive.name}",
+        f"archive sha256: {_sha256(archive.read_bytes())}",
+        f"imported: {now}",
+        f"importer: {importer_commit(repo)}",
+        f"placed runs: {', '.join(run_names)}",
+        f"ignored (the failed step's run directory, not placed): {', '.join(ignored) or 'none'}",
+        f"run the rest again with: {again_command}",
+        "",
+        "The session's STATUS, as the machine wrote it (without its `privacy masked` line):",
+    ]
+    # Every STATUS line but `privacy masked ...`, which names the machine's
+    # work directory (/opt/scrape-bench), a path the final scan refuses.
+    for line in (stage / "STATUS").read_text().splitlines():
+        if not line.startswith("privacy masked"):
+            lines.append(line)
+    name = f"{archive_stem(archive)}-status.txt"
+    (stage / name).write_text("\n".join(lines) + "\n")
+    return name
+
+
+def print_partial(status: dict[str, list[str]], done: list[tuple[str, str]], ignored: list[str],
+                  again_command: str) -> None:
+    """Tell the owner what a failed session's import placed and what to run again."""
+    ok = ", ".join(f"{i} {step_label(m, p)}" for i, (m, p) in enumerate(done, 1))
+    print(f"partial import: placed the steps that are ok ({ok})")
+    # .get: this runs after the placing, so a STATUS without an `exit:` line
+    # must not end the import with a traceback instead of the command below.
+    print(f"not placed: step {status['failed step'][0]} FAILED (exit {', '.join(status.get('exit', ['?']))}); "
+          f"not run: {status['not run'][0]}")
+    if ignored:
+        print(f"ignored: {', '.join(ignored)} (the failed step's run directory)")
+    print("Run the steps not placed again, with a new bundle:")
+    print(again_command)
 
 
 def m1_reports(stage: Path, staging: Path, repo: Path, archive: Path, aibrix: Path,
