@@ -1,0 +1,305 @@
+{
+  "pod": "default/vllm-smollm2-569b975d48-2pzch",
+  "selector": "app=vllm-smollm2",
+  "model": "smollm2-135m",
+  "image": "docker.io/vllm/vllm-openai-cpu:v0.34.0-arm64",
+  "image_id": "docker.io/library/import-2026-12-07@sha256:b520027f79d524e7254b7cb652efbf8f8e05fa792df650c3f3e382a708f889f9",
+  "restart_count": 6,
+  "started_at": "2026-12-09T21:34:45Z",
+  "interval_ms": 50,
+  "duration_s": 60,
+  "slots": 1200,
+  "request": {
+    "method": "GET",
+    "path": "/metrics",
+    "version": "HTTP/1.1",
+    "headers": [
+      [
+        "Host",
+        "127.0.0.1:61426"
+      ],
+      [
+        "User-Agent",
+        "Go-http-client/1.1"
+      ],
+      [
+        "Accept-Encoding",
+        "gzip"
+      ]
+    ],
+    "body_bytes": 0,
+    "checked": "every scrape's request, before its response counts",
+    "gateway": "fetchMetricsFromURL at 20865462 (pkg/metrics/engine_fetcher.go): http.NewRequestWithContext(ctx, http.MethodGet, \"http://<pod IP>:<port>/metrics\", nil) on a zero-value http.Transport; Go writes Host, User-Agent: Go-http-client/1.1 and Accept-Encoding: gzip, HTTP/1.1, no body, the connection kept alive"
+  },
+  "connections_opened": 2,
+  "path": "kubectl port-forward to pod port 8000, the connection kept alive",
+  "settle": {
+    "bounds": {
+      "max_s": 600,
+      "node_cpu_pct": 120.0,
+      "load1": 4.0,
+      "outside_cpu_pct": 50.0,
+      "samples": 5,
+      "interval_s": 15,
+      "node": "aibrix-rf-control-plane"
+    },
+    "settled": true,
+    "waited_s": 91.1,
+    "samples": [
+      {
+        "t": 0.0,
+        "node_cpu_pct": 75.0,
+        "node_mem": "8.078GiB / 9.666GiB",
+        "load1": 3.02,
+        "load5": 2.62,
+        "load15": 2.7,
+        "docker_cpu_pct": 89.7,
+        "docker_processes": 2,
+        "vm_processes": 1,
+        "outside_cpu_pct": 39.6,
+        "outside_over_10": 1,
+        "ready": true,
+        "pods_ready": [
+          2,
+          2
+        ]
+      },
+      {
+        "t": 15.0,
+        "node_cpu_pct": 76.38,
+        "node_mem": "8.086GiB / 9.666GiB",
+        "load1": 2.73,
+        "load5": 2.57,
+        "load15": 2.69,
+        "docker_cpu_pct": 92.4,
+        "docker_processes": 2,
+        "vm_processes": 1,
+        "outside_cpu_pct": 68.3,
+        "outside_over_10": 2,
+        "ready": true,
+        "pods_ready": [
+          2,
+          2
+        ]
+      },
+      {
+        "t": 30.0,
+        "node_cpu_pct": 75.13,
+        "node_mem": "8.081GiB / 9.666GiB",
+        "load1": 2.5,
+        "load5": 2.53,
+        "load15": 2.67,
+        "docker_cpu_pct": 89.7,
+        "docker_processes": 2,
+        "vm_processes": 1,
+        "outside_cpu_pct": 13.2,
+        "outside_over_10": 0,
+        "ready": true,
+        "pods_ready": [
+          2,
+          2
+        ]
+      },
+      {
+        "t": 45.0,
+        "node_cpu_pct": 75.83,
+        "node_mem": "8.104GiB / 9.666GiB",
+        "load1": 2.59,
+        "load5": 2.55,
+        "load15": 2.67,
+        "docker_cpu_pct": 89.0,
+        "docker_processes": 2,
+        "vm_processes": 1,
+        "outside_cpu_pct": 10.6,
+        "outside_over_10": 0,
+        "ready": true,
+        "pods_ready": [
+          2,
+          2
+        ]
+      },
+      {
+        "t": 60.0,
+        "node_cpu_pct": 74.11,
+        "node_mem": "8.107GiB / 9.666GiB",
+        "load1": 2.57,
+        "load5": 2.54,
+        "load15": 2.66,
+        "docker_cpu_pct": 86.0,
+        "docker_processes": 2,
+        "vm_processes": 1,
+        "outside_cpu_pct": 18.3,
+        "outside_over_10": 0,
+        "ready": true,
+        "pods_ready": [
+          2,
+          2
+        ]
+      },
+      {
+        "t": 75.0,
+        "node_cpu_pct": 74.39,
+        "node_mem": "8.122GiB / 9.666GiB",
+        "load1": 2.37,
+        "load5": 2.5,
+        "load15": 2.65,
+        "docker_cpu_pct": 89.1,
+        "docker_processes": 2,
+        "vm_processes": 1,
+        "outside_cpu_pct": 11.8,
+        "outside_over_10": 0,
+        "ready": true,
+        "pods_ready": [
+          2,
+          2
+        ]
+      },
+      {
+        "t": 90.0,
+        "node_cpu_pct": 75.12,
+        "node_mem": "8.104GiB / 9.666GiB",
+        "load1": 3.06,
+        "load5": 2.65,
+        "load15": 2.7,
+        "docker_cpu_pct": 91.9,
+        "docker_processes": 2,
+        "vm_processes": 1,
+        "outside_cpu_pct": 17.5,
+        "outside_over_10": 0,
+        "ready": true,
+        "pods_ready": [
+          2,
+          2
+        ]
+      }
+    ]
+  },
+  "host_processes": {
+    "figures": [
+      "docker_cpu_pct",
+      "docker_processes",
+      "vm_processes",
+      "outside_cpu_pct",
+      "outside_over_10"
+    ],
+    "busy_pct": 10.0,
+    "how": "ps -Aceo pid,ppid,pcpu,comm; Docker's processes: the name contains (any case) com.apple.Virtualization.VirtualMachine, qemu, com.docker.hyperkit, com.docker.krun, com.docker.virtualization; the rest are outside; VM processes: those of the first 4 names (another VM on the laptop matches them too, and is then counted as Docker's)"
+  },
+  "phases": {
+    "idle": {
+      "started_utc": "2026-12-09T21:47:41+00:00",
+      "scrapes": 1200,
+      "missed_slots": 0,
+      "new_connections": 0,
+      "retries": 0,
+      "content_encodings": {
+        "none": 1200
+      },
+      "content_types": {
+        "text/plain; version=1.0.0; charset=utf-8": 1200
+      },
+      "finished_requests": {
+        "first": 0.0,
+        "last": 0.0,
+        "difference": 0.0,
+        "window_s": 59.955026000000004
+      },
+      "host": {
+        "start": {
+          "utc": "2026-12-09T21:47:39+00:00",
+          "node_cpu_pct": 76.09,
+          "node_mem": "8.109GiB / 9.666GiB",
+          "load1": 3.06,
+          "load5": 2.65,
+          "load15": 2.7,
+          "docker_cpu_pct": 96.6,
+          "docker_processes": 2,
+          "vm_processes": 1,
+          "outside_cpu_pct": 14.5,
+          "outside_over_10": 0
+        },
+        "end": {
+          "utc": "2026-12-09T21:48:41+00:00",
+          "node_cpu_pct": 74.75,
+          "node_mem": "8.165GiB / 9.666GiB",
+          "load1": 2.84,
+          "load5": 2.66,
+          "load15": 2.69,
+          "docker_cpu_pct": 90.8,
+          "docker_processes": 2,
+          "vm_processes": 1,
+          "outside_cpu_pct": 12.4,
+          "outside_over_10": 0
+        }
+      }
+    },
+    "load": {
+      "started_utc": "2026-12-09T21:48:44+00:00",
+      "scrapes": 1200,
+      "missed_slots": 0,
+      "new_connections": 1,
+      "retries": 0,
+      "content_encodings": {
+        "none": 1200
+      },
+      "content_types": {
+        "text/plain; version=1.0.0; charset=utf-8": 1200
+      },
+      "finished_requests": {
+        "first": 1.0,
+        "last": 95.0,
+        "difference": 94.0,
+        "window_s": 59.955009000000004
+      },
+      "replay": {
+        "sent": 97,
+        "ok": 97,
+        "finished_in_window": 94
+      },
+      "host": {
+        "start": {
+          "utc": "2026-12-09T21:48:43+00:00",
+          "node_cpu_pct": 816.02,
+          "node_mem": "8.137GiB / 9.666GiB",
+          "load1": 2.84,
+          "load5": 2.66,
+          "load15": 2.69,
+          "docker_cpu_pct": 798.1,
+          "docker_processes": 2,
+          "vm_processes": 1,
+          "outside_cpu_pct": 36.4,
+          "outside_over_10": 1
+        },
+        "end": {
+          "utc": "2026-12-09T21:49:44+00:00",
+          "node_cpu_pct": 819.7,
+          "node_mem": "8.15GiB / 9.666GiB",
+          "load1": 6.42,
+          "load5": 3.77,
+          "load15": 3.11,
+          "docker_cpu_pct": 808.4,
+          "docker_processes": 2,
+          "vm_processes": 1,
+          "outside_cpu_pct": 10.0,
+          "outside_over_10": 0
+        }
+      }
+    }
+  },
+  "replay": {
+    "sessions": 12,
+    "prefixes": 3,
+    "turns": 4,
+    "facts": 40,
+    "max_tokens": 16,
+    "seed": 0,
+    "concurrency": 1,
+    "salt": "20261209T214739Z"
+  },
+  "harness": "95b4172 (with uncommitted or untracked changes in bench/ or harness/)",
+  "files": {
+    "idle.jsonl.xz": "cef1f7b40edcbc61036c56768f25418c0763784bb98f52dd92d5625e5af09f8f",
+    "load.jsonl.xz": "409a4f7763cbf99b26773a70602157b0ee6c6201ff6b5ff470d639c67d765cf7",
+    "payload-load.txt": "93afe208bf86f5073766df5bddca3501ad45dc457e3768f1d4165011aaab551c"
+  }
+}
