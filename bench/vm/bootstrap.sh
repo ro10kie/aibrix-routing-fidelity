@@ -513,7 +513,10 @@ print_outcome() {
   if [ "${name%-FAILED.tar.gz}" = "$name" ]; then
     echo "  uv run python -m harness.scrapeimport runs/$name"
   fi
-  echo "Stop the VM when the download is done; delete it after the last run."
+  echo "Stop the VM when the download is done:"
+  echo "  gcloud compute instances stop $INSTANCE_HINT --zone=$ZONE_HINT"
+  echo "After the last run, delete it:"
+  echo "  gcloud compute instances delete $INSTANCE_HINT --zone=$ZONE_HINT"
 }
 
 # status: the state of the latest run (reads $RF/runs/latest only).

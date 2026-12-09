@@ -159,7 +159,9 @@ def test_maker_m1_has_exactly_the_files_and_true_checksums(repo):
     # it is stopped between runs and deleted after the last one.
     assert "gcloud compute ssh scrape-bench --zone=us-central1-a --command=" in res.stdout
     assert "INSTANCE" not in res.stdout and "default instance name" not in res.stdout
-    assert "Stop the VM when the download is done; delete it after the last run." in res.stdout
+    assert "gcloud compute instances start scrape-bench --zone=us-central1-a" in res.stdout
+    assert "gcloud compute instances stop scrape-bench --zone=us-central1-a" in res.stdout
+    assert "gcloud compute instances delete scrape-bench --zone=us-central1-a" in res.stdout
 
 
 def test_maker_m2_with_a_payload(repo):
@@ -776,7 +778,8 @@ def test_status_finished_ok(tmp_path):
     out = status_of(tmp_path).stdout
     assert out.startswith(f"finished ok: {rf}/out/{name}\n")
     assert f"gcloud compute scp scrape-bench:{rf}/out/{name} runs/ --zone=us-central1-a" in out
-    assert "Stop the VM when the download is done; delete it after the last run." in out
+    assert "  gcloud compute instances stop scrape-bench --zone=us-central1-a" in out
+    assert "  gcloud compute instances delete scrape-bench --zone=us-central1-a" in out
 
 
 def test_status_failed(tmp_path):

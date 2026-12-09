@@ -153,9 +153,10 @@ echo "repository commit: $COMMIT"
 echo "measurement: $M, payload: ${PAYLOAD:-none}"
 cat << EOF
 
-The VM exists as $INSTANCE in $ZONE. It is stopped between runs: start it
-first. Then, on the laptop, type:
+The VM exists as $INSTANCE in $ZONE. It is stopped between runs. On the
+laptop, start it, then send and start the run:
 
+gcloud compute instances start $INSTANCE --zone=$ZONE
 gcloud compute scp $OUT $INSTANCE:~/ --zone=$ZONE
 gcloud compute ssh $INSTANCE --zone=$ZONE --command='rm -rf $PREFIX && tar -xzf $(basename "$OUT") && bash $PREFIX/bench/vm/bootstrap.sh $M'
 
@@ -168,5 +169,11 @@ When status says "finished ok" (or FAILED), it prints the archive's name:
 gcloud compute scp $INSTANCE:/opt/scrape-bench/out/<name printed by status> runs/ --zone=$ZONE
 uv run python -m harness.scrapeimport runs/<name>
 
-Stop the VM when the download is done; delete it after the last run.
+Stop the VM when the download is done:
+
+gcloud compute instances stop $INSTANCE --zone=$ZONE
+
+After the last run (no further M1, M2 or payload run), delete it:
+
+gcloud compute instances delete $INSTANCE --zone=$ZONE
 EOF
