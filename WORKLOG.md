@@ -2,6 +2,65 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-09 — Measurement code for the scrape path: M1, M2 and M4
+
+The protocol of `docs/design.md`, section 5.17, now has code: M1 (one scrape), M2 (the refresh loop against the number of pods) and M4 (how much of a scrape changes). Nothing that counts has run. M1 and M2 run on a rented `linux/amd64` machine (amendment E1); M4's capture needs the kind cluster. Each run waits for its own go-ahead.
+
+**Failed attempt: M1's profile on the laptop**
+
+- Smoke profiles of upstream's `BenchmarkPodMetricsScrape` at the pin, `-cpu=1`, 3 s, on the Apple M4 laptop (macOS 27.2.1). Not results.
+  - Built by go1.22.6 (external linking): of 3.40 s of samples in 3.81 s, 2.49 s (73.5 %) lay under the HTTP client's `net/http.(*persistConn).writeLoop` in `syscall.write`, which sends a GET request of a few hundred bytes; 0.46 s (13.5 %) under `cache.(*Store).worker`. 4,706 scrapes at 756 µs.
+  - Built by go1.27.5: 60.2 % under `writeLoop`, 21.0 % under the worker.
+  - `/usr/bin/time -p` over 5,000 scrapes: 3.89 s real, 3.59 s user, 0.21 s system. So the time charged to the write is not spent in the kernel; the darwin CPU profiler charges samples to the wrong thread.
+- At that rate a 60 s profile holds about 800 samples under the worker, below the protocol's floor of 2,000, and those it holds would be a biased subset.
+- The same go1.22.6 binary built for `linux/arm64` and profiled in a container on the laptop: 87.8 % of all samples under the worker, `parseFamilies` 60.3 % of all and 68.7 % of the worker. That is close to the share upstream's numbers imply (about 64 %, section 5.17). A diagnostic, not a result.
+- So S-E moved from (c) to (b): M1's timings and profiles and M2 run on the rented machine (amendment E1).
+
+**Decisions recorded in section 5.17**
+
+- *E1.* The rented machine: GCP `n2-standard-8`, `us-central1-a`, `--threads-per-core=1`, `--min-cpu-platform="Intel Ice Lake"`, Debian 12. It reported 4 CPUs, one thread per core, family 6 model 106 stepping 6, kernel `6.1.0-57-cloud-amd64`.
+- *Main commit for S-A (b): `20865462`.* Upstream main after #3788. Between `b4bd176a` and it, `pkg/metrics` is unchanged; in `pkg/cache` only `kvcache/*` (built with the `zmq` tag only) and the sync-indexer adapter in `store_providers.go` change; `pkg/types` gains `ChatCompletionRequest.UnmarshalJSON`. None is on the worker's path. The benchmark file and the sample payload have the same sha256 at the pin and at main.
+- *E2.* The details the protocol did not settle: M1's timing rounds alternate between the two commits; M2's record ages are sampled at a random offset inside each 100 ms slot, because a fixed 100 ms keeps step with the 50 ms ticker (laptop smoke medians of 2.0, 46.1 and 21.9 ms in three runs, not results); M4's unchanged share, the bytes counted and the pairs; and how S-F's thresholds and "together" are judged (exactly, on the integer counts, rounded half up to the printed figure).
+- go1.22.6 is the toolchain line of both commits' `go.mod` (`go 1.22.5`, `toolchain go1.22.6`). The machine installs it from go.dev and checks its published sha256.
+
+**What was built**
+
+- *The machine's side*: `bench/make-scrape-bundle.sh` packs committed files into one bundle; `bench/vm/bootstrap.sh` checks the machine (x86_64, 4 CPUs, one thread per core, free disk), stops the apt timers for the run, installs git and go1.22.6, fetches AIBrix from the public repository at the fixed commits, runs detached with a status command, scans every file for the machine's identity strings, and packs one archive whose name marks success only at the end.
+- *M1*: `bench/run-scrape-bench.sh` on the machine (10 rounds at `-cpu=1,2,4`, profiles at `-cpu=1` for 60 s, the floor of 2,000 samples under the focus); `harness/scrapeimport.py` on the laptop (checks the archive, makes pprof's reports, benchstat and the table); `harness/scrapebench.py` (reads the profiles' protocol buffers, the shares of the six groups, the cross-check against pprof's own cumulative column, the verdicts of S-F).
+- *M2*: a test in package `cache` that runs upstream's `initMetricsCache` with its own workers and queue against a fake engine in a separate process, one port per pod; `bench/scrape/run-scrape-loop.sh`; `harness/scrapeloop.py`.
+- *M4*: `bench/capture_metrics.py` (not run); two Go tests that print the families the gateway reads from AIBrix's own `getAllAvailableMetrics` and `rawFamiliesToParse`; `harness/scrapechange.py`.
+
+**How it was checked**
+
+- 466 unit tests pass (`uv run pytest`). The share computation is tested on synthetic profiles and agreed with `go tool pprof`'s cumulative column to 0.005 percentage points on 16 functions of a smoke profile.
+- Go: `go vet` and `go test -c` at both commits, for `darwin/arm64` and `linux/amd64`; the tests that need no opt-in pass.
+- End-to-end smokes on the laptop: a bundle from a throwaway clone, the bootstrap's own functions against a stand-in metadata server, the M1 runner at both commits, and the import of an archive. The import refuses a laptop archive (its `go:` line says `darwin/arm64`); it ran to the end only on a copy edited to carry the `linux/arm64` profiles.
+- The bootstrap's Linux branches (GNU tar, GNU grep, bash 5.2, `/proc`, detaching and the status command) ran in an offline Debian 12 container on the laptop, with stand-ins for sudo, systemctl, pgrep and the metadata server.
+- The families the gateway reads, printed by compiling the two Go tests: 39 at the pin and 41 at main, of which 23 and 25 are in upstream's sample, keeping 30,257 and 35,751 of its 62,725 bytes. 23 is the number #3455 gives.
+
+**Found and fixed while building**
+
+- A first version of the share table counted every item into "together", listed or not, and showed runs that had stopped below the floor; `shares.json` is now written only for a valid run.
+- A check for local paths in a profile piped `gzip -dc` into `grep -q`, which under `pipefail` can report a found path as clean; the scans now read files.
+- The capture reused a kept-alive connection after the idle phase, which vLLM's server closes after 5 s; it now opens a new one and retries once on a reused one.
+- The early identity check did not cover the run's path, which Go writes into the profiles; an instance named like a word of that path would have failed the run only after the timed work.
+- A run killed by SIGTERM was recorded as `exit: 0`.
+
+**Not verified**
+
+- No step has run on the rented machine: passwordless sudo, apt, the metadata server's real values, the go.dev download and the fetch from GitHub by commit, and the real runners on Linux.
+- M4's capture and its analysis on a real capture.
+- vLLM 0.34 probably does not compress `/metrics` (by reading). If M4 confirms it, M2's fake engine, which sends a gzip copy as the protocol says, differs from a real engine; the encoding is a setting.
+
+**A lead outside this item, by reading only, not verified**
+
+- AIBrix maps `NixlNumFailedTransfers` and `NixlNumFailedNotifications` to `vllm:nixl_num_failed_transfers` and `vllm:nixl_num_failed_notifications` (`pkg/metrics/metrics.go` at main). vLLM 0.34 defines them as prometheus_client counters, which the text format names with `_total`, and vLLM's own test reads `vllm:nixl_num_failed_transfers_total`. If so, the gateway never finds them. Not checked on an engine with NIXL; duplicates not searched.
+
+**Next**
+
+- M1 at the pin and at main on the rented machine, then the import and the table here.
+- M2 and M4's capture, each on its own go-ahead.
+
 ## 2026-12-09 — The optimisation item moves to the metric scrape path
 
 The three hot spots of the profiles, and a fourth candidate, prefix-match cost with many holders, were weighed against what upstream accepts. None is filed. The optimisation is now looked for on the gateway's metric scrape path; `docs/design.md`, section 5.17, has the choice and a protocol that is proposed and not confirmed.

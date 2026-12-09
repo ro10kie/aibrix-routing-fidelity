@@ -1695,7 +1695,7 @@ Recommendation: (a).
 
 ### 5.17 The optimisation item: the metric scrape path, and its protocol
 
-Status: **confirmed on 2026-12-09: S-A (c) for M1 and (b) for M2 and M4; S-B (b); S-C (b); S-D (a); S-E (c); S-F (b).** The item "one or two measured optimisations" of section 2. M3 is decided after M2's result, and its protocol is confirmed on its own. Nothing has run.
+Status: **confirmed on 2026-12-09: S-A (c) for M1 and (b) for M2 and M4; S-B (b); S-C (b); S-D (a); S-E (c), changed to (b) the same day (amendment E1); S-F (b); amendment E2, confirmed the same day.** The item "one or two measured optimisations" of section 2. M3 is decided after M2's result, and its protocol is confirmed on its own. Nothing has run.
 
 **The choice of path.** *Decided on 2026-12-09:* the optimisation is looked for on the gateway's metric scrape path, and it gets an issue of its own. The candidates were read at the pin `1d3b1b00` and searched for in upstream's issues and pull requests on 2026-12-09.
 
@@ -1858,6 +1858,12 @@ Recommendation: (a).
 
 Recommendation: (c).
 
+*Amendment E1, decided on 2026-12-09: S-E is (b).* M1's timings and profiles, at both commits, and M2 run on the rented `linux/amd64` machine; the laptop is used for development and for smokes of a few seconds, and nothing from it is a result of M1 or M2. M4's capture stays on the kind cluster, as its method says, and its analysis reads that capture.
+- *Why.* On the laptop the CPU profile of `BenchmarkPodMetricsScrape` cannot be read as M1 needs. In smoke profiles at the pin (`-cpu=1`, 3 s; not results), 60 to 74 % of all samples fell under the HTTP client's `persistConn.writeLoop` in `syscall.write`, which sends a request of a few hundred bytes, and 13 to 21 % under the worker; `getrusage` over the same kind of run counted 3.59 s of user and 0.21 s of system time in 3.89 s, so that write time is not spent in the kernel. A 60 s profile would hold about 800 samples under the worker, under the floor of 2,000. The same binary built for `linux/arm64` and profiled in a container on the laptop put 88 % of its samples under the worker (`WORKLOG.md`, 2026-12-09).
+- *The machine*, created by the owner: GCP `n2-standard-8` in `us-central1-a`, `--threads-per-core=1`, `--min-cpu-platform="Intel Ice Lake"`, image family `debian-12`. It reported 4 CPUs on 4 cores, one thread per core, `Intel(R) Xeon(R) CPU @ 2.60GHz`, family 6, model 106, stepping 6 (an Ice Lake server core, the generation of the Xeon 8352Y behind upstream's numbers, at another base frequency), KVM, kernel `6.1.0-57-cloud-amd64`. `-cpu=1,2,4` fits, and M2's test and fake engine each get two cores. Each run records the machine again, since the machine may be re-created between runs.
+- *How it runs.* The machine's side is one bundle and one command: it installs Go and git, fetches AIBrix from the public upstream repository at the fixed commits, runs, and packs one archive of results. The tables are made on the laptop from that archive. The meta file records `lscpu`, the kernel and the image.
+- *The main commit of S-A (b)* is `20865462` (upstream main on 2026-12-09, after #3788). Between `b4bd176a` and it, nothing under `pkg/metrics` changes, and in `pkg/cache` only `kvcache/*`, which is built with the `zmq` tag only, and the sync-indexer adapter in `store_providers.go`; `pkg/types` gains `ChatCompletionRequest.UnmarshalJSON`. None of them is on the worker's path.
+
 **S-F. The shares an item needs, and the listed items together.** Shares are of the worker's CPU samples or of its allocated bytes.
 
 | Option | For | Against |
@@ -1868,13 +1874,31 @@ Recommendation: (c).
 
 Recommendation: (b).
 
+*Amendment E2, confirmed on 2026-12-09.* Details that the method above does not settle, found while the code was designed. Each is built as the default and can be switched.
+
+1. *M1, the order of the two commits.* The timing rounds alternate between the pin and main, and which commit goes first alternates from round to round, so that drift on the rented machine is shared out between the two and does not fall into their difference; upstream's #3455 alternated its two builds in the same way. The alternative is the pin's 10 rounds, then main's. One profile per commit, the pin's first.
+2. *M2, when record ages are sampled.* A sample every 100 ms keeps step with the 50 ms ticker, so the ticker's phase at the start would decide the ages: in laptop smokes (not results) the median age came out at 2.0, 46.1 and 21.9 ms in three runs. Each sample is therefore taken at a uniformly random offset inside its 100 ms slot, still 10 a second, with the seed recorded. The number of samples behind each median and 99th percentile is printed. The alternatives are the fixed 100 ms with this caveat, or a 97 ms period.
+3. *M4.*
+   - (a) The unchanged share that enters the estimate for item 3 is the load phase's, weighted by bytes over all its pairs. Printed beside it: the idle phase's, the median over the load phase's scrapes, the share of the read bytes in families unchanged in every pair of the load phase (a floor that does not depend on how busy the CPU engine was), and the engine's finished requests a second over the window.
+   - (b) "The bytes the gateway reads" are the bytes the family filter passes to the parser. The whole body is printed beside them.
+   - (c) A pair is two scrapes in adjacent 50 ms slots. Pairs across a missed slot are dropped and counted; a phase that drops more than 10 % of its pairs is marked not usable for the estimate, and the capture does not stop. Each response's time is kept.
+   - (d) The estimate is made with both of M1's parsing shares, of CPU samples and of allocated bytes, and each is judged by S-F.
+   - The capture sends what the gateway's client sends: the method, path and headers of `fetchMetricsFromURL`, the `Accept-Encoding: gzip` that Go's transport adds, on a kept-alive connection.
+4. *S-F, as applied.*
+   - An item is listed if it reaches 5 % of the worker's CPU samples or of its allocated bytes.
+   - "Together" is the share of the samples that lie under any listed item, per measure; it passes if either measure reaches 20 %.
+   - Item 3's estimate is not a set of samples. It is added to that share only if no sample lies both under `parseFamilies` and under a listed item's functions; the script checks that and stops if it fails.
+   - Each threshold is judged on the share as printed, to one decimal, computed exactly from the integer counts and rounded half up, so that a verdict never disagrees with the figure beside it.
+
+Decided with the code, as implementation and not method: go1.22.6, the toolchain line of both commits' `go.mod` (`go 1.22.5`, `toolchain go1.22.6`), is installed on the machine from go.dev and checked against its published sha256; `benchstat`, pprof's text and line reports and the tables are made on the laptop from the archive; M2's test runs on CPUs 2 and 3 and the fake engine on 0 and 1, for both `GOMAXPROCS` values; the fake engine's encoding is a switch (the gzip copy of the method above, or plain), and which one quoted numbers use is decided after M4, since vLLM 0.34 may not compress `/metrics` (by reading).
+
 **What is reported.**
 
 - `results/scrape/`: the raw benchmark output, `meta.txt` (commit, toolchain, machine, load), the `benchstat` output, the profiles and their reports, and a table made by a script.
 - Every number states its commit, machine, `GOMAXPROCS` and payload.
 - Nothing is called a saving unless S-D (b) or (c) measured it.
 
-**Runs.** Each starts on its own go-ahead: M1 on the laptop; the fetch of the fork for S-A (b); M4's capture on the cluster; anything on a rented machine.
+**Runs.** Each starts on its own go-ahead: M1 on the rented machine (amendment E1); M2 there; M4's capture on the cluster. The fork has `20865462` since 2026-12-09.
 
 **Not covered.**
 
