@@ -19,6 +19,10 @@ const testPayload = "# HELP vllm:kv_cache_usage_perc KV-cache usage.\n" +
 	"# TYPE vllm:kv_cache_usage_perc gauge\n" +
 	"vllm:kv_cache_usage_perc{engine=\"0\",model_name=\"m\"} 0.25\n"
 
+// wantContentType is what M4 measured a vLLM 0.34 CPU engine sending on every
+// /metrics response (bench/testdata/vllm-0.34-cpu-metrics/capture.json).
+const wantContentType = "text/plain; version=1.0.0; charset=utf-8"
+
 // newTestEngine makes an engine with the given -encoding value.
 func newTestEngine(t *testing.T, encoding string) *engine {
 	t.Helper()
@@ -50,6 +54,9 @@ func TestServeMetricsGzipAndPlain(t *testing.T) {
 	if rec.Code != http.StatusOK || rec.Header().Get("Content-Encoding") != "gzip" {
 		t.Fatalf("gzip request: status %d, Content-Encoding %q", rec.Code, rec.Header().Get("Content-Encoding"))
 	}
+	if ct := rec.Header().Get("Content-Type"); ct != wantContentType {
+		t.Fatalf("gzip request: Content-Type %q, want %q", ct, wantContentType)
+	}
 	zr, err := gzip.NewReader(rec.Body)
 	if err != nil {
 		t.Fatal(err)
@@ -63,6 +70,9 @@ func TestServeMetricsGzipAndPlain(t *testing.T) {
 	rec = get(e.serveMetrics, "/metrics", false)
 	if rec.Header().Get("Content-Encoding") != "" || rec.Body.String() != testPayload {
 		t.Fatalf("plain request: Content-Encoding %q, body differs", rec.Header().Get("Content-Encoding"))
+	}
+	if ct := rec.Header().Get("Content-Type"); ct != wantContentType {
+		t.Fatalf("plain request: Content-Type %q, want %q", ct, wantContentType)
 	}
 
 	if e.requests.Load() != 2 || e.gzipRequests.Load() != 1 {
@@ -82,6 +92,9 @@ func TestServeMetricsEncodingPlain(t *testing.T) {
 		}
 		if ce := rec.Header().Get("Content-Encoding"); ce != "" {
 			t.Fatalf("asked for gzip %v: Content-Encoding %q, want none", gzipOK, ce)
+		}
+		if ct := rec.Header().Get("Content-Type"); ct != wantContentType {
+			t.Fatalf("asked for gzip %v: Content-Type %q, want %q", gzipOK, ct, wantContentType)
 		}
 		if rec.Body.String() != testPayload {
 			t.Fatalf("asked for gzip %v: the body is not the plain payload", gzipOK)

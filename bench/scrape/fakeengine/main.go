@@ -14,14 +14,16 @@
 //     start, so that compression is not part of what is timed. The gateway's
 //     HTTP client asks for gzip (Go's transport adds Accept-Encoding: gzip).
 //
-// The encoding is a switch (amendment E2 of 5.17), because a vLLM 0.34 engine
-// may not compress /metrics at all (read, not measured; M4 measures it):
+// The encoding is a switch (amendment E2 of 5.17). M4 measured a vLLM 0.34
+// CPU engine that did not compress /metrics: no Content-Encoding on any of
+// its responses to a request with Accept-Encoding: gzip
+// (bench/testdata/vllm-0.34-cpu-metrics/capture.json):
 //   - -encoding gzip (the default): the compressed copy to a client that asks
 //     for gzip, the plain payload to one that does not;
 //   - -encoding plain: always the plain payload, with no Content-Encoding,
 //     whatever the client asks for.
 //
-// Which one the quoted numbers use is decided after M4.
+// Which one the quoted numbers use is chosen before M2 runs.
 //
 // A control port answers /stats (counts and this process's CPU time, as JSON)
 // and /payload (the raw payload, so the test can read the model name from it).
@@ -100,8 +102,14 @@ func (e *engine) serveMetrics(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r) // not a scrape, so not counted
 		return
 	}
-	// The content type a vLLM engine sends for the Prometheus text format.
-	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
+	// The content type M4 measured from a vLLM 0.34 CPU engine on every scrape,
+	// idle and under replay (bench/testdata/vllm-0.34-cpu-metrics/capture.json,
+	// "content_types"). AIBrix does not read it: at main 20865462,
+	// fetchMetricsFromURL checks only the status code
+	// (pkg/metrics/engine_fetcher.go:917) and hands the body straight to
+	// parseFamilies (engine_fetcher.go:926), which reads bytes alone
+	// (pkg/metrics/family_filter.go:38). It is set only to match the engine.
+	w.Header().Set("Content-Type", "text/plain; version=1.0.0; charset=utf-8")
 	body := e.raw
 	// The compressed copy goes only to a client that asks for gzip, and only
 	// when the engine is set to gzip.
