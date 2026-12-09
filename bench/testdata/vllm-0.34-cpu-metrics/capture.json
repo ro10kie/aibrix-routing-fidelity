@@ -1,0 +1,97 @@
+{
+  "pod": "default/vllm-smollm2-569b975d48-2pzch",
+  "selector": "app=vllm-smollm2",
+  "model": "smollm2-135m",
+  "image": "docker.io/vllm/vllm-openai-cpu:v0.34.0-arm64",
+  "image_id": "docker.io/library/import-2026-12-07@sha256:b520027f79d524e7254b7cb652efbf8f8e05fa792df650c3f3e382a708f889f9",
+  "restart_count": 4,
+  "started_at": "2026-12-09T20:17:05Z",
+  "interval_ms": 50,
+  "duration_s": 60,
+  "slots": 1200,
+  "request": {
+    "method": "GET",
+    "path": "/metrics",
+    "version": "HTTP/1.1",
+    "headers": [
+      [
+        "Host",
+        "127.0.0.1:59967"
+      ],
+      [
+        "User-Agent",
+        "Go-http-client/1.1"
+      ],
+      [
+        "Accept-Encoding",
+        "gzip"
+      ]
+    ],
+    "body_bytes": 0,
+    "checked": "every scrape's request, before its response counts",
+    "gateway": "fetchMetricsFromURL at 20865462 (pkg/metrics/engine_fetcher.go): http.NewRequestWithContext(ctx, http.MethodGet, \"http://<pod IP>:<port>/metrics\", nil) on a zero-value http.Transport; Go writes Host, User-Agent: Go-http-client/1.1 and Accept-Encoding: gzip, HTTP/1.1, no body, the connection kept alive"
+  },
+  "connections_opened": 2,
+  "path": "kubectl port-forward to pod port 8000, the connection kept alive",
+  "phases": {
+    "idle": {
+      "started_utc": "2026-12-09T20:18:43+00:00",
+      "scrapes": 1199,
+      "missed_slots": 1,
+      "new_connections": 0,
+      "retries": 0,
+      "content_encodings": {
+        "none": 1199
+      },
+      "content_types": {
+        "text/plain; version=1.0.0; charset=utf-8": 1199
+      },
+      "finished_requests": {
+        "first": 0.0,
+        "last": 0.0,
+        "difference": 0.0,
+        "window_s": 59.952321
+      }
+    },
+    "load": {
+      "started_utc": "2026-12-09T20:19:45+00:00",
+      "scrapes": 1196,
+      "missed_slots": 4,
+      "new_connections": 1,
+      "retries": 0,
+      "content_encodings": {
+        "none": 1196
+      },
+      "content_types": {
+        "text/plain; version=1.0.0; charset=utf-8": 1196
+      },
+      "finished_requests": {
+        "first": 1.0,
+        "last": 46.0,
+        "difference": 45.0,
+        "window_s": 59.950344
+      },
+      "replay": {
+        "sent": 47,
+        "ok": 47,
+        "finished_in_window": 45
+      }
+    }
+  },
+  "replay": {
+    "sessions": 12,
+    "prefixes": 3,
+    "turns": 4,
+    "facts": 40,
+    "max_tokens": 16,
+    "seed": 0,
+    "concurrency": 1,
+    "salt": "20261209T201842Z"
+  },
+  "harness": "0d6aad2",
+  "files": {
+    "idle.jsonl.xz": "92fa4ccb83c85803e68956c4e2505411e0081c098812b46a1ce3b2226c2f1ec5",
+    "load.jsonl.xz": "d52357e8840ea43b41469cef6c991be04bc9225142d446b8a704d97e86a2b93e",
+    "payload-load.txt": "73ab2198d56ccbfa59a2c4bb79616d88a348e54aa465cd26c76ec412a52bc23e"
+  }
+}
