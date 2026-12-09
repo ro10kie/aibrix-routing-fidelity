@@ -10,20 +10,22 @@
 //   - it runs as a separate process, so that its CPU is not counted as the
 //     gateway's, and the runner pins it to other CPUs than the test;
 //   - it adds no delay;
-//   - it answers a request that asks for gzip with a copy compressed once at
-//     start, so that compression is not part of what is timed. The gateway's
-//     HTTP client asks for gzip (Go's transport adds Accept-Encoding: gzip).
+//   - with -encoding gzip, it answers a request that asks for gzip with a copy
+//     compressed once at start, so that compression is not part of what is
+//     timed. The gateway's HTTP client asks for gzip (Go's transport adds
+//     Accept-Encoding: gzip). Amendment E5 makes plain the default (below).
 //
 // The encoding is a switch (amendment E2 of 5.17). M4 measured a vLLM 0.34
 // CPU engine that did not compress /metrics: no Content-Encoding on any of
 // its responses to a request with Accept-Encoding: gzip
 // (bench/testdata/vllm-0.34-cpu-metrics/capture.json):
-//   - -encoding gzip (the default): the compressed copy to a client that asks
-//     for gzip, the plain payload to one that does not;
-//   - -encoding plain: always the plain payload, with no Content-Encoding,
-//     whatever the client asks for.
+//   - -encoding plain (the default): always the plain payload, with no
+//     Content-Encoding, whatever the client asks for, as that engine did;
+//   - -encoding gzip: the compressed copy to a client that asks for gzip,
+//     the plain payload to one that does not.
 //
-// Which one the quoted numbers use is chosen before M2 runs.
+// Amendment E5 of 5.17: the quoted numbers use plain; gzip stays for runs
+// that are not quoted.
 //
 // A control port answers /stats (counts and this process's CPU time, as JSON)
 // and /payload (the raw payload, so the test can read the model name from it).
@@ -31,7 +33,7 @@
 //
 // Usage:
 //
-//	fake-engine -payload FILE -ports N [-encoding gzip] [-base-port 18000] [-control-port 17999]
+//	fake-engine -payload FILE -ports N [-encoding plain] [-base-port 18000] [-control-port 17999]
 //
 // It prints one line on stdout once every port is listening:
 //
@@ -188,7 +190,7 @@ func main() {
 	basePort := flag.Int("base-port", 18000, "the first pod port")
 	ports := flag.Int("ports", 0, "how many pod ports (required, at least 1)")
 	controlPort := flag.Int("control-port", 17999, "the port of /stats and /payload")
-	encoding := flag.String("encoding", encodingGzip, "gzip: the compressed copy to clients that ask for gzip; plain: never compressed")
+	encoding := flag.String("encoding", encodingPlain, "plain: never compressed (amendment E5); gzip: the compressed copy to clients that ask for gzip")
 	flag.Parse()
 	if *payloadFile == "" || *ports < 1 {
 		fail("-payload and -ports (at least 1) are required")
