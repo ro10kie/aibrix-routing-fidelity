@@ -1,12 +1,12 @@
 # aibrix-routing-fidelity
 
-Differential testing of the cache and load state that the [AIBrix](https://github.com/vllm-project/aibrix) gateway uses to route requests, plus upstream fixes for the defects it finds.
+Differential testing of the prefix-cache state that the [AIBrix](https://github.com/vllm-project/aibrix) gateway uses to route requests, plus upstream fixes for the defects it finds.
 
-**Status:** work in progress, started 2026-11-28. One defect found so far, accepted upstream and fixed (below). The runs of the second checkpoint so far (cache eviction, lost events on the local cluster, restart and eviction on engines on GPUs, routing cost against fleet size, profiles) are done and recorded in [`WORKLOG.md`](WORKLOG.md) and [`docs/design.md`](docs/design.md); their results and how to reproduce them are not in this README yet. The lost-event scenarios on engines on GPUs are still to run.
+**Status:** work in progress, started 2026-11-28. One defect found so far, accepted upstream and fixed (below). The runs of the second checkpoint so far (cache eviction, lost events on the local cluster, restart and eviction on engines on GPUs, routing cost against fleet size, profiles) are done and recorded in [`WORKLOG.md`](WORKLOG.md) and [`docs/design.md`](docs/design.md); their results and how to reproduce them are not in this README yet.
 
 ## Question
 
-Under real engine state, does the gateway's view of each instance's prefix cache and load stay correct, and how does routing cost grow with fleet size?
+Under real engine state, does the gateway's view of each instance's prefix cache stay correct, and how does routing cost grow with fleet size?
 
 Scope, architecture and rejected alternatives: [`docs/design.md`](docs/design.md). The dated log, including failed attempts: [`WORKLOG.md`](WORKLOG.md).
 

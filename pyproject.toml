@@ -1,7 +1,7 @@
 [project]
 name = "aibrix-routing-fidelity"
 version = "0.1.0"
-description = "Differential testing of the AIBrix gateway's cache and load view"
+description = "Differential testing of the AIBrix gateway's prefix-cache view"
 requires-python = ">=3.12"
 dependencies = [
     "matplotlib>=3.11.2",

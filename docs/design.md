@@ -4,7 +4,9 @@ Status: in progress, started 2026-11-28. Sections marked TODO are filled in as t
 
 ## 1. Question
 
-Under real engine state, does the gateway's view of each instance's prefix cache and load stay correct, and how does routing cost grow with fleet size?
+Under real engine state, does the gateway's view of each instance's prefix cache stay correct, and how does routing cost grow with fleet size?
+
+*Narrowed on 2026-12-10.* Until then the question asked whether the view of each instance's "prefix cache and load" stays correct. Whether the gateway's view of load stays correct is no longer part of this project; it is future work (section 5.4). The alternative was to keep the sentence and say in the write-up that its load half has no run. It was rejected because the write-up opens with this question, and half of it would stay unanswered.
 
 ## 2. Scope
 
@@ -18,6 +20,8 @@ Out of scope:
 
 - New routing policies.
 - Throughput claims, or claims about how much prefill-decode disaggregation helps, that need a large cluster to support.
+
+Future work, not part of this project (since 2026-12-10): whether the gateway's view of each instance's load stays correct (section 5.4).
 
 External yardstick: merged AIBrix pull requests and AIBrix issues accepted by maintainers (`triage/accepted`). Since 2026-12-03 a measured answer to the question in section 1 also counts as a result, with or without an accepted issue (section 5.5).
 
@@ -39,7 +43,7 @@ Summary from reading AIBrix main at commit `5eb34877ee63` (2026-11-28). Not yet 
 - KV-event sync is enabled only when both `AIBRIX_PREFIX_CACHE_KV_EVENT_SYNC_ENABLED` and `AIBRIX_PREFIX_CACHE_USE_REMOTE_TOKENIZER` are true (`pkg/kvevent/manager.go`, `validateConfiguration`). The gateway also needs to be built with `-tags="zmq"`.
 - The remote tokenizer is probed with an empty prompt before use. If the probe fails, the gateway falls back to its default tokenizer and retries later (`pkg/utils/tokenizer/remote_tokenizer.go`, `pkg/plugins/gateway/algorithms/prefixcache/tokenizer_pool.go`).
 
-TODO: the load-state path. Its scrape half, how the gateway fetches and parses each pod's metrics, is described in section 5.17 as read at `1d3b1b00`. The rest is not written yet: the gateway's own request counts, and what each routing strategy reads. How the harness observes which pod a request was routed to is answered in section 4.
+The load-state path is described only in part. Its scrape half, how the gateway fetches and parses each pod's metrics, is in section 5.17 as read at `1d3b1b00`. The rest is not written: the gateway's own request counts, and what each routing strategy reads. It belongs to the load view, which is future work since 2026-12-10 (section 5.4). How the harness observes which pod a request was routed to is answered in section 4.
 
 ## 4. Architecture
 
@@ -370,6 +374,7 @@ Status: **decided on 2026-12-03.** The protocol of the cost measurement is not w
 - **The load view.** The question in section 1 includes the gateway's view of load. Section 3 still has a TODO for that path, and no checkpoint lists it. It is not added. If it is taken up, it replaces one of the two optimisations.
   - *Changed on 2026-12-08:* the load view is added to checkpoint 2, and nothing is removed for it. First the load path is read and written into section 3, where it is still a TODO; then the options for what to compare are written into a section of their own, one is chosen, and its protocol is confirmed before any run. What it adds is the second half of the question in section 1, which no run has answered yet.
   - *Decided on 2026-12-10:* deferred, to be done later. None of its steps is done; the scrape half of the load path is read (section 5.17) and M2 and M3 measured parts of it (`WORKLOG.md`, 2026-12-10, "The load view"). Until it is done, the second half of the question stays unanswered by a run.
+  - *Decided on 2026-12-10, later the same day:* the load view is not part of this project; it is future work. The question in section 1 is narrowed to the cache view and routing cost, so it no longer has a half without a run. What exists stays as it is: the scrape half of the load path as read (section 5.17), and what M2 and M3 measured of it.
 - **The cost of a wrong route.** The GPU run of checkpoint 2 also measures what one wrong route costs: the time to first token of the same request with its prefix cached and with it not cached, on a real model on a rented GPU.
   - This is the number that says how much a divergence matters. The laptop cannot produce it: timings on the CPU engines are not claimed as latency results (`WORKLOG.md`, 2026-12-01).
   - It uses the engines and the budget of the GPU validation. It is one measurement on one engine, not a throughput claim (section 2).
@@ -920,6 +925,8 @@ Decision: the four leads stay on hold, and none is part of checkpoint 2. Their t
 
 *Also changed on 2026-12-08:* after item 5, the half-open subscription it found was reproduced (section 7) and given a partition as its trigger (section 5.14); item 9 was taken before item 7. Still open: item 7, and the lost-event scenarios on GPU engines (section 5.12, V-A (a)), whose session also reads the engines' async-scheduling setting (decided on 2026-12-08).
 
+*Changed on 2026-12-10:* the lost-event scenarios on GPU engines and the reading of the async-scheduling setting are not done in this project (section 5.13, "On GPU engines"). Still open: item 7.
+
 In all about 7 to 9 days up to item 9's issue. The draft of item 7 is updated with the numbers of items 8 and 9.
 
 What is confirmed before any number: for P2 to P5, the scenario or benchmark, what is compared, and what counts as a divergence or a result, written in this section or a section of its own first (sections 5.10 to 5.16).
@@ -1186,7 +1193,7 @@ Status: **confirmed on 2026-12-08: V-A (a), V-B (b), V-C (a).** Item 8 of sectio
   - The CPU platform turns it off (`vllm/platforms/cpu.py`, line 347). On CUDA it is on unless an option rules it out (`vllm/config/vllm.py`, from line 1610).
   - With it on, the scheduler plans step N+1 before it processes the output of step N. The KV events are taken when an output is processed (`update_from_output`, `vllm/v1/core/sched/scheduler.py`, line 2690).
   - Section 5.10 relied on the CPU order: a step's batch is handed to the publisher before that step's outputs. On a GPU, a batch could follow the reply.
-  - Before each request, the subscriber's quiet wait and its replay check still capture such a batch. Gateway lag shows whether the gateway had it. This is the main thing the CPU runs could not test. *Run on 2026-12-08, not verified:* the runs did not read the engines' setting (`/server_info` was not read, and the engine log does not name it), so whether async scheduling was on is known by reading only. *Decided on 2026-12-08:* the lost-event session on GPU engines (section 5.13) reads it.
+  - Before each request, the subscriber's quiet wait and its replay check still capture such a batch. Gateway lag shows whether the gateway had it. This is the main thing the CPU runs could not test. *Run on 2026-12-08, not verified:* the runs did not read the engines' setting (`/server_info` was not read, and the engine log does not name it), so whether async scheduling was on is known by reading only. *Decided on 2026-12-08:* the lost-event session on GPU engines (section 5.13) reads it. *Decided on 2026-12-10:* that session is not run in this project, and the setting is not read. Whether async scheduling was on in the runs of 2026-12-08 stays known by reading only.
 - *KV block size.* 64 tokens on the L4 (`WORKLOG.md`, 2026-12-07, spike), 128 on the CPU engines. The harness reads it from `vllm:cache_config_info`. Every rule that names 128 (sections 5.10 and 4) uses the engine's block size instead.
 - *Attention kernels and CUDA graphs.* Not read. By inference they do not touch the prefix cache's bookkeeping, which is the block pool's.
 - *The restart.* It is the stand-in's approximation (section 5.9, P4a; spike criterion 5).
@@ -1414,7 +1421,7 @@ A run that fails is kept, and the scenario is repeated with seed 3, then 4, at m
 
 Recommendation: (a).
 
-**On GPU engines** (section 5.12, V-A (a)). The same scenarios, in a second, short Modal session after these runs. There the rules go into the stand-in pod's namespace, in front of socat. Its own protocol details, such as whether socat closes the tunnel when the gateway's connection is reset, are checked in that session's smoke run, and the run needs its own go-ahead. *Decided on 2026-12-08:* still to run; the session also reads each engine's async-scheduling setting from `/server_info` (section 5.12). *Decided on 2026-12-10:* deferred, to be done later. The scenarios cannot run against the Modal engines as the code stands; what is missing, the session's protocol details as proposed (not confirmed), and the comparison with a rented GPU machine are in `WORKLOG.md` (2026-12-10).
+**On GPU engines** (section 5.12, V-A (a)). The same scenarios, in a second, short Modal session after these runs. There the rules go into the stand-in pod's namespace, in front of socat. Its own protocol details, such as whether socat closes the tunnel when the gateway's connection is reset, are checked in that session's smoke run, and the run needs its own go-ahead. *Decided on 2026-12-08:* still to run; the session also reads each engine's async-scheduling setting from `/server_info` (section 5.12). *Decided on 2026-12-10:* deferred, to be done later. The scenarios cannot run against the Modal engines as the code stands; what is missing, the session's protocol details as proposed (not confirmed), and the comparison with a rented GPU machine are in `WORKLOG.md` (2026-12-10). *Decided on 2026-12-10, later the same day:* not done in this project, and neither is the reading of the async-scheduling setting. The validation against real engines on GPUs is the session of 2026-12-08 (restart, `evict`, `evict-reset`; section 5.12). The lost-event results are those of the CPU engines on the local cluster, and every number from them is stated with that hardware.
 
 **Order.**
 
@@ -1768,7 +1775,7 @@ Status: **confirmed on 2026-12-09: S-A (c) for M1 and (b) for M2 and M4; S-B (b)
   - #3473, a draft, changes `engine_fetcher.go`, `rawFamiliesToParse` included;
   - #2692 changes one line of the worker.
 - *The accepted issue next to it.* #2569 (open, `triage/accepted`) lowers the cost by changing behaviour: a longer interval, which was merged for the code default only; collecting fewer metrics; exporting fewer series, the percentile gauges among them. The last two are not done. The items above keep the behaviour and remove work, and #2569 does not name them. If the percentile gauges are dropped, part of item 1 goes with them.
-- *The load view* (section 5.4). This is the scrape half of the load path that section 3 lists as a TODO. Whether the gateway's view of load is correct is not what this section measures; M2's record ages are an input to that question.
+- *The load view* (section 5.4). This is the scrape half of the load path; section 3 does not describe the rest. Whether the gateway's view of load is correct is not what this section measures; M2's record ages are an input to that question, which is future work since 2026-12-10.
 
 **What is measured.** Four measurements; S-B chooses among them.
 
@@ -2340,4 +2347,5 @@ Other open questions:
 - ~~How the harness observes the routing decision for each request.~~ Answered: the `target-pod` and `request-id` response headers, and the prefix-cache router's log at `-vmodule=router=4` (section 4).
 - Duplicate copies of a block (section 5.10, "Not covered"): by reading, a possible view under-estimate. Not measured.
 - Memory per block of the two prefix indexes (section 5.17, "Kept as future work"): estimated by reading at 0.7 to 0.8 KB and about 0.4 KB. Not measured; not started.
+- Whether the gateway's view of each instance's load stays correct (section 5.4): future work since 2026-12-10. Not started.
 - Whether the gateway exposes its index state directly. None was found. The harness reads the gateway's per-request match from its log instead (section 4).

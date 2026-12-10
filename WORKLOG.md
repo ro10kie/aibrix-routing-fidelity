@@ -2,6 +2,23 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-10 — The question narrowed to the cache view; the load view and two GPU items leave the project
+
+Three items that the entries below record as deferred are settled. This entry replaces their "to be done later".
+
+**The question.** It now reads: "Under real engine state, does the gateway's view of each instance's prefix cache stay correct, and how does routing cost grow with fleet size?" Until today it asked about "prefix cache and load" (`docs/design.md`, section 1; `README.md`).
+
+- Whether the gateway's view of load stays correct is future work, not part of this project (design sections 2 and 5.4).
+- Rejected: keeping the sentence and saying in the write-up that its load half has no run. The write-up opens with the question, and half of it would stay unanswered.
+- What exists on the load path stays as it is and can be written up as what it is: the scrape half as read (section 5.17), the record ages of M2, the other measurements of the scrape path (section 5.17), and the routing latency of M3 (section 5.18). None of them says whether the view of load is correct.
+- The README's first line and the package description in `pyproject.toml` now name the prefix-cache view only.
+
+**The lost-event scenarios on GPU engines: not done in this project** (design 5.12, V-A (a), and 5.13). The validation against real engines on GPUs is the session of 2026-12-08: restart, `evict` and `evict-reset` on two L4s. The lost-event results are those of the CPU engines on the local cluster, and each number from them is stated with that hardware. The scoping in the entry below stays as the record of what such a session would need.
+
+**The async-scheduling setting: not read.** Whether async scheduling was on in the runs of 2026-12-08 stays known by reading vLLM's source only (design 5.12).
+
+**Open:** the blog post draft and the script-made README table (item 7 of design 5.9), and #3818's pull requests.
+
 ## 2026-12-10 — The load view: where it stands; deferred
 
 The load view was added to checkpoint 2 on 2026-12-08 (`docs/design.md`, section 5.4): read the load path into section 3, write the options for what to compare, choose one, confirm its protocol, then run. None of these steps is done, and the item is deferred, to be done later. Until it is done, no run answers the second half of the question in section 1, whether the gateway's view of each instance's load stays correct, and a write-up has to say so.
