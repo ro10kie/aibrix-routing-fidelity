@@ -1792,7 +1792,7 @@ Status: **confirmed on 2026-12-09: S-A (c) for M1 and (b) for M2 and M4; S-B (b)
   - `GOMAXPROCS` 1 and 2. On Linux the test and the fake engine are pinned to different cores, so that the engine's work is not counted as the gateway's; macOS cannot pin, which is said with any laptop number.
   - A 5 s warm-up, then a 15 s window; 5 rounds per case, reported as the median with the lowest and the highest.
   - Reported per case: the CPU the test process used over the window (`getrusage`, user plus system), in cores; scrapes completed a second against the target of 20 per pod; and the age of each pod's newest record, sampled every 100 ms, as a median and a 99th percentile.
-- *M3. Routing latency while the loop runs.* With M2's loop running on one CPU, routing decisions are issued at a fixed rate, and their latency is compared with the loop off. Its design depends on whether M2 shows the loop filling the CPU, so its protocol is written after M2 and confirmed on its own.
+- *M3. Routing latency while the loop runs.* With M2's loop running on one CPU, routing decisions are issued at a fixed rate, and their latency is compared with the loop off. Its design depends on whether M2 shows the loop filling the CPU, so its protocol is written after M2 and confirmed on its own. Its proposed protocol is section 5.18.
 - *M4. How much of a scrape changes between scrapes.*
   - `/metrics` of one vLLM 0.34 engine of the kind cluster is fetched every 50 ms for 60 s, twice: idle, and under the harness's replay load. Each response's body, headers and response time are kept, and the engine's count of finished requests over the window.
   - For each family the gateway reads (the set `rawFamiliesToParse` gives for the cache's list): the share of consecutive pairs of scrapes in which the family's lines are byte-identical. For each scrape: the share of the bytes the gateway reads that lie in unchanged families.
@@ -1932,6 +1932,297 @@ Decided with the code, as implementation and not method: go1.22.6, the toolchain
 - The PromQL path (`enqueuePromQL`) and the scrapes of ModelClaim engines.
 - The environment scans of item 2 on a pod that has containers; upstream's fixture has none.
 - A running gateway on a cluster. A change sent upstream brings its own live-cluster evidence if it changes runtime behaviour.
+
+### 5.18 M3: routing latency while the metric loop runs, and its protocol
+
+Status: **proposed on 2026-12-09, not confirmed. Nothing has run.** M3 of section 5.17 times routing decisions and per-message wait with M2's 50 ms refresh loop on and off, on the shipped gateway's CPU. It replaces 5.17's "a fixed rate" and "one CPU" with a Poisson rate at 1 and 2 CPUs. #3818 says this effect was not measured; a result may go there as a comment. #3654 (an LRUStore PR) only exemplifies the evidence maintainers ask for: user-visible latency and GC's share of the tail.
+
+**Sources.** AIBrix at `20865462` (line numbers refer to it), go1.22.6's runtime, grpc-go v1.65.0 (`go.mod:50`), automaxprocs v1.6.0 (`go.mod:46`), Linux v6.1 (`sched-bwc.rst`, `cgroup-v2.rst`, `kernel/sched/fair.c`), systemd v252 (`src/run/run.c`, `src/core/cgroup.c`), #3654 through `gh api`, read-only. Facts the decisions rest on:
+
+- *No strategy is a shipped default* (`gateway_req_body.go:194-205`; `random` only in sidecar mode, `values.yaml:175`). Every ext_proc message still waits for the CPU; bodies are streamed, one message per SSE chunk (`gateway-plugin.yaml:283-290`).
+- *Every non-exclusive strategy reads the records*: `prefix-cache` becomes `prefix-cache:5,load-balance:4` (`algorithms/router.go:263-323`), which reads `vllm:kv_cache_usage_perc` (`routeutil.ReadKVUsage`, `load_balance.go:547`); `stale` (`routeutil/kv_freshness.go:76`) after max(5 s, 3×refresh, fetch timeout+refresh): 5.05 s at 50 ms, 5.062 s at 62 ms (`pkg/cache/metric_record.go:52-71`).
+- *The loop does as much work as it can* (`cache_metrics.go:337-385`). Where it does not keep up, cheaper scrapes become more scrapes: at 32 pods and 1 CPU, 19 % cheaper raises M2's 504 a second to at most about 620, under the target of 640.
+- *M2's brackets* (`results/scrape/m2-20865462/table.md`; pinned, no quota). At `GOMAXPROCS` 1 the loop kept up at 16 pods (0.64 cores), not at 32 (504/s, 78.7 %). At 2 it kept up at 32 (1.34 cores), not at 64 (969/s, 75.7 %). Saturated, it used 1.001-1.004 and 1.98-1.99 cores, so an equal quota should rarely throttle.
+- *The CPU limit* is `cpu: 1` (`gateway-plugin.yaml:93`) or `"2"` (`config/overlays/release/gateway_plugins_patch.yaml:24`). automaxprocs rounds `cpu.max` down unless `GOMAXPROCS` is set. A CFS quota stops every thread; `GOMAXPROCS` bounds only Go threads. The image is Go 1.22 (`build/container/Dockerfile.gateway`).
+- *Yardsticks.* The smallest TTFT measured here is 19 ms (5.11); no inter-token latency has been measured. In #3651 a maintainer called 25-30 µs per request "invisible next to time to first token".
+
+#### (1) What a routing decision is
+
+Each window is one process in package `gateway`: the real loop, Redis, static pods on a fake engine.
+
+**S3-A. The unit that is timed.**
+
+| Option | For | Against |
+|---|---|---|
+| (a) `validateModelAvailability` then `selectTargetPod`, wired as `main` does (`main.go:336-346`), with the post-route update | The gateway's functions, the pair upstream's benchmarks time; stable state | Leaves out parsing, logging, rate limiting, request counting |
+| (b) `HandleRequestBody`, then `DoneRequestCount` | All the work on one body | Body size and counting must match across arms |
+| (c) 5.15's `routeFleetOnce` | Comparable with 5.15 | Not the gateway's function |
+
+Recommendation: (a), plus a **no-op message** on the same path: the wait each ext_proc message (each streamed chunk) pays.
+
+**S3-B. The strategy.**
+
+| Option | For | Against |
+|---|---|---|
+| (a) `prefix-cache`, auto-blended | This project's strategy; reads the records | One strategy |
+| (b) (a) and `least-request` | A cheap decision too | About +2 h |
+| (c) `random` | The chart's one value | Sidecar only; 300 s ramp (`least/request_top_k.go:62`) |
+| (d) `least-kv-cache` | Metric alone | Costs as least-request |
+
+Recommendation: (a). 5.15's costs (prefix-cache 192-221 µs, least-request 14-55 µs) were at `1d3b1b00`, block size 4 (`results/fleet-bench/meta.txt`); at 128 (about 32 times fewer blocks) the ranking is unknown; the off arm's service time is used.
+
+**S3-P. Redis.** Kubernetes mode requires it (`cmd/plugins/main.go:267-273`). Each decision reads it in one pipeline, one `HGETALL` per pod (`cache_decode_ledger.go:352`), with a 100 ms timeout and a fallback logged only at V(4) (`cache_running_requests.go:106`); it adds three loops on `stopCh` (`cache_init.go:545-556`).
+
+| Option | For | Against |
+|---|---|---|
+| (a) None | Least set-up | No Kubernetes deployment runs so; misses the network wait in every decision, where a saturated P may hold a request longest |
+| (b) Debian 12 `redis-server` on CPU 0, loopback, `--save '' --appendonly no`, the client from `utils.GetRedisClient()` | The shipped path and its loops | An `apt` install; its CPU counts on CPU 0 (K6); running-request hashes stay empty |
+| (c) miniredis v2.37.0 in another process | No install; upstream's Redis benchmark uses it | Another implementation and latency |
+
+Recommendation: (b), version recorded.
+
+**S3-Q. klog.** The post-route update re-tokenizes, matches again, calls `AddPrefix` and logs `prefix_cache_route` at level 0 when the match is above 0, to stderr (`prefixcache/router.go:597-624`); upstream's benchmarks silence it (`gateway_routing_benchmark_test.go:43-55`). `GetRoutingDelay` stops at `SetTargetPod` (`router.go:406`), before this post-route work.
+
+| Option | For | Against |
+|---|---|---|
+| (a) As shipped, to a pipe read on CPU 0, outside the cgroup, as a container runtime does; it keeps lines up to the first decision (K1) and counts `prefix_cache_route` lines | The shipped cost, a write under klog's lock | A lagging reader blocks writes (K14) |
+| (b) Silenced | No log I/O | Not the shipped process |
+
+Recommendation: (a), recorded on every result line.
+
+*Settings, both arms.* `gateway-plugin.yaml:99-120`: refresh 50 ms; character tokenizer, block size 128; minimum gap 16, factor 2; state sync, KV-event sync, remote tokenizer off; Redis at `127.0.0.1:6379`. `AIBRIX_LOAD_BALANCE_CAPACITY_WARMUP=0`, since static pods are ready at process start and for 60 s load-balance uses capacity 1.0 with no record reads (`load_balance.go:516-536`); a window is shorter than that. No other `AIBRIX_*` variable except S3-I's threshold. `blacklist.Enabled = false` as the test's first statement (`TestMain` turns it on, `helpers_test.go:45`: three sweeps, a quarantine check on the scrape path, filters on every decision; upstream's benchmarks run with it on; production is off); `-test.run '^TestRFRouteLoop$'`.
+
+*Prompts.* A seeded pool of 4,096: 64 groups of 64, each about 2,800 characters (22 blocks), 16 blocks shared. Every arm draws the same sequence; the pool's sha256 is recorded. The endpoints file names the payload's `model_name` (`resolveMetricModelName`, `cache_metrics.go:1176`). At most 64 pods bypass the candidate stage (`algorithms/candidates.go:50`).
+
+#### (2) How decisions arrive
+
+**S3-C. Arrivals.**
+
+| Option | For | Against |
+|---|---|---|
+| (a) Open-loop Poisson: decisions at R, no-ops at R/2, seeded, shared by a round's windows | No coordinated omission or lock onto the 50 ms ticker; pairing removes arrival noise | Bursts queue in both arms |
+| (b) Constant gaps | Least variance | Gaps dividing 50 ms keep one phase against scrapes |
+| (c) Closed loop | Simple | Coordinated omission |
+
+Recommendation: (a).
+
+**S3-D. The rate.**
+
+| Option | For | Against |
+|---|---|---|
+| (a) 16 a second per pod: 256, 512, 1,024 | About one A100's uncached prefill ceiling (5.11); low end of upstream's "thousands of QPS" | High for a real engine |
+| (b) (a), and 100 a second where the loop keeps up | #3651's rate; routing CPU a few percent, so the result does not rest on the per-pod rate | 30 more windows |
+| (c) 4 a pod | About one L4 | p99 at 16 pods falls under the 2,000 decisions it needs |
+
+Recommendation: (b).
+
+**S3-E. Where messages come from.** grpc-go starts one goroutine per stream (`server.go:1022-1040`); a new goroutine runs next (`proc.go:4881`); the network is polled after the run queues (`proc.go:3230`), by sysmon after 10 ms (`:6026-6043`); a sleep can be 1 ms late (`netpoll_epoll.go:102-110`).
+
+| Option | For | Against |
+|---|---|---|
+| (a) A dispatcher goroutine in the test | Least code | Jumps queued work; late sleeps |
+| (b) A sender on CPU 0 over loopback TCP; one goroutine per message (grpc: per stream), one writer goroutine replying, as grpc's | Messages cross the netpoller, as Envoy's do | About 250 lines; cross-process stamps |
+| (c) A real ext_proc stream | Closest | Brings in the proxy path |
+
+Recommendation: (b), the sender at `SCHED_FIFO` 50, never waiting for replies. **Judged: `t_ack − t_send`**, send to reply. Reported: `t_end − t_send`, `t_end − t_sched`, sender lag, and the parts (delivery, start, service `t_end − t_start`, return, `GetRoutingDelay`).
+
+Stamps, on the sender's `CLOCK_MONOTONIC`: sender `t_sched`, `t_send`; test `t_recv`, `t_start`, `t_end` (after `selectTargetPod`, or at once for a no-op); sender's reader `t_ack`.
+
+#### (3) How the CPU limit is represented
+
+**S3-F. The representation.**
+
+| Option | For | Against |
+|---|---|---|
+| (a) G: `GOMAXPROCS` and pinning, as M2 | Links to M2; no sudo | No throttling; automaxprocs never runs |
+| (b) Q: a cgroup v2 quota, `GOMAXPROCS` from automaxprocs | The shipped condition; throttling counted | Needs sudo and systemd |
+| (c) Q, `GOMAXPROCS` given | — | Skips the mechanism the gateway relies on |
+| (d) Q and G in every cell | The quota's part everywhere | About +25 min over (e); M2 predicts it small |
+| (e) Q everywhere; G only where the loop does not keep up (32 pods at 1 CPU, 64 at 2) | Tests M2's brackets where throttling is likeliest | No Q-G split elsewhere |
+
+Recommendation: (e). Every window reports `nr_throttled` and `throttled_usec`.
+
+**S3-G. Which CPUs.**
+
+| Option | For | Against |
+|---|---|---|
+| (a) As M2, test on CPUs 2-3 | M2's layout | A 2-CPU quota never binds |
+| (b) Test on 1-3; everything else on CPU 0 | Every quota has a spare CPU | CPU 0 loaded (K6); not M2's layout |
+| (c) No pinning | — | Engine side competes |
+
+Recommendation: (b).
+
+**S3-H. How the quota is applied.**
+
+| Option | For | Against |
+|---|---|---|
+| (a) A transient scope per window: `systemd-run --scope -p CPUQuota=100%\|200% -p CPUQuotaPeriodSec=100ms`, as the user; G uses `CPUWeight=100` | The quota where automaxprocs and kubelet look | Depends on systemd-run; probes check it |
+| (b) A hand-written cgroup | Kubelet's files | More root writes |
+| (c) `systemd-run --user` | No root | Needs lingering |
+
+Recommendation: (a), units `rf-m3-<window>`; sudo only for `systemd-run`, `systemctl stop`/`reset-failed`, `chrt` and `apt`.
+
+#### (4) The cases
+
+**S3-I. What "loop off" means.** Both arms run the loop through a 5 s warm-up.
+
+| Option | For | Against |
+|---|---|---|
+| (a) The off arm closes `stopCh` | Stops the loop at its source | Also stops the PromQL worker, the collectors (they unregister) and three Redis loops; workers stay |
+| (b) The fake engine closes the window's ports; fetches fail and back off (1, 2, 4, 8, 16 s; `cache_metrics.go:572-592`) | Arms differ only in scraping: nothing else reads the backoff state (`git grep podMetricsBackoff`) | A 50 ms tick and about 5 failed dials a pod remain, recorded |
+| (c) Interval 3600000 ms | No stop step | No record written: reads take the `missing` branch, other code |
+| (d) Never start the ticker | — | As (c) |
+
+Recommendation: (b). The off arm sets `AIBRIX_ROUTING_METRIC_STALE_THRESHOLD_MS=600000`, keeping warm-up records fresh; the override changes which branch an old record takes, not the work of a read. At 32 pods and 1 CPU a fourth window per round closes `stopCh`, reported, not judged: its difference from (b) is the Redis loops' and collectors' part.
+
+**S3-J. Pod counts, and the dose of #3818.**
+
+| Option | For | Against |
+|---|---|---|
+| (a) M2's brackets: 16 and 32 pods at 1 CPU; 32 and 64 at 2 | #3818's counts | Says nothing about #3818's saving |
+| (b) A pod grid (8-32 at 1 CPU, 16-64 at 2), reading #3818 at N(1 − s) | A dose-response curve | Pods also change routing load and cost, so N(1 − s) is not #3818's case; about +1 h 30 |
+| (c) (a), plus where the loop keeps up a window at 62 ms: 19 % fewer scrapes, the worker-sample share of changes 1-3 (#3818) | Only loop CPU changes; an upper bound for changes 1-3, since the worker is not all of the loop's CPU | Rarer bursts, not shorter |
+
+Recommendation: (c).
+- "Keeps up": at least 99 % of target in M3's on windows; "does not": under 90 %; else "partly". Labels differing from M2's are reported.
+- The 62 ms result is "an emulated upper bound for changes 1-3", never a saving (5.17). No dose where the loop does not keep up: there #3818 would change scrapes a second and record age, not CPU contention.
+
+**S3-K. The payload.**
+
+| Option | For | Against |
+|---|---|---|
+| (a) Upstream's sample | #3818's payload | Rendered, not scraped |
+| (b) The captured body | Real | Mixes payloads in a comment |
+| (c) Both | — | Twice the time; M2 saw no difference |
+
+Recommendation: (a), uncompressed; sha256 and encoding checked.
+
+#### (5) Windows, rounds and statistics
+
+*A window* (from t0, the test's ready signal): warm-up [t0, t0+5 s], loop on, messages at the rate; the off arm's stop at t0+5 s; settling to t0+7 s; guard band to 7.2 s; **window [t0+7.2, t0+47.2 s]**, counting messages scheduled in it; guard band to 47.4 s; drain up to 5 s, then fetch failures gathered, record ages read, stamps written. No periodic harness goroutine runs from 7.0 to 47.4 s except P1's spinner. About 52 s a window.
+
+*Rounds.* 5, outermost, then limit, then pods. A cell runs two off windows and one on; S3-I and S3-J add a fourth in three cells. Order within a round is shuffled from a recorded seed, fixed in the runner and verdict script before the run; a sign test of first versus last off window checks position. A voided round of a cell is re-run once, whole, at the end, same seed; a case is judged only on 5 complete rounds.
+
+**S3-L. Percentiles.** Nearest rank; q is judged in a window only if n(1 − q) ≥ 20.
+
+| Option | For | Against |
+|---|---|---|
+| (a) p50, p99, shares above 1 and 2 ms judged; p99.9 where n ≥ 20,000; maximum reported | What #3651 and #3654 asked for; shares hold at any n | No p99.9 at 16 pods or for no-ops |
+| (b) (a) with 80 s windows | p99.9 everywhere | About +2 h |
+| (c) p50 and p99 only | Fewer tests | Misses rare throttling and GC-assist stalls |
+
+Recommendation: (a), with each arm's GC cycles, pause and assist CPU beside each verdict.
+
+**S3-M. Combining rounds.** (a) One value per window; median over rounds with range; verdicts on per-round paired differences. (b) A pooled and (c) a block bootstrap: rejected, since a window's decisions are not independent and 5 rounds gain little. Recommendation: (a). Pooled p99.9 and maximum are descriptive.
+
+#### (6) What counts as an effect
+
+Fixed here and in the verdict script, committed with synthetic-input tests before the run. Per case, quantity and round r: base_r = (off1_r + off2_r)/2; d_r = on_r − base_r; q_r = on_r / base_r; aa_r = |off1_r − off2_r|.
+
+**S3-N. The criterion.**
+
+| Option | For | Against |
+|---|---|---|
+| (a) on_r above both off windows in all 5 rounds, and median d_r above max aa_r | Chance (1/3)^5 ≈ 0.4 % with shuffled positions | A trivial effect counts |
+| (b) (a), and median q_r ≥ 1.10 for latencies or median d_r ≥ 0.1 percentage points for shares | Rules out trivial effects | Two thresholds to defend |
+| (c) Median p99 d_r ≥ 1 ms | Simple | No noise check |
+
+Recommendation: (b). Verdicts: *not judged* (max aa_r / base_r above 20 % at p99 or 10 % at p50, or under 5 complete rounds); *effect*; *no effect resolved* (with the largest d_r and aa_r).
+
+- *Primary family*, in Q at the four bracket cells: decision p99, decision share above 2 ms, no-op p99. 12 tests: at most 12 × 0.41 % ≈ 4.9 % chance of a false effect. Secondary, and labelled so: p50, the 1 ms share, p99.9, the dose, 100 a second, G, the `stopCh` window, GOGC.
+- *Bands for median p99 d_r*: under 0.1 ms negligible (under 0.5 % of the 19 ms TTFT; #3651 quoted separately); 0.1-1 ms under 5 %; 1 ms or more visible. No-op bands are per message, paid per streamed chunk.
+- *The quota's part*, e_r = d_r(Q) − d_r(G) in the two G cells (M2 predicts it is not resolved), is present only if e_r > 0 in all rounds and its median exceeds both representations' max aa_r.
+- *A negative d_r* is reported as such (likely idle-CPU wake-up; `cpuidle` in `meta.txt`); nothing is subtracted. If over half of d_r is service time, it is stated as such.
+
+*Controls*, in Q:
+- *N1, A/A*: the two off windows of each round.
+- *Harness floor*: off-arm no-op p50 under 0.1 ms, else "negligible" is unresolvable.
+- *N3, the same load outside the process*: 1 CPU, 32 pods; M3's test on CPUs 1-2 under a 100 % quota, loop off, while M2's unchanged binary (`AIBRIX_RF_WINDOW=60s`, started first, with its record-age sampler) scrapes from CPU 3 against a second engine; overlap checked from both timestamps, else void. Rounds: off, N3, off, shuffled, 5. A bound, not a gate: an upstream sentence is blocked if N3's median d_r is at least half the main cell's.
+- *P1, a known delay*: 1 CPU, 16 pods, loop off, a goroutine spinning 5 ms every 50 ms; p99 should rise about 4.5 ms. One gate round runs first and stops the run if p99 rises less than 2 ms; 4 rounds run last.
+- *GOGC diagnostic*: 32 pods, 1 CPU, 3 rounds, `GOGC=off`; reported, not judged; a bound on GC's part, since fresh pages are faulted in inside the quota. Ends if RSS passes 24 GiB.
+
+#### (7) Not covered
+
+The proxy path (Envoy, headers, body parsing, rate limiting, request counting, logging, gRPC framing); the streaming load (only each chunk's wait); real engines, end to end; informers, a larger live heap (fewer GC cycles for the same allocation; live heap reported), non-empty running-request hashes, KV-event ingestion, Prometheus scraping the gateway; other strategies, rates, intervals (1,000 ms, #3295), pod counts, payloads, `cpu: "4"`, non-integer limits, `cpu.max.burst`, other CFS periods, the static CPU manager, Go 1.25's `GOMAXPROCS`; any implemented #3818 saving.
+
+**S3-O. The grid.**
+
+| Option | Windows | Session |
+|---|---|---|
+| (a) Q at the 4 bracket cells (+62 ms at the 2 that keep up, +`stopCh` at 32@1); G at the 2 that do not; 100 a second at the 2 that keep up; prefix-cache. P1 15, N3 15, GOGC 9 | 135 + 39 = 174 | about 2 h 30, +20 min set-up, +15 min re-runs (10 %): about 3 h 05 |
+| (b) (a) without 100 a second and GOGC | 135 | about 2 h 30 |
+| (c) (a) and least-request | 309 | about 5 h |
+| (d) (a) with G in all 4 cells | 204 | about 3 h 30 |
+| (e) S3-J (b)'s grid in Q, G at the brackets | about 280 | about 4 h 35 |
+
+Recommendation: (a).
+
+**How it runs.** Two detached runs (`bootstrap.sh` step `m3`) on a rented n2-standard-8 (4 CPUs, one thread per core, Debian 12, kernel 6.1, cgroup v2); the VM is deleted after each.
+- *Run 1, smoke, not a result*: C1-C7, V1-V5, one round per representation at 4 pods, 5 s windows; exercises Redis, the FIFO sender, port close/reopen, the log reader and the trap. About 30 min.
+- *Run 2*: set-up and `apt install redis-server`; C1-C7; go1.22.6 sha256-checked; build with `-trimpath`; helper tests; V1-V5; idle wait up to 10 min; P1's gate, main rounds, N3, GOGC, P1's rest, re-runs.
+- *Cost*: about 3.5 h for both runs, about $1.40 at about $0.39 an hour (us-central1 list price, unchecked; the owner checks it).
+- *If run 2 fails*: a harness fault (K1, K3, K5 or K11 from a bug, crash or misread probe) allows a fix, run 1 again and one repeat of run 2. V4 failing, K6 on two attempts, or P1's gate failing twice ends M3, recorded in `WORKLOG.md`. A third run needs the owner's go-ahead.
+
+**New code, and what is reused.**
+
+| Piece | Status |
+|---|---|
+| `bench/scrape/routeloop_test.go` (copied in as `pkg/plugins/gateway/zz_rf_route_loop_test.go`), about 800 lines | New; core module; helper tests include zero allocation on the per-message path |
+| `bench/scrape/routesender`, about 250 lines | New; core module |
+| Fake engine with port close/reopen | Copy of M2's |
+| `bench/scrape/run-route-loop.sh` | New, from M2's runner |
+| `bootstrap.sh` step `m3`, C checks, cleanup | Added |
+| `harness/routeloop.py`: table, verdicts, upstream sentences, tests | New; committed before run 2 |
+| M2's `rf*` helpers | Copied unchanged |
+| M2's test binary | Reused unchanged in N3 |
+
+**For the implementation.** The sender uses `clock_nanosleep(TIMER_ABSTIME)`, `GOGC=off`, no per-message allocation, and `sudo -n chrt -f -a -p 50` after start, since whether `--scope` takes scheduling settings was not checked. Test stamps go to a pointer-free array sized before the warm-up. The runner reads `cpu.stat`, `schedstat`, `/proc/stat` and Redis `INFO` on CPU 0; `runtime/metrics` and `getrusage` are read in the guard bands. Seeds: round × 10000 + GOMAXPROCS × 1000 + pods + 100000 × case code (main, 100 a second, N3, P1, GOGC).
+
+**Checks.** Thresholds fixed here; exit codes as M2.
+
+*Before the build, stop on failure:* C1 cgroup2 at `/sys/fs/cgroup`; C2 `cpu` in `cgroup.controllers`; C3 `sudo -n`, `systemd-run`, `systemctl`, `chrt` work; C4 no `rf-m3-*` unit; C5 `sched_cfs_bandwidth_slice_us` recorded; C6 no ancestor quota; C7 `redis-cli ping` answers.
+
+*Probes, stop on failure:*
+- V1, V2: Q at 100 % and 200 %: right cgroup and `cpu.max`, `cpu.max.burst` 0, automaxprocs setting `GOMAXPROCS` 1 and 2, CPUs `1-3`, uid not 0.
+- V3: G: `cpu.max` is `max`, `nr_periods` present, `GOMAXPROCS` honoured.
+- V4: Q with `GOMAXPROCS=3` and three spinners for 3 s: 1.00 ± 0.05 and 2.00 ± 0.05 cores, throttled in at least 90 % of periods. G at N: at most N + 0.05 cores, `nr_throttled` unchanged.
+- V5, recorded only: in V4 at 100 %, run delay grew at least 1 s.
+
+*Per window, stop on failure:*
+- K1: set-up not as specified, from stderr before the first decision: cgroup, `cpu.max`, `GOMAXPROCS` (Q: `maxprocs: Updating GOMAXPROCS=<n>: determined from CPU quota`); CPUs, uid; `AIBRIX_*` set, strategy; payload sha256, plain encoding; threshold 5.05 s, 5.062 s at 62 ms, or the off override; `pod blacklist disabled` (`gateway_blacklist.go:45`); `load-balance capacity warm-up disabled` (`load_balance.go:496-502`); a Redis client and its liveness heartbeat line; sender `SCHED_FIFO`.
+- K2: after warm-up, a pod lacks a KV record or has one older than 1 s, or a capacity record is positive.
+- K3: not exactly one `RF_ROUTE_LOOP` line.
+- K4: engine or Redis gone, or an on window had a fetch failure.
+- K5: a scope left after the window.
+- K6: CPU 0 busy more than 0.8 of a core.
+- K7: in G `nr_throttled` rose; in Q usage above quota × 1.02; or cgroup usage and `getrusage` differ by more than 5 %.
+- K8: P1's gate failed.
+- K14: the log reader more than 64 KB behind.
+
+*Per window, void the window (re-run rule applies):*
+- K9: an off window had a successful scrape on M3's ports.
+- K10: any off-arm rejection, or a non-`stale` on-arm one; on-arm `stale` rejections are a result.
+- K11: an error or no target, a negative stamp difference, messages lost, or one unfinished after the drain.
+- K12: sender lag p99.9 above 200 µs, on-arm lag p99 over 20 µs above its round's off windows, or overload (over 5,000 unacknowledged, or one older than 5 s).
+
+*Recorded only:* steal and other processes' CPU on CPUs 1-3; the off arm's own CPU and remaining loop work; decisions over 100 ms service (possible Redis fallback); send gaps; allocations and live heap.
+
+*Trap:* on any exit, stop the engines, Redis, sender and log reader, stop and reset every `rf-m3-*` scope, re-check C4.
+
+**What is reported.** `results/scrape/m3-20865462/`: raw lines, stamps, `meta.txt` (commit, versions, machine, `cpuidle`, clock source, layout, seeds, orders, verdict-script commit), and a script-made table of medians (lowest-highest), verdicts, bands, parts, GC, loop share of target, record ages, CPU, throttling, Redis figures and N3's bound.
+
+**What would go upstream, by outcome.** The script fills these in; the owner edits and posts. Each has a preface: in process, S3-A's decision, Redis on loopback, blacklist and warm-up off, klog as shipped; open loop, 16 a second per pod, send to reply; 5 shuffled rounds of 40 s; `20865462`, n2-standard-8, go1.22.6, the sample uncompressed; a 1 (2) CPU quota, automaxprocs; a lower bound without headers, counting, logging, Envoy or streaming.
+
+- *O1, effect where the loop does not keep up*: "With the loop scraping {32} pods under a 1-CPU quota, routing decisions had p99 at least {on} ms against {off} ms with the loop stopped, and each ext_proc message waited at least {no-op} ms at p99 ({…} rounds, …). The proposed changes in #3818 would raise scrapes a second and lower record age in this cell, not this latency: here the lever is the CPU limit or the refresh interval (#2569)."
+- *O2, effect where it keeps up*: the on-off figures, and "with the scrape rate cut by 19 % (a 62 ms interval, an emulated upper bound for changes 1-3, not a measured saving), p99 was {…}", or "not resolved".
+- *O3, no effect resolved*: "Within the hops M3 times, we found no difference in routing latency or per-message wait beyond the noise between two loop-off windows: …, at most {max d} higher in any round."
+- *O4, effect only in a secondary quantity* (p50, 1 ms share, p99.9, 100 a second): the figures, unexplained unless parts, throttling or GC show a cause.
+- *O5, nothing posted* if P1 fails, N3 blocks it, or no primary case is judged; `WORKLOG.md` records it.
+- *Q and G disagree*: both rows, with throttling and the loop's share of target, next to #3818's brackets.
+
+**Resting on reading only.** The scheduler and timer claims; that closed ports only back scraping off; no `c.mu` writer with static discovery and the blacklist off; collectors not gathered in a window; throttled time in run delay (V5); kubelet's 100 ms period; the per-pod rate; that 62 ms bounds changes 1-3.
+
+**Open points for the owner.** S3-A to S3-Q, especially S3-P, S3-Q, S3-I (b), S3-J (c), S3-F (e), the 12-test family, bands, N3's bound, two runs, S3-O.
 
 ## 6. Risks
 
