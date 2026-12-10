@@ -2324,6 +2324,8 @@ Status: **confirmed on 2026-12-10: P1-A (a), P1-B (a), P1-C (a), P1-D (a), P1-E 
 
 Each pull request refers to the issue as "Part of #3818". A closing keyword in the first one would close the issue at its merge, with three still to come.
 
+*Decided on 2026-12-10:* pull requests 2 to 4 are deferred. Only the first is prepared now; the others are taken up after it is opened, at the pace of upstream follow-ups. The issue is told so when the first pull request is linked there, so that the claim does not stand without a word. The alternative, to prepare all four in this checkpoint, was not taken: the third waits for #3653 in any case, and the fourth needs more evidence than the first.
+
 **How each pull request is prepared.** One at a time, in the order above.
 
 1. The options for the change are written here, and one of each is chosen.

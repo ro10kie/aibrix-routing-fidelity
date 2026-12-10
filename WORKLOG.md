@@ -2,6 +2,10 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-10 — #3818: pull requests 2 to 4 deferred
+
+Only the first pull request of #3818 is prepared now. The second (the one-engine merge), the third (the label cache, which waits for #3653) and the fourth (the reuse of unchanged families) are deferred until after the first is opened (`docs/design.md`, 5.19). The issue is told so when the first pull request is linked there. Nothing of the three is built.
+
 ## 2026-12-10 — #3818, first change: the measurement ran; its import stopped at the shares
 
 **The run** (5.19, P1-D (a)). The bundle `runs/rf-scrape-bundle-pr1.tar.gz` ran on the rented machine from 22:07:57Z to 22:15:03Z and finished ok.
