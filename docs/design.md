@@ -2333,6 +2333,8 @@ Each pull request refers to the issue as "Part of #3818". A closing keyword in t
 5. The numbers before and after are measured (P1-D), then the live-cluster evidence is produced (P1-E). Each run starts on its own go-ahead.
 6. The pull-request text is drafted from that evidence; the pull request is opened and linked in #3818.
 
+*Decided on 2026-12-10:* the pull request is opened once P1-D and P1-E are done, ready for review, and not as a draft before them. A draft would have run upstream's CI on `linux/amd64` earlier and would have let the machine fetch the head from the upstream repository (`refs/pull/<N>/head`). It was not taken: the pull request is to be complete when it is opened. So the machine fetches the head from the fork, and the fork's address stays out of the tracked results.
+
 **What one histogram export does today.** By reading at `20865462`.
 
 - `GetHistogramValue` (`pkg/metrics/utils.go:199`) keys each bucket by `fmt.Sprintf("%f", bound)` (`:212`).
