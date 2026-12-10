@@ -2,6 +2,30 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-09 — RFC filed upstream: vllm-project/aibrix#3818
+
+The scrape-path optimisation of `docs/design.md`, section 5.17, is filed as an RFC: vllm-project/aibrix#3818, "[RFC]: Eliminate repeated bucket parsing, label rebuilds and re-parsing of unchanged families in pod metric scrapes", opened 2026-12-10T00:49:13Z. State when read: open, labels `area/gateway`, `kind/feature` and `RFC`, no `triage/accepted`.
+
+**What it proposes.** Four changes that remove repeated work from each pod metric scrape and keep every output unchanged (the typed scrape result, the cache's records and timestamps, the exported series), each to be shown by differential tests, fuzzing and `-race`, with the benchmark before and after:
+1. parse each histogram's bucket bounds once per export instead of four times, keeping the `%f` keys;
+2. strip the `engine` label without copying the series of a family with one engine;
+3. cache the pod-derived label set on the `*Pod` and pass gauge label values through when their names are already in the registered order, after #3653;
+4. reuse the parse of families whose text is byte-identical to the previous scrape, with conversion, records and export still run every scrape.
+
+**What it leaves out.** The refresh interval (#3295), the metrics collected and series exported (#2569), counter semantics (#3649, #3653), float keys for `Buckets` (an alternative, since it changes a public type). It places itself under #2569's cost and states what remains of changes 1–3 if #2569 turns the percentile gauges off.
+
+**The figures it quotes, and their tables.**
+- 50 ms refresh in every shipped configuration; the loop keeps up at 16 pods and not at 32 at `GOMAXPROCS` 1, and at 32 and not at 64 at 2, with cores, scrapes a second and record ages: `results/scrape/m2-20865462/table.md`.
+- The functions changes 1–3 act on: 19.0 % of the worker's CPU samples and 24.5 % of its bytes on upstream's sample, 17.8 % and 23.8 % on the scraped payload, with the per-function rows: `results/scrape/m1-table.md` (main), `results/scrape/m1-payload-load-table.md`. With the percentile gauges off, less than 11.2 % and 17.1 %: the difference of two of those rows.
+- Change 4, an estimate that overstates: 55.5 % of the CPU samples (65.7 % idle, 5.8 % counting only families that never changed under load), from the parsing share on the scraped payload and the second capture's unchanged shares at 1.57 finished requests a second: `results/scrape/m4-20865462-2-estimate/table.md`.
+- #3455's own loop figure for comparison (25 pods at 1.21 to 1.27 cores at `GOMAXPROCS` 2, gzip-compressed).
+- The scraped body is attached to the issue (56,615 bytes, sha256 `93afe208…551c`, the second capture's `payload-load.txt`).
+
+**What waits on it.**
+- Nothing is implemented before `triage/accepted` (`CONTRIBUTING.md`: until then only investigation, reproduction and improving the issue).
+- The effect on routing latency when the loop fills the CPU quota was not measured (M3, not started); the issue says so.
+- The text as posted is the reference for later work; the questions the draft held for the maintainers are kept aside for the discussion.
+
 ## 2026-12-09 — Per-function rows in M1's table
 
 M1's table (`results/scrape/m1-table.md`, `results/scrape/m1-payload-load-table.md`) now also prints, under each run's group table, the shares of six single functions (`GetPercentile`, `histogramCollector.Set`, `buildMetricLabels`, `orderedGaugeLabelValues`, `mergeEngineSeries`, `GetHistogramValue`) and the union of the five that the proposed changes act on, from the same profiles and by the same rules as the groups. The rows were added because the figures the upstream issue quotes come from them, and those figures should come from a table the script prints rather than from arithmetic by hand. The committed tables were made again: lines were added and no existing figure changed; each run's `shares.json` gained a `functions` key and its other keys and `shares-check.txt` are unchanged. At main on the sample the union is 19.0 % of the worker's CPU samples and 24.5 % of its bytes; on the scraped payload 17.8 % and 23.8 %.
