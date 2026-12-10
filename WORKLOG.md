@@ -32,7 +32,7 @@ Five points that design 5.18 left open when M3's code was committed (`9c4439f`, 
   - no `POD_NAME`;
   - guard reads that fall outside their band recorded only.
 
-Still open: 5.18's own implementation details and how values are recorded and computed. They are listed at the end of 5.18.
+The rest also stands as coded (`9c4439f`, `9a5669b`, `bcc4d33`): 5.18's own implementation details, and how values are recorded and computed. Both are listed at the end of 5.18. Nothing in M3's protocol or code is open; nothing has run.
 
 ## 2026-12-10 — M3's code built and checked offline
 
