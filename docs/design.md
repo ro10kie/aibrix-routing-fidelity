@@ -32,7 +32,7 @@ Schedule: two checkpoints, 2026-11-28 to 12-04 and 12-05 to 12-13. Until 2026-11
 | 1 | 11-28 to 12-04 | AIBrix runs locally; vLLM CPU spike done; harness replays shared-prefix requests and injects restarts; the two candidate defects (section 7) verified or rejected; issues filed for the confirmed ones |
 | 2 | 12-05 to 12-13 | Harness injects event replay and eviction; fixes for accepted issues submitted; validated against real engines on two small GPUs; one or two measured optimisations; routing overhead versus fleet size using mock instances; draft of the blog post |
 
-The order of the fault work in checkpoint 2, and one measurement added to its GPU run, are in section 5.4. Section 5.9 (decided on 2026-12-07) sets the AIBrix commit checkpoint 2 runs on, how each of its items is done and in what order, and what is left narrower than this table says. Sections 5.10 to 5.16 are the protocols of its items and of the partition trigger of the half-open subscription. Section 5.17 (confirmed on 2026-12-09) chooses the path of the optimisation item, the gateway's metric scrape path, and is its protocol. Section 5.19 (proposed on 2026-12-10) sets how its pull requests are prepared and holds the options for the first one.
+The order of the fault work in checkpoint 2, and one measurement added to its GPU run, are in section 5.4. Section 5.9 (decided on 2026-12-07) sets the AIBrix commit checkpoint 2 runs on, how each of its items is done and in what order, and what is left narrower than this table says. Sections 5.10 to 5.16 are the protocols of its items and of the partition trigger of the half-open subscription. Section 5.17 (confirmed on 2026-12-09) chooses the path of the optimisation item, the gateway's metric scrape path, and is its protocol. Section 5.19 (confirmed on 2026-12-10) sets how its pull requests are prepared and holds the options for the first one.
 
 ## 3. How the gateway learns engine state
 
@@ -2301,7 +2301,7 @@ What is recorded and how values are computed:
 
 ### 5.19 The pull requests for #3818: how each is prepared, and the first one
 
-Status: **proposed on 2026-12-10, not confirmed. Nothing is built.** The implementation of section 5.17's item, in the four pull requests agreed on vllm-project/aibrix#3818 (`WORKLOG.md`, 2026-12-10). This section sets how each pull request is prepared and holds the options for the first one, P1-A to P1-E, with the particulars of P1-F. Each later pull request gets its options here when its turn comes.
+Status: **confirmed on 2026-12-10: P1-A (a), P1-B (a), P1-C (a), P1-D (a), P1-E (a), and the particulars of P1-F. Nothing is built.** The implementation of section 5.17's item, in the four pull requests agreed on vllm-project/aibrix#3818 (`WORKLOG.md`, 2026-12-10). This section sets how each pull request is prepared and holds the options for the first one, P1-A to P1-E, with the particulars of P1-F. Each later pull request gets its options here when its turn comes.
 
 **What was read first.** On 2026-12-10: upstream through `gh api`, the code with `git show` at `20865462` in the fork.
 
@@ -2435,7 +2435,7 @@ Recommendation: (a).
 
 Recommendation: (a). The M3 check stays deferred; it can follow once this pull request's own evidence is in.
 
-**P1-F. The base, the branch and the references.** Particulars, confirmed with the options.
+**P1-F. The base, the branch and the references.** Particulars, confirmed with the options on 2026-12-10.
 
 - *Base.* Upstream main at the commit the fork is synced to, `5303a54b` or later. The change is built on an export of that commit.
 - *Branch.* `<name>/patch-parse-bucket-bounds-once`, by the pattern in `CONTRIBUTING.md`.

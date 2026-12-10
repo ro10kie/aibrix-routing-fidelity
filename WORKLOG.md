@@ -2,6 +2,20 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-10 — #3818: the first pull request's options chosen
+
+The options of `docs/design.md`, section 5.19, are chosen: (a) for each of P1-A to P1-E, with the particulars of P1-F.
+
+- The bucket bounds are parsed once in the export call, and both the percentiles and the histogram's bucket map are computed from that parse. No field is added to the histogram value.
+- A value with a key that the percentile code cannot parse takes today's path for that export.
+- The evidence is a verbatim copy of today's code as the reference, compared on edge cases, the sample's histograms and generated values; the gathered series are compared too, and one test runs under `-race`.
+- The numbers come from M1's method on the rented machine: the base commit against the pull request's head commit.
+- The live-cluster evidence is produced on the kind cluster, with the gateway built from the base and from the head. Its protocol is still to write.
+
+Nothing is built yet.
+
+**Next.** The fork's `main` is synced to upstream; the change and its tests are built on an export of that commit.
+
 ## 2026-12-10 — #3818: how the pull requests are prepared, and options for the first one
 
 Proposed in `docs/design.md`, section 5.19. Not confirmed, and nothing is built.
