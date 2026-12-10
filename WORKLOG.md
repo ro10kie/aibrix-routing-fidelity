@@ -2,6 +2,23 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-10 — The load view: where it stands; deferred
+
+The load view was added to checkpoint 2 on 2026-12-08 (`docs/design.md`, section 5.4): read the load path into section 3, write the options for what to compare, choose one, confirm its protocol, then run. None of these steps is done, and the item is deferred, to be done later. Until it is done, no run answers the second half of the question in section 1, whether the gateway's view of each instance's load stays correct, and a write-up has to say so.
+
+**What exists.**
+
+- The scrape half of the load path is read and described (section 5.17): how the gateway fetches and parses each pod's metrics.
+- M2 measured how old the scraped records are against the pod count (`results/scrape/m2-20865462/table.md`).
+- M3 recorded two things that bear on the view (`results/scrape/m3-20865462/table.md`, entry "M3 run" below): with upstream's sample, load-balance reads every record but never changes the choice; and at 1 CPU, 32 pods the counts suggest that most reads of the running-request counts from Redis timed out and fell back to the local counter, which is an inference.
+
+**What does not exist.**
+
+- Section 3 still has its TODO: the gateway's own request counts and what each routing strategy reads are not written down.
+- No options for what to compare, no protocol, no harness code, no run.
+
+**What it would take.** An estimate: half a day to a day for the reading and section 3, then the options and their confirmation, about a day for the harness code, then the runs: two to three days in all.
+
 ## 2026-12-10 — The lost-event session on GPU engines: scoped and deferred
 
 The second GPU session of `docs/design.md` 5.12, V-A (a), which runs the lost-event scenarios of 5.13 on GPU engines, has not run. It was scoped by reading the design, the entries of 2026-12-08 and the code. Nothing was started: the kind cluster's node container was stopped, and `uv run modal app list` showed no app. The session is deferred, to be done later.
