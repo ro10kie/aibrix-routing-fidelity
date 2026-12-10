@@ -1519,8 +1519,9 @@ session() {
     result="$(gate_line)"
     drain_sync
   fi
-  # K8 is a gate that failed; a gate void twice (K9-K12) stops too, but is not
-  # K8 (whether it counts as P1's gate failing is the owner's to say).
+  # K8 is a gate that failed: only that counts as P1's gate failing (5.18,
+  # "If it fails"). A gate void twice (K9-K12) stops too, as a harness fault,
+  # not K8: it allows the one repeat after a fix and does not end M3.
   case "$result" in
     pass) ;;
     fail) stop 1 "K8 in $CELL_ID: P1's gate failed (2 x p1 - off1 - off2 must be at least 4000000 ns)" ;;

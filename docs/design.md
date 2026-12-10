@@ -2250,7 +2250,7 @@ Chosen (lean, 2026-12-09): (f). The earlier proposal took (a). What each piece o
   - Decided on 2026-12-10: this sentence does not fit two cases.
     - A primary case has on above both off windows in all 5 rounds and median d_r above max aa_r, and fails only q ≥ 1.10. Its difference is then beyond the A/A noise, only below the threshold.
     - Every judged d_r is negative. "At most {max d} higher" would then print a negative number.
-  - For these, the table's verdict row names the failed condition (for example "no effect resolved (median q_r under 1.10)") and the largest d_r as it is. The O3 draft is still the plain sentence and is not used as it stands. The sentence for such a case is worded only if the case occurs.
+  - For these, the table's verdict row names the failed condition (for example "no effect resolved (median q_r under 1.10)") and the largest d_r as it is. The O3 draft keeps the plain sentence and adds, after it, a note to check the wording before use, naming the cell or the largest d_r. The sentence for such a case is worded only if the case occurs.
 - *O4, effect only in a secondary quantity* (decision p50, decision shares above 1 or 2 ms): the figures, unexplained unless parts, throttling or GC show a cause.
 - *O5, nothing posted* if P1 fails or no primary case is judged; `WORKLOG.md` records it.
 

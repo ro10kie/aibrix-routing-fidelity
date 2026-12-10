@@ -763,6 +763,63 @@ def test_a_full_run_o2_o3_o4_and_o5(tmp_path):
     assert "## O5: nothing is posted" in up and "## Preface" not in up
 
 
+def o3_run(path: Path, on_p99) -> RunDir:
+    """As full_run with no effect cells, but each main cell's on-window p99 is
+    on_p99(cell, round) in ns (off windows 0.4 ms)."""
+    run = RunDir(path)
+    run.cell_round("selfcheck", 1, 1, 4)
+    for rnd in range(1, 6):
+        run.cell_round("p1", rnd, 1, 16, on=(200_000, 4_400_000), n_dec=2000)
+    for rnd in range(1, 6):
+        for cell in rl.CELLS:
+            run.cell_round("main", rnd, *cell, on=(200_000, on_p99(cell, rnd)), n_dec=2000)
+    return run
+
+
+def o3_draft(path: Path, on_p99) -> tuple[rl.Analysis, str]:
+    a = rl.analyse(rl.load(o3_run(path, on_p99).write()))
+    assert a.outcomes == [("O3", None)]
+    return a, rl.render_upstream(rl.load(path), a)
+
+
+def test_o3_marks_a_cell_short_only_of_the_ratio(tmp_path):
+    # 1 CPU, 32 pods: 0.42 ms on against 0.4 ms off in every round, ratio 1.05.
+    a, up = o3_draft(tmp_path / "a", lambda cell, rnd: 420_000 if cell == (1, 32) else 400_000)
+    assert a.primary[(1, 32)].reasons == ["median q_r under 1.10"]
+    assert all(a.primary[c].reasons != ["median q_r under 1.10"] for c in rl.CELLS if c != (1, 32))
+    o3 = up.split("## O3: no effect resolved")[1]
+    assert "at most 0.020 ms higher in any round" in o3
+    assert o3.count("Check the wording before use") == 1
+    assert ("Check the wording before use: in 1 CPU, 32 pods, on was above both off windows in "
+            "every round and the median d_r above max aa_r; only the median ratio was under 1.10. "
+            "The sentence above does not describe this cell; word it by hand.") in o3
+
+
+def test_o3_marks_a_largest_difference_that_is_not_positive(tmp_path):
+    # Every on window 0.38 ms against 0.4 ms off: every d_r is -0.02 ms.
+    a, up = o3_draft(tmp_path / "a", lambda cell, rnd: 380_000)
+    o3 = up.split("## O3: no effect resolved")[1]
+    assert "at most -0.020 ms higher in any round" in o3
+    assert o3.count("Check the wording before use") == 1
+    assert ("Check the wording before use: the largest d_r over the judged cells is -0.020 ms, so "
+            "\"at most -0.020 ms higher\" is not a positive difference.") in o3
+
+
+def test_o3_text_is_plain_when_neither_note_applies(tmp_path):
+    # 1 CPU, 16 pods: 0.42 ms on in rounds 1 and 2 only, so the largest d_r is
+    # positive and no cell is short only of the ratio.
+    a, up = o3_draft(tmp_path / "a",
+                     lambda cell, rnd: 420_000 if cell == (1, 16) and rnd <= 2 else 400_000)
+    assert all(a.primary[c].reasons != ["median q_r under 1.10"] for c in rl.CELLS)
+    o3 = up.split("## O3: no effect resolved")[1]
+    assert "Check the wording before use" not in o3
+    assert "at most 0.020 ms higher in any round" in o3
+    lines = [ln for ln in o3.strip().splitlines() if ln]
+    assert lines[0].startswith("Within the hops M3 times, we found no difference in routing latency "
+                               "beyond the noise between two loop-off windows: ")
+    assert lines[0].endswith("(reported, not judged).")
+
+
 def test_a_full_run_under_2000_decisions_is_not_judged(tmp_path):
     a = rl.analyse(rl.load(full_run(tmp_path / "a", n_dec=1998).write()))
     assert all(v.status == rl.NOT_JUDGED for v in a.primary.values())

@@ -1497,6 +1497,18 @@ def outcome_text(run: Run, analysis: Analysis) -> list[str]:
                     "Within the hops M3 times, we found no difference in routing latency beyond "
                     f"the noise between two loop-off windows: {figures}, at most {ms(max_d)} ms "
                     f"higher in any round. Per-message wait at p99: {waits} (reported, not judged)."]
+            # Two cases the sentence above does not fit (5.18, O3, decided on 2026-12-10):
+            # the draft is then not used as it stands.
+            for c in judged:
+                if analysis.primary[c].reasons == ["median q_r under 1.10"]:
+                    out += ["", f"Check the wording before use: in {cell_name(c)}, on was above both "
+                            "off windows in every round and the median d_r above max aa_r; only the "
+                            "median ratio was under 1.10. The sentence above does not describe "
+                            "this cell; word it by hand."]
+            if max_d <= 0:
+                out += ["", f"Check the wording before use: the largest d_r over the judged cells "
+                        f"is {ms(max_d)} ms, so \"at most {ms(max_d)} ms higher\" is not a positive "
+                        "difference."]
         elif outcome == "O4":
             found = [(c, q) for (c, q), v in analysis.secondary.items() if v.status == EFFECT]
             items = []
