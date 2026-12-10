@@ -18,8 +18,9 @@
 # - Timing: ROUNDS rounds. Each run of a binary is -test.count 1 at GOMAXPROCS
 #   1, 2 and 4 with -test.benchmem.
 #   - M1_ORDER=interleaved (the default): every round runs every commit, odd
-#     rounds in the order of COMMITS and even rounds reversed, so that drift on
-#     a shared machine falls on both commits alike.
+#     rounds in the order of COMMITS (the first commit, the pin or the base,
+#     first) and even rounds reversed, so that drift on a shared machine falls
+#     on both commits alike.
 #   - M1_ORDER=sequential: all rounds of the first commit, then of the next.
 # - Profiles, after all rounds, one per commit in the order of COMMITS: one run
 #   at GOMAXPROCS 1 for PROFILE_TIME with CPU and memory profiles. go1.22.6's
@@ -29,15 +30,18 @@
 #   made on the laptop by harness/scrapeimport.py, from the files below.
 #
 # Writes, per commit, OUT_PARENT/m1-<commit[:8]>[-<payload name>]/:
-#   meta.txt (commit, payload, toolchain, machine, and the machine's state
-#   before each round and profile; kept apart from raw.txt, because benchstat
-#   reads `key: value` lines as configuration), lscpu.txt, raw.txt,
+#   meta.txt (commit, with M1_ROLES its role, payload, toolchain, machine, and
+#   the machine's state before each round and profile; kept apart from
+#   raw.txt, because benchstat reads `key: value` lines as configuration),
+#   lscpu.txt, raw.txt,
 #   startup-log.txt (what the binary logged in round 1), bench-profile.txt,
 #   profile-stderr.txt, floor.txt, cpu.pprof and mem.pprof.
 #
 # Env (bench/vm/bootstrap.sh sets these in its run step):
 #   AIBRIX          git directory holding the commits (bare on the machine)
-#   COMMITS         full commit hashes separated by spaces, the pin first
+#   COMMITS         full commit hashes separated by spaces, the first commit
+#                   (the pin, or the base) first; no commit and no 8-character
+#                   prefix twice (the run directories are m1-<commit[:8]>)
 #   OUT_PARENT      where the run directories are created
 #   WORK            scratch directory for exports and binaries; must not exist
 #   HARNESS_COMMIT  this repository's commit the bundle was made from
@@ -49,6 +53,13 @@
 #   IDENTITY_CHECK  bench/vm/bootstrap.sh, called with --identity-check; empty
 #                   skips the check
 #   M1_ORDER        interleaved (default) or sequential
+#   M1_ROLES        optional: "base head" for a pull request (docs/design.md
+#                   5.19), with exactly 2 commits, the base first. meta.txt
+#                   then has a "role:" line after its "aibrix:" line, and the
+#                   head's "aibrix:" line ends in M1_HEAD_SOURCE. Unset or
+#                   empty: the pin and main, as before.
+#   M1_HEAD_SOURCE  with M1_ROLES: where the head came from, as its "aibrix:"
+#                   line says it after "<commit>, " (from bench/vm/bootstrap.sh)
 #   SMOKE           1: a development smoke of a few seconds, on Linux or macOS:
 #                   1 round of -test.benchtime 100x, profiles of 2s, the floor
 #                   recorded but not enforced, no idle wait; on macOS linked by
@@ -83,6 +94,8 @@ RF_COMMON="${RF_COMMON:-$(cd "$(dirname "$0")" && pwd)/vm/common.sh}"
 IDENTITY_CHECK="${IDENTITY_CHECK:-}"
 PAYLOAD="${PAYLOAD:-}"
 PAYLOAD_NAME="${PAYLOAD_NAME:-}"
+M1_ROLES="${M1_ROLES:-}"
+M1_HEAD_SOURCE="${M1_HEAD_SOURCE:-}"
 
 fail() {  # $1: exit status; the rest: the reason
   local code="$1"
@@ -132,6 +145,21 @@ sha256() {
 
 read -r -a COMMIT_LIST <<< "$COMMITS"
 [ "${#COMMIT_LIST[@]}" -ge 1 ] || fail 2 "COMMITS is empty"
+# Each commit has its own run directory, m1-<commit[:8]>: a commit or a prefix
+# named twice would share one.
+SEEN=" "
+for c in "${COMMIT_LIST[@]}"; do
+  case "$SEEN" in
+    *" $c "*) fail 2 "COMMITS names $c twice" ;;
+    *" ${c:0:8}"*) fail 2 "COMMITS holds two commits that begin with ${c:0:8}; their run directories would be the same" ;;
+  esac
+  SEEN="$SEEN$c "
+done
+if [ -n "$M1_ROLES" ]; then
+  [ "$M1_ROLES" = "base head" ] || fail 2 "M1_ROLES must be 'base head' (or unset)"
+  [ "${#COMMIT_LIST[@]}" = 2 ] || fail 2 "M1_ROLES needs exactly 2 commits in COMMITS, the base first"
+  [ -n "$M1_HEAD_SOURCE" ] || fail 2 "M1_ROLES needs M1_HEAD_SOURCE, the head's source text"
+fi
 for c in "${COMMIT_LIST[@]}"; do
   [[ "$c" =~ ^[0-9a-f]{40}$ ]] || fail 2 "COMMITS must hold full 40-character hashes: $c"
   [ "$(git -C "$AIBRIX" rev-parse -q --verify "$c^{commit}" || true)" = "$c" ] || fail 2 "AIBRIX lacks $c"
@@ -274,12 +302,25 @@ else
   FLOOR_TEXT="floor $MIN_FOCUS_SAMPLES"
 fi
 
-for c in "${COMMIT_LIST[@]}"; do
+# With M1_ROLES, the commits' roles in their order (base, head).
+ROLE_LIST=()
+[ -z "$M1_ROLES" ] || read -r -a ROLE_LIST <<< "$M1_ROLES"
+
+for i in "${!COMMIT_LIST[@]}"; do
+  c="${COMMIT_LIST[$i]}"
   d="$(dir_of "$c")"
   bin="$(bin_of "$c")"
+  role=""
+  source_text="$SOURCE_TEXT"
+  if [ -n "$M1_ROLES" ]; then
+    role="${ROLE_LIST[$i]}"
+    # A smoke's commits come from a local repository, the head's too.
+    [ "$SMOKE" = 1 ] || [ "$role" != head ] || source_text="$M1_HEAD_SOURCE"
+  fi
   {
     echo "measurement: M1, docs/design.md 5.17"
-    echo "aibrix: $c, $SOURCE_TEXT"
+    echo "aibrix: $c, $source_text"
+    [ -z "$role" ] || echo "role: $role"
     echo "harness: $HARNESS_COMMIT"
     echo "payload: $PAYLOAD_LABEL, $P_BYTES bytes, $P_LINES lines, sha256 $P_SHA"
     echo "go: $GO_VERSION; GOTOOLCHAIN=$GOTOOLCHAIN, GOFLAGS=$(go env GOFLAGS), CGO_ENABLED=$(go env CGO_ENABLED), -trimpath${LDFLAGS:+, -ldflags=$LDFLAGS}"

@@ -1,6 +1,7 @@
 """Import the archive of an M1, M2 or M3 run on the rented machine
 (docs/design.md, sections 5.17 and 5.18): check it, make the reports on the
-laptop, and place the run under results/scrape/.
+laptop, and place the run under results/scrape/ (a pull request's M1: under
+results/scrape/<name>/, see below).
 
 The machine (bench/vm/bootstrap.sh) packs one archive, `rf-scrape-result/...`.
 This script, run from the repository root on the laptop:
@@ -15,7 +16,8 @@ This script, run from the repository root on the laptop:
    `meta.txt`.
 4. Rewrites the work directory `/opt/scrape-bench/` in the profiles to `<work>/`.
 5. Makes the pprof reports with go1.22.6's pprof (the toolchain that built the
-   binaries), with `-list` against exports of the two AIBrix commits.
+   binaries), with `-list` against exports of the two AIBrix commits (the pin
+   and main, or a pull request's base and head).
 6. Computes the shares (harness/scrapebench.py), checks pprof's sample count
    against Python's, runs benchstat, and writes the table.
 7. Scans every file to be placed for paths and names that must not be
@@ -70,6 +72,20 @@ archive is a session of its own; its runs go into their own directories,
 and the placing refuses any destination that exists. Anything else that is
 -FAILED (the setup, a privacy hit, a single measurement) is refused whole.
 
+A pull request's M1 (bench/make-scrape-bundle.sh pr, docs/design.md 5.19)
+is M1 on upstream's sample at two other commits: BUNDLE ends with the lines
+`pull request: <name>`, `base: <commit>`, `head: <commit>`,
+`head url: <url>` and optionally `head ref: <ref>`, and STATUS repeats the
+first three. It is M1 with payload none, never a session. The run
+directories are `m1-<base8>` and `m1-<head8>`; the base's meta.txt names
+upstream's URL, the head's names upstream's URL (and the ref) if it came
+from there, else only "the pull request's fork" (HEAD_SOURCE: a fork's URL
+holds a GitHub login and stays in bundle/BUNDLE, which is never placed; see
+head_source), and each says its `role:`. The
+comparison's columns are `base` and `head`, the table's headings `(base)`
+and `(head)`, and everything is placed under results/scrape/<name>/.
+Without those lines in BUNDLE, an M1 archive is the pin's and main's.
+
 Exit status (as on the machine): 0 done; 1 another failure; 2 a check of the
 input or a precondition failed; 3 fewer than MIN_FOCUS_SAMPLES samples under
 the focus, or pprof's count differs from Python's; 4 a share disagrees with
@@ -104,6 +120,23 @@ from harness import pprofscrub, scrapebench, scrapeloop
 
 # The two AIBrix commits, defined once in harness.scrapebench.
 PIN, MAIN = scrapebench.PIN, scrapebench.MAIN
+# Where a run's AIBrix commit came from, as bench/run-scrape-bench.sh writes
+# it after the commit in meta.txt's `aibrix:` line: upstream (the pin, main,
+# a pull request's base) or a pull request's fork (its head, from
+# bench/vm/bootstrap.sh). The head's text names no URL; see the docstring.
+UPSTREAM_URL = "https://github.com/vllm-project/aibrix.git"
+UPSTREAM_SOURCE = f"fetched from {UPSTREAM_URL} (depth 1), exported with git archive"
+HEAD_SOURCE = "fetched from the pull request's fork (head url in bundle/BUNDLE) (depth 1), exported with git archive"
+# A pull request's lines in BUNDLE, in this order (bench/make-scrape-bundle.sh
+# pr), then optionally PR_REF_KEY; STATUS repeats the first three.
+PR_KEYS = ("pull request", "base", "head", "head url")
+PR_REF_KEY = "head ref"
+PR_NAME = re.compile(r"pr[0-9]+")
+PR_COMMIT = re.compile(r"[0-9a-f]{40}")
+# No query, no credentials; `..` is refused on its own (the last part allows dots).
+PR_HEAD_URL = re.compile(r"https://github\.com/[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+")
+# A plain ref name; `..`, `//`, a trailing `/` or `.` and `.lock` are refused on their own.
+PR_HEAD_REF = re.compile(r"refs/[A-Za-z0-9._/-]+")
 MODULE = "github.com/vllm-project/aibrix"
 # The toolchain that built the binaries on the machine; its pprof reads them.
 PPROF_TOOLCHAIN = "go1.22.6"
@@ -352,6 +385,73 @@ def check_bundle(stage: Path, repo: Path, status: dict[str, list[str]]) -> tuple
     return commit, "" if payload == "none" else payload, bundle
 
 
+def head_source(url: str, ref: str) -> str:
+    """Where a pull request's head came from, as its meta.txt `aibrix:` line
+    says it after the commit (bench/vm/bootstrap.sh's head_source is the
+    same): upstream by name, with the ref if any; a fork, whose URL and
+    branch may name its owner, only as HEAD_SOURCE."""
+    if url != UPSTREAM_URL:
+        return HEAD_SOURCE
+    if ref:
+        return f"fetched from {UPSTREAM_URL} as {ref} (depth 1), exported with git archive"
+    return UPSTREAM_SOURCE
+
+
+def read_pull_request(bundle: dict[str, list[str]], status: dict[str, list[str]]) -> dict[str, str] | None:
+    """A pull request's name, base, head and the head's source text (see
+    head_source) from BUNDLE, or None for an archive without its lines (the
+    pin and main). The checks are the maker's and the machine's: all four
+    lines or none, each once, and at most one head ref; M1 on upstream's
+    sample only; two commits whose run directories differ; a GitHub URL with
+    no query or credentials; a plain refs/ name. STATUS must name the same
+    pull request, base and head. The URL is not returned: nothing placed may
+    hold a fork's."""
+    present = [k for k in PR_KEYS if k in bundle]
+    if not present:
+        if any(k in status for k in PR_KEYS[:3]):
+            raise Stop(2, f"STATUS names a pull request ({status.get('pull request')}), BUNDLE does not")
+        if PR_REF_KEY in bundle:
+            raise Stop(2, "BUNDLE: a head ref without a pull request")
+        return None
+    if present != list(PR_KEYS) or any(len(bundle[k]) != 1 for k in PR_KEYS):
+        raise Stop(2, f"BUNDLE: a pull request needs each of {list(PR_KEYS)} once; it has "
+                      + ", ".join(f"{k} x{len(bundle.get(k, []))}" for k in PR_KEYS))
+    name, base, head, url = (bundle[k][0] for k in PR_KEYS)
+    if not PR_NAME.fullmatch(name):
+        raise Stop(2, f"BUNDLE: pull request {name!r}, expected pr<number>")
+    for key, c in (("base", base), ("head", head)):
+        if not PR_COMMIT.fullmatch(c):
+            raise Stop(2, f"BUNDLE: {key} {c!r} is not a 40-character lowercase commit hash")
+    # The run directories are m1-<first 8 characters>.
+    if base[:8] == head[:8]:
+        raise Stop(2, f"BUNDLE: base and head share their first 8 characters {base[:8]!r} "
+                      "(the same run directory)")
+    # The URL is not printed: it holds the fork owner's login.
+    if not PR_HEAD_URL.fullmatch(url) or ".." in url:
+        raise Stop(2, "BUNDLE: head url is not https://github.com/<owner>/<repository> "
+                      "(no query, no credentials, no '..')")
+    # Nor the ref: a fork's branch may be named after its owner.
+    refs = bundle.get(PR_REF_KEY, [])
+    if len(refs) > 1:
+        raise Stop(2, f"BUNDLE: {len(refs)} head ref lines")
+    ref = refs[0] if refs else ""
+    if refs and (not PR_HEAD_REF.fullmatch(ref) or ".." in ref or "//" in ref
+                 or ref.endswith(("/", ".", ".lock"))):
+        raise Stop(2, "BUNDLE: head ref is not refs/<name> (no '..' or '//', not ending in '/', '.' or '.lock')")
+    if bundle.get("measurements") != ["m1"] or bundle.get("payload") != ["none"]:
+        raise Stop(2, f"BUNDLE: a pull request is M1 on upstream's sample only; measurements "
+                      f"{bundle.get('measurements')}, payload {bundle.get('payload')}")
+    for key, want in zip(PR_KEYS[:3], (name, base, head)):
+        if status.get(key) != [want]:
+            raise Stop(2, f"STATUS: {key} {status.get(key)}, BUNDLE says {want!r}")
+    return {"name": name, "base": base, "head": head, "head_source": head_source(url, ref)}
+
+
+def pr_roles(pr: dict[str, str]) -> dict[str, str]:
+    """Run directory name -> role, base first."""
+    return {f"m1-{pr['base'][:8]}": "base", f"m1-{pr['head'][:8]}": "head"}
+
+
 def step_label(measurement: str, payload: str) -> str:
     """A step's short name, as bench/vm/bootstrap.sh writes it into STATUS:
     m1-<payload base>, m2-sample, m2-<payload base>."""
@@ -437,10 +537,13 @@ def payload_base(payload: str) -> str:
     return PurePosixPath(payload).name.removesuffix(".txt")
 
 
-def expected_runs(payload: str, measurement: str = "m1") -> dict[str, str]:
+def expected_runs(payload: str, measurement: str = "m1", pr: dict[str, str] | None = None) -> dict[str, str]:
     """Run directory name -> the AIBrix commit it measured. M1 measures
-    upstream's sample at the pin and at main, and a captured payload at main
-    only; M2 and M3 run at main only (M3 takes no payload)."""
+    upstream's sample at the pin and at main (a pull request's: at its base
+    and head, in that order), and a captured payload at main only; M2 and M3
+    run at main only (M3 takes no payload)."""
+    if pr:
+        return {name: pr[role] for name, role in pr_roles(pr).items()}
     if measurement == "m3":
         return {f"m3-{MAIN[:8]}": MAIN}
     if measurement == "m2":
@@ -450,11 +553,12 @@ def expected_runs(payload: str, measurement: str = "m1") -> dict[str, str]:
     return {f"m1-{PIN[:8]}": PIN, f"m1-{MAIN[:8]}": MAIN}
 
 
-def runs_of_steps(steps: list[tuple[str, str]]) -> dict[str, tuple[str, str]]:
-    """Run directory name -> (measurement, AIBrix commit), over every step."""
+def runs_of_steps(steps: list[tuple[str, str]], pr: dict[str, str] | None = None) -> dict[str, tuple[str, str]]:
+    """Run directory name -> (measurement, AIBrix commit), over every step
+    (a pull request's archive has one step, M1)."""
     runs: dict[str, tuple[str, str]] = {}
     for m, p in steps:
-        for name, commit in expected_runs(p, m).items():
+        for name, commit in expected_runs(p, m, pr).items():
             if name in runs:
                 raise Stop(2, f"two steps write the run directory {name}")
             runs[name] = (m, commit)
@@ -488,11 +592,16 @@ def check_layout(stage: Path, runs: dict[str, str], run_files: set[str] | dict[s
                     raise Stop(2, f"{name}/{d}/{p.name}: not a file of {d}/")
 
 
-def check_meta(run: Path, commit: str, bundle_commit: str, measurement: str = "m1") -> None:
+def check_meta(run: Path, commit: str, bundle_commit: str, measurement: str = "m1", role: str = "",
+               source: str = HEAD_SOURCE) -> None:
     """Check a run's meta.txt. The floor (MIN_FOCUS_SAMPLES) and the agreement
     of pprof's count with Python's are checked later, by
     scrapebench.write_shares, on floor.txt: the same number the machine copied
-    into meta.txt's FLOOR_KEY line. Here only that line's form is checked."""
+    into meta.txt's FLOOR_KEY line. Here only that line's form is checked.
+
+    `role` is a pull request's run's, base or head: then the whole `aibrix:`
+    line is checked (the base from upstream, the head from `source`, its
+    head_source) and meta.txt must say that `role:` once."""
     meta = _fields((run / "meta.txt").read_text())
     keys = {"m1": META_KEYS, "m3": META_KEYS_M3}.get(measurement, COMMON_META_KEYS)
     for key in keys:
@@ -511,6 +620,12 @@ def check_meta(run: Path, commit: str, bundle_commit: str, measurement: str = "m
         raise Stop(2, f"{run.name}/meta.txt: empty done")
     if measurement == "m1" and not re.fullmatch(r"\d+", value[FLOOR_KEY]):
         raise Stop(2, f"{run.name}/meta.txt: {FLOOR_KEY} {value[FLOOR_KEY]!r} is not a number")
+    if role:
+        want = f"{commit}, {source if role == 'head' else UPSTREAM_SOURCE}"
+        if value["aibrix"] != want:
+            raise Stop(2, f"{run.name}/meta.txt: aibrix {value['aibrix']!r}, expected {want!r}")
+        if meta.get("role") != [role]:
+            raise Stop(2, f"{run.name}/meta.txt: role {meta.get('role')}, expected [{role!r}]")
 
 
 def check_encoding(run: Path) -> None:
@@ -652,10 +767,13 @@ def benchstat(run: Path, run_cmd=run_command) -> None:
     (run / "benchstat.csv").write_bytes(out.stdout)
 
 
-def compare(stage: Path, run_cmd=run_command) -> Path:
-    """benchstat of the pin against main (S-A (c)). The `label=file` form
-    names the columns `pin` and `main` instead of by their paths."""
-    out = run_cmd(["go", "run", BENCHSTAT, f"pin=m1-{PIN[:8]}/raw.txt", f"main=m1-{MAIN[:8]}/raw.txt"],
+def compare(stage: Path, run_cmd=run_command, columns: list[tuple[str, str]] | None = None) -> Path:
+    """benchstat of the pin against main (S-A (c)), or of the run directories
+    `columns` names as (label, directory), in that order (a pull request's
+    base against its head). The `label=file` form names the columns by their
+    labels instead of by their paths."""
+    columns = columns or [("pin", f"m1-{PIN[:8]}"), ("main", f"m1-{MAIN[:8]}")]
+    out = run_cmd(["go", "run", BENCHSTAT] + [f"{label}={d}/raw.txt" for label, d in columns],
                   cwd=stage, env={"GOTOOLCHAIN": "local"})
     path = stage / "m1-compare.txt"
     path.write_bytes(out.stdout)
@@ -809,10 +927,12 @@ def import_archive(archive: Path, repo: Path, results: Path, aibrix: Path, run=r
     status, failed = read_status(stage, archive.name)
     measurement = status["measurement"][0]
     bundle_commit, payload, bundle = check_bundle(stage, repo, status)
+    # A pull request's base and head, or None for the pin and main.
+    pr = read_pull_request(bundle, status)
     # One step for m1 or m2; a session's steps from BUNDLE and STATUS.
     steps, failed_at = read_steps(status, bundle, payload, failed)
     session_encoding(bundle, steps)  # a session's BUNDLE must say plain
-    runs_of_steps(steps)  # no two steps write the same run directory
+    runs_of_steps(steps, pr)  # no two steps write the same run directory
     # The steps imported: all, or those before the failed one. The rest
     # (the failed step and the steps not run) must be made again.
     done = steps[:failed_at - 1] if failed_at else steps
@@ -822,7 +942,8 @@ def import_archive(archive: Path, repo: Path, results: Path, aibrix: Path, run=r
     if failed_at and not done:
         raise Stop(2, f"{archive.name}: the first step failed, so no step can be imported; "
                       f"make a new bundle and run it again:\n{again_command}")
-    runs = runs_of_steps(done)
+    runs = runs_of_steps(done, pr)
+    roles = pr_roles(pr) if pr else {}
     # The failed step's run directory may hold what its runner wrote before
     # it failed: it is ignored, never checked or placed.
     ignored = set(runs_of_steps(again[:1])) if failed_at else set()
@@ -830,18 +951,23 @@ def import_archive(archive: Path, repo: Path, results: Path, aibrix: Path, run=r
                  {name: {"m1": RUN_FILES, "m3": RUN_FILES_M3}.get(m, RUN_FILES_M2) for name, (m, _) in runs.items()},
                  ignored)
     for name, (m, c) in runs.items():
-        check_meta(stage / name, c, bundle_commit, m)
+        check_meta(stage / name, c, bundle_commit, m, roles.get(name, ""),
+                   pr["head_source"] if pr else HEAD_SOURCE)
         if m in ("m2", "m3"):
             check_encoding(stage / name)  # single or session: plain only
         if m == "m3":
             check_verdict_script(stage / name, bundle, bundle_commit, repo)
     print(f"checks passed: {measurement}, bundle commit {bundle_commit}, "
           f"payload {payload or 'upstream sample'}, runs {', '.join(runs)}")
+    if pr:
+        print(f"pull request {pr['name']}: base {pr['base']}, head {pr['head']}; "
+              f"to be placed under {results / pr['name']}")
+        results = results / pr["name"]
 
     placed = list(runs)
     m1_runs = {name: c for name, (m, c) in runs.items() if m == "m1"}
     if m1_runs:
-        placed += m1_reports(stage, staging, repo, archive, aibrix, done, m1_runs, run)
+        placed += m1_reports(stage, staging, repo, archive, aibrix, done, m1_runs, run, pr)
     # M2: no profiles, reports, shares or benchstat; its table in its run directory.
     for name, (m, _) in runs.items():
         if m == "m2":
@@ -910,15 +1036,20 @@ def print_partial(status: dict[str, list[str]], done: list[tuple[str, str]], ign
 
 
 def m1_reports(stage: Path, staging: Path, repo: Path, archive: Path, aibrix: Path,
-               steps: list[tuple[str, str]], m1_runs: dict[str, str], run=run_command) -> list[str]:
+               steps: list[tuple[str, str]], m1_runs: dict[str, str], run=run_command,
+               pr: dict[str, str] | None = None) -> list[str]:
     """Steps 4-6 for every M1 run directory: scrub, pprof reports, shares,
     benchstat, report meta; then, per M1 step, its table, and for M1 on
-    upstream's sample the pin-against-main comparison. Returns the names of
-    the files written next to the run directories (comparison, tables)."""
+    upstream's sample the pin-against-main comparison (a pull request's:
+    base against head; the table's roles base and head come from meta.txt's
+    `role:` lines). Returns the
+    names of the files written next to the run directories (comparison,
+    tables)."""
     for name in m1_runs:
         scrub_profiles(stage / name)
 
-    commits = sorted(set(m1_runs.values()), key=[PIN, MAIN].index)
+    # In the expected runs' order: the pin before main, the base before the head.
+    commits = list(dict.fromkeys(m1_runs.values()))
     laptop_go, pprof_go = check_tools(aibrix, commits, run)
     for c in commits:
         export_source(aibrix, c, staging / "src" / c[:8], run)
@@ -935,10 +1066,18 @@ def m1_reports(stage: Path, staging: Path, repo: Path, archive: Path, aibrix: Pa
     for m, payload in steps:
         if m != "m1":
             continue
-        if not payload:
+        dirs = [stage / name for name in expected_runs(payload, m, pr)]
+        if pr:
+            roles = pr_roles(pr)
+            written.append(compare(stage, run, [(roles[d.name], d.name) for d in dirs]).name)
+        elif not payload:
             written.append(compare(stage, run).name)
+        # No roles passed: the table takes them from the `role:` lines that
+        # check_meta has checked, so the command its preamble names, run on
+        # the placed directories, gives the same bytes.
+        text = scrapebench.table(dirs)
         table = stage / table_name(payload)
-        table.write_text(scrapebench.table([stage / name for name in expected_runs(payload)]))
+        table.write_text(text)
         written.append(table.name)
     return written
 

@@ -28,6 +28,19 @@
 #   m2-20865462-<payload>). Each runner waits for an idle machine itself. A
 #   step that fails stops the steps after it: the archive is then -FAILED,
 #   and STATUS names the failed step and the steps that did not run.
+# - A pull-request bundle (docs/design.md 5.19, P1-D (a)) is an m1 bundle on
+#   upstream's sample whose BUNDLE also carries "pull request: pr<n>",
+#   "base: <commit>", "head: <commit>", "head url: <URL>" and optionally
+#   "head ref: refs/...". M1 then compares the base, fetched from the public
+#   repository, with the head, fetched from the head url (by the ref if one
+#   is given, for example refs/pull/<N>/head of a draft in upstream, else by
+#   its hash), in place of the pin and main; the runner labels them with
+#   "role: base" and "role: head" in meta.txt. A fork's URL names a GitHub
+#   account, so it stays in BUNDLE and on the console: the head's meta.txt
+#   then says only where to find it (HEAD_SOURCE, see head_source). BUNDLE is
+#   scanned for the machine's identity strings before the fetch, so that a
+#   hit there stops the run before the timed work, not at the final scan.
+#   STATUS repeats the pull request's name, base and head.
 # - On exit, success or not, it scans every result file for this machine's
 #   identity strings (user, home, host, instance, project, IPs), after
 #   masking this run's own paths and names in a copy (mask_own_text), writes
@@ -60,6 +73,10 @@ RF=/opt/scrape-bench                                  # work directory; names no
 PIN=1d3b1b005a06f3c548f672aee8a400a1054dbc0d          # the pinned AIBrix commit
 MAIN=20865462417ca930ba112fea19ce46ed590b743e         # upstream main of 2026-12-09
 AIBRIX_URL=https://github.com/vllm-project/aibrix.git
+# Where a pull request's head came from, if from a fork, as its meta.txt
+# "aibrix:" line says it (after "<head>, "); see head_source.
+# harness/scrapeimport.py checks the same text.
+HEAD_SOURCE="fetched from the pull request's fork (head url in bundle/BUNDLE) (depth 1), exported with git archive"
 GO_URL=https://go.dev/dl/go1.22.6.linux-amd64.tar.gz
 # From https://go.dev/dl/?mode=json&include=all (checked 2026-12-09; 68,973,343 bytes).
 GO_SHA256=999805bed7d9039ec3da1a53bfbcafc13e367da52aa823cb60b68ba22d44c616
@@ -114,6 +131,11 @@ STEPS=()         # the steps, "<m> <payload path or none>" each; one for m1, m2 
 STEP_INDEX=0     # the session step that runs now (1, 2, ...); 0 before the first
 M2_ENCODING=""   # a session's "m2 encoding:" (gzip or plain); empty otherwise
 APT_STOP="not tried"  # what stop_apt_units did; the "apt units:" line of machine.txt
+PR_NAME=""       # a pull-request bundle's "pull request:" (pr<n>); empty otherwise
+PR_BASE=""       # its "base:" commit
+PR_HEAD=""       # its "head:" commit
+PR_HEAD_URL=""   # its "head url:", the repository the head is fetched from
+PR_HEAD_REF=""   # its optional "head ref:", the ref there that points at the head
 
 # The identity strings: kind, how to match it ("word" or "fixed"), value.
 ID_KIND=()
@@ -245,6 +267,73 @@ verify_bundle() {
   if ! bundle_lists "$dir" "$m"; then
     echo "this bundle was not made for $m (BUNDLE: $(file_value measurements "$dir/BUNDLE"))"
     return 1
+  fi
+}
+
+# check_pull_request <BUNDLE file>: reads a pull-request bundle's four lines
+# and its optional "head ref:" into PR_NAME, PR_BASE, PR_HEAD, PR_HEAD_URL and
+# PR_HEAD_REF, and stops (exit 2) on lines that bench/make-scrape-bundle.sh
+# would not write. A bundle without any of them leaves the five empty. The
+# rules are the maker's and the importer's: the run directories are
+# m1-<commit[:8]>, so base and head must differ in their first 8 characters;
+# the URL is a plain https GitHub repository, so it carries no credentials,
+# query or path of its own; the ref is a plain refs/ name, as git takes it.
+check_pull_request() {
+  local LC_ALL=C
+  local f="$1" k n present=0 name base head url ref="" has_ref
+  local url_re='^https://github\.com/[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+$' ref_re='^refs/[A-Za-z0-9._/-]+$'
+  for k in "pull request" base head "head url"; do
+    n="$(grep -c "^$k:" "$f" || true)"
+    [ "$n" -le 1 ] || stop 2 "BUNDLE has $n '$k:' lines"
+    present=$((present + n))
+  done
+  has_ref="$(grep -c "^head ref:" "$f" || true)"
+  [ "$has_ref" -le 1 ] || stop 2 "BUNDLE has $has_ref 'head ref:' lines"
+  if [ "$present" = 0 ]; then
+    [ "$has_ref" = 0 ] || stop 2 "BUNDLE has a 'head ref:' line but no pull request"
+    return 0
+  fi
+  [ "$present" = 4 ] || stop 2 "BUNDLE has $present of the 4 pull-request lines (pull request, base, head, head url); a pull-request bundle needs all four"
+  name="$(file_value "pull request" "$f")"
+  base="$(file_value base "$f")"
+  head="$(file_value head "$f")"
+  url="$(file_value "head url" "$f")"
+  [[ "$name" =~ ^pr[0-9]+$ ]] || stop 2 "BUNDLE's pull request is not pr<number>: $name"
+  [[ "$base" =~ ^[0-9a-f]{40}$ ]] || stop 2 "BUNDLE's base is not a full 40-character commit: $base"
+  [[ "$head" =~ ^[0-9a-f]{40}$ ]] || stop 2 "BUNDLE's head is not a full 40-character commit: $head"
+  [ "$base" != "$head" ] || stop 2 "BUNDLE's base and head are the same commit"
+  [ "${base:0:8}" != "${head:0:8}" ] ||
+    stop 2 "BUNDLE's base and head both begin with ${base:0:8}: their run directories m1-${base:0:8} would be the same"
+  # The pattern allows "." in the repository name, so ".." is refused apart.
+  # The URL itself is not printed here: the reason goes into STATUS.
+  if ! [[ "$url" =~ $url_re ]] || [[ "$url" == *..* ]]; then
+    stop 2 "BUNDLE's head url is not https://github.com/<owner>/<repository>"
+  fi
+  # Nor the ref: a fork's branch may be named after its owner.
+  if [ "$has_ref" = 1 ]; then
+    ref="$(file_value "head ref" "$f")"
+    if ! [[ "$ref" =~ $ref_re ]] || [[ "$ref" == *..* || "$ref" == *//* || "$ref" == */ || "$ref" == *. \
+      || "$ref" == *.lock ]]; then
+      stop 2 "BUNDLE's head ref is not refs/<name> (no '..' or '//', not ending in '/', '.' or '.lock')"
+    fi
+  fi
+  [ "$(file_value measurements "$f")" = m1 ] || stop 2 "a pull-request bundle must say 'measurements: m1'"
+  [ "$(file_value payload "$f")" = none ] || stop 2 "a pull-request bundle must say 'payload: none' (M1 on upstream's sample)"
+  # Set only now, so that STATUS never repeats lines that were refused.
+  PR_NAME="$name" PR_BASE="$base" PR_HEAD="$head" PR_HEAD_URL="$url" PR_HEAD_REF="$ref"
+}
+
+# head_source: where a pull request's head came from, as its meta.txt
+# "aibrix:" line says it after "<head>, " (harness/scrapeimport.py's
+# head_source is the same). Upstream is named with the ref, if any; a fork,
+# whose URL and branch may name its owner, only as HEAD_SOURCE.
+head_source() {
+  if [ "$PR_HEAD_URL" != "$AIBRIX_URL" ]; then
+    echo "$HEAD_SOURCE"
+  elif [ -n "$PR_HEAD_REF" ]; then
+    echo "fetched from $AIBRIX_URL as $PR_HEAD_REF (depth 1), exported with git archive"
+  else
+    echo "fetched from $AIBRIX_URL (depth 1), exported with git archive"
   fi
 }
 
@@ -672,6 +761,26 @@ identity_check() {
   exit 2
 }
 
+# check_bundle_identity: a pull-request bundle's BUNDLE names the fork, and
+# with it a GitHub account that may equal this machine's user name. BUNDLE is
+# packed into the archive and scanned at the end; this scans it as soon as
+# the identity strings are read, so that a hit stops the run before AIBrix is
+# fetched or anything is timed. It prints only the kind, never the string.
+check_bundle_identity() {
+  local out rc=0
+  SCAN_DIR="$RUN/scan-bundle"
+  out="$(privacy_scan "$B/BUNDLE")" || rc=$?
+  rm -rf "$SCAN_DIR"
+  case "$rc" in
+    0) echo "BUNDLE holds no identity string of this machine" ;;
+    1)
+      echo "$out" >&2
+      stop 2 "an identity string of this machine occurs in BUNDLE (the pull request's lines); nothing was fetched or timed"
+      ;;
+    *) stop 2 "BUNDLE could not be scanned for the identity strings" ;;
+  esac
+}
+
 # ------------------------------------------------------------- status
 
 # True if the pid is alive and is a bootstrap.sh process (not a reused pid).
@@ -699,7 +808,7 @@ last_step() {
 # Prints the outcome of a finished run from its STATUS, and the commands
 # that fetch and import the archive (docs/design.md 5.17, the owner's commands).
 print_outcome() {
-  local f="$1/STATUS" st name step ex code meaning
+  local f="$1/STATUS" st name step ex code meaning pr
   st="$(file_value status "$f")"
   name="$(file_value archive "$f")"
   step="$(file_value step "$f")"
@@ -707,8 +816,13 @@ print_outcome() {
   code="${ex%% *}"
   meaning="${ex#* (}"
   meaning="${meaning%)}"
+  # Read from STATUS, so that `bootstrap.sh status` says it too. A pull
+  # request's archive has the same name as a pin/main M1 run's, so a failed
+  # one is told apart only by this line.
+  pr="$(file_value "pull request" "$f")"
   if [ -z "$name" ] || [ ! -f "$RF/out/$name" ]; then
     echo "$st at $step (exit $code, $meaning), but no archive was written (packing failed)."
+    [ -z "$pr" ] || echo "  pull request: $pr"
     echo "Look at $RF/runs/latest/console.log"
     return 0
   fi
@@ -721,6 +835,7 @@ print_outcome() {
     echo "FAILED at $step (exit $code, $meaning): $RF/out/$name"
     sed -n 's/^\(reason: .*\)$/  \1/p' "$f"
   fi
+  [ -z "$pr" ] || echo "  pull request: $pr"
   # A session: each step's state, the failed step and the steps not run
   # (single measurements have none of these lines).
   sed -n -e 's/^\(step [0-9][0-9]*: .*\)$/  \1/p' -e 's/^\(failed step: .*\)$/  \1/p' \
@@ -729,6 +844,7 @@ print_outcome() {
   echo "  gcloud compute scp $INSTANCE_HINT:$RF/out/$name runs/ --zone=$ZONE_HINT"
   if [ "${name%-FAILED.tar.gz}" = "$name" ]; then
     echo "  uv run python -m harness.scrapeimport runs/$name"
+    [ -z "$pr" ] || echo "  (a pull request's archive: the import places its results under results/scrape/$pr/)"
   fi
   echo "Stop the VM when the download is done:"
   echo "  gcloud compute instances stop $INSTANCE_HINT --zone=$ZONE_HINT"
@@ -845,6 +961,8 @@ check_bundle() {
   if [ -n "$PAYLOAD" ] && [ ! -f "$B/$PAYLOAD" ]; then
     stop 2 "the payload named in BUNDLE is not in the bundle"
   fi
+  check_pull_request "$B/BUNDLE"
+  [ -z "$PR_NAME" ] || echo "pull request $PR_NAME: base $PR_BASE, head $PR_HEAD"
   # A single measurement is one step. A session lists its steps in BUNDLE.
   if [ "$M" = session ]; then
     M2_ENCODING="$(file_value "m2 encoding" "$B/BUNDLE")"
@@ -1069,15 +1187,42 @@ fetch_aibrix() {
   for s in "${STEPS[@]}"; do
     [ "$s" != "m1 none" ] || COMMITS="$PIN $MAIN"
   done
+  # A pull request: its base, first (the pin's place), and its head. The
+  # head is in a fork, or in upstream only under its ref (a draft's
+  # refs/pull/<N>/head), until the pull request is merged.
+  [ -z "$PR_NAME" ] || COMMITS="$PR_BASE $PR_HEAD"
   [ -d "$RF/aibrix.git" ] || git init -q --bare "$RF/aibrix.git"
   read -r -a commits <<< "$COMMITS"
-  GIT_TERMINAL_PROMPT=0 git -C "$RF/aibrix.git" fetch --quiet --depth 1 --no-tags "$AIBRIX_URL" "${commits[@]}" ||
-    stop 1 "fetching AIBrix failed"
+  if [ -n "$PR_NAME" ]; then
+    local where="the pull request's fork"
+    [ "$PR_HEAD_URL" != "$AIBRIX_URL" ] || where=upstream
+    GIT_TERMINAL_PROMPT=0 git -C "$RF/aibrix.git" fetch --quiet --depth 1 --no-tags "$AIBRIX_URL" "$PR_BASE" ||
+      stop 1 "fetching the base from upstream failed"
+    if [ -n "$PR_HEAD_REF" ]; then
+      # The base's fetch set FETCH_HEAD before; this one replaces it. The
+      # ref and the URL stay out of the reasons, which go into STATUS.
+      GIT_TERMINAL_PROMPT=0 git -C "$RF/aibrix.git" fetch --quiet --depth 1 --no-tags "$PR_HEAD_URL" "$PR_HEAD_REF" ||
+        stop 1 "fetching the head ref from $where failed (does BUNDLE's head ref exist at the head url?)"
+      got="$(git -C "$RF/aibrix.git" rev-parse FETCH_HEAD || true)"
+      [ "$got" = "$PR_HEAD" ] ||
+        stop 2 "the head ref at the head url (BUNDLE) is ${got:-nothing}, not the head $PR_HEAD: make a new bundle after a push"
+    else
+      GIT_TERMINAL_PROMPT=0 git -C "$RF/aibrix.git" fetch --quiet --depth 1 --no-tags "$PR_HEAD_URL" "$PR_HEAD" ||
+        stop 1 "fetching the head from $where failed (is the branch pushed at exactly this commit?)"
+    fi
+  else
+    GIT_TERMINAL_PROMPT=0 git -C "$RF/aibrix.git" fetch --quiet --depth 1 --no-tags "$AIBRIX_URL" "${commits[@]}" ||
+      stop 1 "fetching AIBrix failed"
+  fi
   for c in "${commits[@]}"; do
     got="$(git -C "$RF/aibrix.git" rev-parse --verify -q "$c^{commit}" || true)"
     [ "$got" = "$c" ] || stop 2 "AIBrix commit $c is not in the fetched repository"
   done
-  echo "AIBrix: $COMMITS"
+  if [ -n "$PR_NAME" ]; then
+    echo "AIBrix: base $PR_BASE (upstream), head $PR_HEAD ($where)"
+  else
+    echo "AIBrix: $COMMITS"
+  fi
 }
 
 # run_runner <m> <payload path or ""> <commits> <work dir> <m2 encoding or "">:
@@ -1106,6 +1251,15 @@ run_runner() {
     # runner's default, plain, unless the caller's environment sets it). The
     # import on the laptop places only plain runs (amendment E5).
     [ -z "$enc" ] || export M2_ENGINE_ENCODING="$enc"
+    # The M1 runner labels the two commits of a pull request "base" and
+    # "head" and writes the head's source text. They come from BUNDLE only:
+    # a value in the caller's environment would relabel the pin and main.
+    # (No AIBRIX_ prefix: the runner unsets those names.)
+    if [ "$m" = m1 ] && [ -n "$PR_NAME" ]; then
+      export M1_ROLES="base head" M1_HEAD_SOURCE="$(head_source)"
+    else
+      unset M1_ROLES M1_HEAD_SOURCE
+    fi
     # WORK does not exist yet: the runner creates it (the M1 runner insists on
     # a new directory). The identity strings are not passed: the runner calls
     # back "bootstrap.sh --identity-check", which reads them again.
@@ -1179,6 +1333,10 @@ run_child() {
   install_packages
   step check-gce
   check_gce
+  if [ -n "$PR_NAME" ]; then
+    step check-bundle-identity
+    check_bundle_identity
+  fi
   step install-go
   install_go
   step go-env
@@ -1302,6 +1460,11 @@ finish() {
     echo "status: $status"
     echo "measurement: $M"
     echo "payload: ${PAYLOAD:-none}"
+    if [ -n "$PR_NAME" ]; then
+      echo "pull request: $PR_NAME"
+      echo "base: $PR_BASE"
+      echo "head: $PR_HEAD"
+    fi
     echo "step: $STEP"
     echo "exit: $code ($(exit_meaning "$code"))"
     [ -z "$STOP_REASON" ] || echo "reason: $STOP_REASON"

@@ -14,6 +14,18 @@
 #     bench/scrape/routeengine/{main,main_test}.go and the window order
 #     bench/scrape/route-order.txt; no payload (M3 serves upstream's sample);
 #   - the payload, if one is given (a tracked file, for example M4's capture).
+# - A pull-request bundle (docs/design.md 5.19, P1-D (a)) is M1 unchanged, on
+#   upstream's sample, at a pull request's base and head instead of the pin
+#   and main: M1's files, "measurements: m1", "payload: none", and the
+#   pull request's name, the two commits, the head's URL and optionally a
+#   ref as BUNDLE lines. The machine fetches the base from upstream and the
+#   head from the head url: by the ref if one is given (for example
+#   refs/pull/<N>/head in upstream, for a draft), else by its hash. Before it
+#   writes anything, the maker checks, read-only, in the fork clone
+#   (AIBRIX_REPO) that both commits exist there (the import exports them
+#   from there) and that upstream's benchmark file and sample are at both the
+#   ones bench/run-scrape-bench.sh pins (else the paid run would stop at the
+#   runner's input check).
 # - A session bundle holds several measurement steps, which the machine runs
 #   one after another in one start (bench/vm/bootstrap.sh session). Its steps,
 #   in order (the default; --steps picks some of them):
@@ -34,6 +46,9 @@
 #     per step, in order; for m3 also "verdict script: harness/routeloop.py
 #     <sha256>", the committed verdict script the runner records in meta.txt
 #     (it must be tracked and unchanged too, but is not in the bundle);
+#     for a pull request also "pull request: <name>", "base: <hash>",
+#     "head: <hash>", "head url: <url>" and, if given, "head ref: <ref>", in
+#     this order;
 #   - SHA256SUMS: the checksum of each file as committed, which the machine
 #     checks before it runs anything and the import checks against git.
 # - Checks the archive: exactly the expected members, and none of the
@@ -45,8 +60,15 @@
 #        bench/make-scrape-bundle.sh m3
 #        bench/make-scrape-bundle.sh session <payload path> [--m2-encoding plain]
 #                                    [--steps "m1-payload m2-sample m2-payload"]
-# Env:   OUT (runs/rf-scrape-bundle.tar.gz, or runs/rf-scrape-bundle-session.tar.gz
-#        for a session; runs/ is git-ignored)
+#        bench/make-scrape-bundle.sh pr <name> <base> <head> <head url> [<head ref>]
+#          name: pr<number>; base, head: full lowercase hashes;
+#          head url: https://github.com/<owner>/<repository>[.git], and
+#          upstream exactly as https://github.com/vllm-project/aibrix.git;
+#          head ref: refs/..., which must point at the head
+# Env:   OUT (runs/rf-scrape-bundle.tar.gz, runs/rf-scrape-bundle-session.tar.gz
+#        for a session, runs/rf-scrape-bundle-<name>.tar.gz for a pull request;
+#        runs/ is git-ignored)
+#        AIBRIX_REPO (../aibrix): the fork clone, for the pull request's checks
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -66,13 +88,75 @@ M2_BUILD_MIN=2     # M2's build and pre-checks
 M3_MIN=87          # M3 (5.18): the self-check 5, the idle wait up to 10, 75 windows 65, re-runs 7
 M3_BUILD_MIN=15    # M3's packages, checks, build and helper tests: with SETUP_MIN, 5.18's set-up of 20
 MAIN8=20865462     # main, as the run directories name it
+# Upstream, exactly as bench/vm/bootstrap.sh's AIBRIX_URL: the machine fetches
+# a pull request's base from it, and bootstrap and the import compare a head
+# url with this text to label the head as upstream's rather than a fork's.
+UPSTREAM_URL=https://github.com/vllm-project/aibrix.git
 DEFAULT_STEPS="m1-payload m2-sample m2-payload"
 
 usage() {
   echo "usage: bench/make-scrape-bundle.sh m1|m2 [payload path]" >&2
   echo "       bench/make-scrape-bundle.sh m3" >&2
   echo "       bench/make-scrape-bundle.sh session <payload path> [--m2-encoding plain] [--steps \"$DEFAULT_STEPS\"]" >&2
+  echo "       bench/make-scrape-bundle.sh pr <name> <base> <head> <head url> [<head ref>]" >&2
   exit 2
+}
+
+# The pull request's name, checked first: the default output file is named
+# after it.
+check_pr_name() {
+  local LC_ALL=C
+  local name_re='^pr[0-9]+$'
+  [[ "$PR_NAME" =~ $name_re ]] || { echo "the name must be pr<number>, for example pr1" >&2; exit 2; }
+}
+
+# The pull request's other arguments, checked as bench/vm/bootstrap.sh and
+# harness/scrapeimport.py check the BUNDLE lines, and more strictly where a
+# shape they accept would fail only on the paid machine (the maker is the
+# gate before it). The C locale keeps the ranges ASCII. Run directories are
+# named m1-<first 8 characters>, so those must differ too. The URL is not
+# printed back: it may carry what it must not.
+check_pr() {
+  local LC_ALL=C
+  local hash_re='^[0-9a-f]{40}$' ref_re='^refs/[A-Za-z0-9._/-]+$'
+  local url_re='^https://github\.com/[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+$'
+  local lower
+  [[ "$PR_BASE" =~ $hash_re ]] || { echo "the base must be a full commit hash: 40 lowercase hex characters" >&2; exit 2; }
+  [[ "$PR_HEAD" =~ $hash_re ]] || { echo "the head must be a full commit hash: 40 lowercase hex characters" >&2; exit 2; }
+  [ "$PR_BASE" != "$PR_HEAD" ] || { echo "the base and the head are the same commit" >&2; exit 2; }
+  [ "${PR_BASE:0:8}" != "${PR_HEAD:0:8}" ] \
+    || { echo "the base and the head share their first 8 characters, which name the run directories" >&2; exit 2; }
+  if ! [[ "$PR_HEAD_URL" =~ $url_re ]] || [[ "$PR_HEAD_URL" == *..* ]]; then
+    echo "the head url must be https://github.com/<owner>/<repository> (optionally .git), with no query, credentials or '..'" >&2
+    exit 2
+  fi
+  # GitHub has no repository named like this, so the fetch would fail.
+  if [[ "${PR_HEAD_URL##*/}" == .* ]]; then
+    echo "the head url's repository name must not begin with '.'" >&2
+    exit 2
+  fi
+  # Upstream in any other spelling (GitHub ignores case and '.git') would be
+  # labelled as the pull request's fork by bootstrap and the import, which
+  # compare the exact text.
+  lower="$(tr '[:upper:]' '[:lower:]' <<< "$PR_HEAD_URL")"
+  if [ "$PR_HEAD_URL" != "$UPSTREAM_URL" ] \
+    && { [ "$lower" = "$UPSTREAM_URL" ] || [ "$lower" = "${UPSTREAM_URL%.git}" ]; }; then
+    echo "the head url names upstream: give it exactly as $UPSTREAM_URL" >&2
+    exit 2
+  fi
+  if [ "$PR_HAS_REF" = 1 ]; then
+    if ! [[ "$PR_HEAD_REF" =~ $ref_re ]] || [[ "$PR_HEAD_REF" == *..* || "$PR_HEAD_REF" == *//* \
+      || "$PR_HEAD_REF" == */ || "$PR_HEAD_REF" == *. || "$PR_HEAD_REF" == *.lock ]]; then
+      echo "the head ref must be refs/<name>, for example refs/pull/<N>/head: no '..' or '//', not ending in '/', '.' or '.lock'" >&2
+      exit 2
+    fi
+    # git's own rules are per part (none may begin with '.' or end in
+    # '.lock'); it needs no repository, and never the fork clone.
+    if ! git check-ref-format "$PR_HEAD_REF"; then
+      echo "the head ref is not a valid ref name (git check-ref-format refuses it): no part may begin with '.' or end in '.lock'" >&2
+      exit 2
+    fi
+  fi
 }
 
 # The sha256 of standard input, as hex (sha256sum on Linux and recent macOS,
@@ -99,6 +183,8 @@ M="$1"
 shift
 PAYLOAD=""
 ENCODING=""
+PR_NAME=""
+PR_HAS_REF=0
 STEP_NAMES="$DEFAULT_STEPS"
 case "$M" in
   m1 | m2)
@@ -120,6 +206,20 @@ case "$M" in
         *) usage ;;
       esac
     done
+    ;;
+  pr)
+    # M1 on upstream's sample at two given commits: no payload. The ref is
+    # optional; an empty one is refused, not taken as absent.
+    [ "$#" = 4 ] || [ "$#" = 5 ] || usage
+    PR_NAME="$1" PR_BASE="$2" PR_HEAD="$3" PR_HEAD_URL="$4" PR_HEAD_REF="${5:-}"
+    [ "$#" = 4 ] || PR_HAS_REF=1
+    check_pr_name
+    # Before the other checks, so that a refused remake (after a new push,
+    # say) leaves no older bundle at this path to be uploaded by mistake.
+    OUT="${OUT:-runs/rf-scrape-bundle-$PR_NAME.tar.gz}"
+    rm -f "$OUT"
+    check_pr
+    M=m1
     ;;
   *) usage ;;
 esac
@@ -237,6 +337,53 @@ if [ "$M" = m3 ]; then
   fi
 fi
 
+# A pull request: both commits must be in the fork clone, and upstream's
+# benchmark file and sample at both must have the checksums that the bundled
+# runner pins (read from it at HEAD, so the two cannot drift apart). Only
+# git cat-file there: the clone is read-only to this script.
+if [ -n "$PR_NAME" ]; then
+  AIBRIX_REPO="${AIBRIX_REPO:-../aibrix}"
+  [ -d "$AIBRIX_REPO" ] || { echo "$AIBRIX_REPO (AIBRIX_REPO) is not a directory: the fork clone is needed" >&2; exit 2; }
+  RUNNER_TEXT="$(git cat-file blob HEAD:bench/run-scrape-bench.sh)"
+  # The value of the runner's one NAME=value line for $1, in the form $2.
+  pinned() {
+    local v
+    v="$(sed -n "s/^$1=//p" <<< "$RUNNER_TEXT")"
+    if [ -z "$v" ] || [ "$(wc -l <<< "$v")" -ne 1 ] || ! LC_ALL=C grep -q -x -E "$2" <<< "$v"; then
+      echo "bench/run-scrape-bench.sh at HEAD has no single $1= line in the expected form" >&2
+      exit 2
+    fi
+    echo "$v"
+  }
+  # Each in its own assignment, so that a failed one stops the script.
+  BENCH_PATH="$(pinned BENCH_FILE '[A-Za-z0-9._/-]+')"
+  SAMPLE_PATH="$(pinned SAMPLE '[A-Za-z0-9._/-]+')"
+  BENCH_SUM="$(pinned BENCH_FILE_SHA256 '[0-9a-f]{64}')"
+  SAMPLE_SUM="$(pinned SAMPLE_SHA256 '[0-9a-f]{64}')"
+  for role in base head; do
+    if [ "$role" = base ]; then c="$PR_BASE"; else c="$PR_HEAD"; fi
+    if [ "$(git -C "$AIBRIX_REPO" cat-file -t "$c" 2> /dev/null)" != commit ]; then
+      if [ "$role" = base ]; then
+        echo "the base $c is not a commit in $AIBRIX_REPO (AIBRIX_REPO): the import exports it from there; fetch upstream's main there first" >&2
+      else
+        echo "the head $c is not a commit in $AIBRIX_REPO (AIBRIX_REPO): the head must be committed in $AIBRIX_REPO and pushed to the fork" >&2
+      fi
+      exit 2
+    fi
+    for kind in "benchmark file" sample; do
+      if [ "$kind" = sample ]; then f="$SAMPLE_PATH" want="$SAMPLE_SUM"; else f="$BENCH_PATH" want="$BENCH_SUM"; fi
+      if ! git -C "$AIBRIX_REPO" cat-file -e "$c:$f" 2> /dev/null; then
+        echo "the $role ${c:0:8} has no upstream $kind $f: the runner would stop at its input check" >&2
+        exit 2
+      fi
+      if [ "$(git -C "$AIBRIX_REPO" cat-file blob "$c:$f" | sha256_stdin)" != "$want" ]; then
+        echo "the $role ${c:0:8} changes upstream's $kind $f: its sha256 is not the one bench/run-scrape-bench.sh pins, so the runner would stop at its input check" >&2
+        exit 2
+      fi
+    done
+  done
+fi
+
 COMMIT="$(git rev-parse HEAD)"
 
 # Checksums of the committed content (not the working tree), in the format
@@ -256,6 +403,15 @@ $STEP_LINES"
 fi
 if [ "$M" = m3 ]; then
   BUNDLE="${BUNDLE}verdict script: $VERDICT $(git cat-file blob "HEAD:$VERDICT" | sha256_stdin)
+"
+fi
+if [ -n "$PR_NAME" ]; then
+  BUNDLE="${BUNDLE}pull request: $PR_NAME
+base: $PR_BASE
+head: $PR_HEAD
+head url: $PR_HEAD_URL
+"
+  [ "$PR_HAS_REF" = 0 ] || BUNDLE="${BUNDLE}head ref: $PR_HEAD_REF
 "
 fi
 
@@ -321,7 +477,40 @@ SIZE="$(wc -c < "$OUT" | tr -d ' ')"
 echo "Bundle: $OUT ($SIZE bytes)"
 echo "sha256: $(sha256_stdin < "$OUT")"
 echo "repository commit: $COMMIT"
-echo "measurement: $M, payload: ${PAYLOAD:-none}"
+if [ -n "$PR_NAME" ]; then
+  echo "measurement: m1 (pull request $PR_NAME), payload: none"
+  echo "base: $PR_BASE"
+  echo "head: $PR_HEAD"
+  echo "head url: $PR_HEAD_URL"
+  [ "$PR_HAS_REF" = 0 ] || echo "head ref: $PR_HEAD_REF"
+  echo "run directories: m1-${PR_BASE:0:8} (base), m1-${PR_HEAD:0:8} (head)"
+  echo
+  echo "Before the run: the base is an upstream commit (the machine fetches it"
+  echo "by its hash from $UPSTREAM_URL)."
+  if [ "$PR_HAS_REF" = 1 ]; then
+    echo "Before the run: $PR_HEAD_REF at the head url points at exactly the head"
+    echo "(the machine fetches the ref and stops if it is another commit)."
+    echo "Check it on the laptop before starting the VM; this must print the head"
+    echo "($PR_HEAD):"
+    echo
+    echo "git ls-remote $PR_HEAD_URL $PR_HEAD_REF"
+  else
+    echo "Before the run: the pull request's branch is pushed to the head url at"
+    echo "exactly the head (the machine fetches the head by its hash)."
+    echo "Check it on the laptop before starting the VM; this must list the branch"
+    echo "at the head ($PR_HEAD):"
+    echo
+    echo "git ls-remote $PR_HEAD_URL"
+  fi
+  echo
+  echo "After a new push, make a new bundle."
+  echo "A second run under the same name needs results/scrape/$PR_NAME/ moved away"
+  echo "before its import (the import refuses an existing destination)."
+  echo "For the import, both commits stay in the fork clone ($AIBRIX_REPO here;"
+  echo "the import's --aibrix, default ../aibrix)."
+else
+  echo "measurement: $M, payload: ${PAYLOAD:-none}"
+fi
 if [ "$M" = session ]; then
   echo "m2 encoding: ${ENCODING:-none}"
   echo
@@ -357,6 +546,12 @@ When status says "finished ok" (or FAILED), it prints the archive's name:
 
 gcloud compute scp $INSTANCE:/opt/scrape-bench/out/<name printed by status> runs/ --zone=$ZONE
 uv run python -m harness.scrapeimport runs/<name>
+EOF
+if [ -n "$PR_NAME" ]; then
+  echo
+  echo "The import places the pull request's runs under results/scrape/$PR_NAME/."
+fi
+cat << EOF
 
 Stop the VM when the download is done:
 
