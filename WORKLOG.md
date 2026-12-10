@@ -2,6 +2,30 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-10 — #3818: the first change committed in the fork; the tooling for its numbers; the cluster protocol proposed
+
+**The change in the fork.** The first change is one commit on `5303a54b` in the fork's clone, `90497457395ef514bed06d8055111b3731be59b7`, signed off, on a branch that is not pushed. Its three files are byte-identical to the checked tree (`runs/pr3818-1/work`). The pull request is opened once the numbers (P1-D) and the live-cluster evidence (P1-E) are in, not as a draft before them (`docs/design.md`, 5.19).
+
+**The measurement tooling** (5.19, P1-D (a)). M1's scripts could only measure the two commits written into them. They now take a pull request's base and head.
+
+- `bench/make-scrape-bundle.sh pr <name> <base> <head> <head url> [<head ref>]` makes the bundle. Before it writes anything it checks, read-only in the fork's clone, that both commits exist and that upstream's benchmark file and sample have the pinned sha256 at both.
+- On the machine `bootstrap.sh m1` runs as before. It fetches the base by hash from upstream and the head from the head URL, by the ref if one is given and by hash otherwise, and checks each fetched commit against the given hash.
+- The import labels the two runs base and head and places them under `results/scrape/<name>/`.
+- What the runner measures, how often and in which order did not change.
+- A fork's URL holds its owner's login. It stays in the bundle's `BUNDLE` file under the git-ignored `runs/`; the placed files say only that the head came from the pull request's fork. The importer's privacy scan has no exception for it.
+- Checks: `uv run pytest -q`, 995 passed and 1 skipped; `bash -n` on the four scripts; the two committed M1 tables regenerate byte for byte from their run directories.
+
+**Checked read-only from the laptop.** `git ls-remote` of upstream's `refs/pull/3653/head` prints #3653's head, and a depth-1 fetch of that ref, and of the hash alone, into a scratch repository succeeds. So a head could also be fetched from the upstream repository once a pull request exists.
+
+**Not verified.**
+
+- Nothing ran on the rented machine: not the fetch by hash from a fork with the machine's `git`, not the identity scan with the machine's real strings, and no timing.
+- The path from the machine's packing of the archive to the import was tested with a stage built the way the packing builds it, not with a real archive of a pull request's run.
+
+**The cluster protocol.** Section 5.20 proposes the live-cluster evidence: the gateway built from the base and from the head on the cluster as installed, their exported histogram and percentile lines compared in two engine states, with the order of the images reversed in the second. Not confirmed; nothing has run. Open until a first reading: whether a just-started engine exports histograms with no observations.
+
+**Next.** The branch is pushed to the fork; then the measurement on the rented machine, and the cluster protocol's confirmation.
+
 ## 2026-12-10 — #3818, first change: built on an export and checked
 
 The first change of `docs/design.md`, section 5.19, the bucket bounds parsed once per histogram export, is built with its tests on an export of upstream main `5303a54b`. It exists as a patch outside the fork: `runs/pr3818-1/pr1.patch`, 780 lines, sha256 `c464b9f06e0b8b2c5c5fc3914162ccf6fea9316cf08b1662c534efe262f52043` (`runs/` is not committed). Nothing is committed in the fork, and nothing is posted.

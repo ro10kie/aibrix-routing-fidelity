@@ -2430,6 +2430,8 @@ Recommendation: (a). What (a) compares:
 
 Recommendation: (a).
 
+*As built on 2026-12-10.* The two hashes are arguments of `bench/make-scrape-bundle.sh pr <name> <base> <head> <head url> [<head ref>]`, not of `bootstrap.sh`: the bundle's `BUNDLE` file carries them to the machine, where `bootstrap.sh m1` runs as before. The import and the table changed too: the two runs are labelled base and head, and they are placed under `results/scrape/<name>/`. A fork's URL holds its owner's login, so it stays in `BUNDLE`, under the git-ignored `runs/`, and the placed files say only that the head came from the pull request's fork. The head can also be fetched from the upstream repository as `refs/pull/<N>/head`; that source is named in full. What the runner measures, how often and in which order is the code of M1, unchanged.
+
 **P1-E. The live-cluster evidence.** The pull-request template asks external contributors for it when a change affects runtime behaviour, and to keep the pull request in draft until it is there.
 
 | Option | For | Against |
