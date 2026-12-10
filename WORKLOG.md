@@ -2,6 +2,20 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-10 — #3818: separate pull requests agreed; the live-cluster check of M3 deferred
+
+**#3818.** A maintainer answered the claim on 2026-12-10T03:20:08Z (read through `gh api repos/vllm-project/aibrix/issues/3818/comments`): separate pull requests are fine, in the order proposed.
+
+- Each one keeps behaviour unchanged and carries the differential tests and `BenchmarkPodMetricsScrape` before and after.
+- Order: the bucket bounds parsed once per histogram export; the one-engine merge without the copy; the label cache, based on #3653 while it is open and rebased onto it if it merges or changes first; the reuse of unchanged families last, on its own.
+- Each pull request is linked in the issue when it is up.
+
+#3653 was still open at the time of reading. No implementation has started.
+
+**The live-cluster check of M3's result is deferred.** M3 timed two routing functions in process (the entry below). Whether a request that reaches the shipped gateway through Envoy waits as long was not measured. The check would run the gateway as shipped on the kind cluster with 16 mock pods and compare its own `routing_time_taken` (`pkg/plugins/gateway/gateway_req_body.go:253` at `20865462`) at a 50 ms and a 1000 ms refresh. It is not planned as a step of its own: it is to be done when time allows, for example with the live-cluster verification that #3818's first pull request needs. Open: the mock pods' metrics page differs in size from the sample M3 served, and a scrape's cost depends on it. Whether M3's result is posted to #3818 before that check is open.
+
+**A lead from the stamps, not a result.** Folding each message's send time modulo 50 ms and taking the median latency in ten 5 ms bins gave, in every on window of the two cells whose loop keeps up or partly keeps up, four or five bins under 1 ms for the no-op message, near the off windows' level, and the rest far above it; in the two cells whose loop does not keep up, no bin was under 1 ms; the off windows were flat. That fits a wait that follows the loop's 50 ms tick. It was computed by an ad-hoc script outside the repository, so it is a lead: it becomes a result only through a function here with its tests.
+
 ## 2026-12-10 — M3 run: routing latency with the metric loop on and off
 
 M3 of `docs/design.md`, section 5.18, ran once on the rented machine. It used the bundle `runs/rf-scrape-bundle-m3.tar.gz`, made at `b0e73fb`, and the steps that `bench/make-scrape-bundle.sh m3` prints (`bench/vm/bootstrap.sh m3` on the machine). The archive `rf-scrape-m3-20261210T135249Z.tar.gz` was imported with `uv run python -m harness.scrapeimport runs/rf-scrape-m3-20261210T135249Z.tar.gz`. Its checks passed, and it placed 169 files in `results/scrape/m3-20865462/`. Every number below is copied from that directory: from `table.md`, made by `uv run python -m harness.routeloop table results/scrape/m3-20865462`, or from the raw files beside it.
