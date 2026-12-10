@@ -32,7 +32,7 @@ Schedule: two checkpoints, 2026-11-28 to 12-04 and 12-05 to 12-13. Until 2026-11
 | 1 | 11-28 to 12-04 | AIBrix runs locally; vLLM CPU spike done; harness replays shared-prefix requests and injects restarts; the two candidate defects (section 7) verified or rejected; issues filed for the confirmed ones |
 | 2 | 12-05 to 12-13 | Harness injects event replay and eviction; fixes for accepted issues submitted; validated against real engines on two small GPUs; one or two measured optimisations; routing overhead versus fleet size using mock instances; draft of the blog post |
 
-The order of the fault work in checkpoint 2, and one measurement added to its GPU run, are in section 5.4. Section 5.9 (decided on 2026-12-07) sets the AIBrix commit checkpoint 2 runs on, how each of its items is done and in what order, and what is left narrower than this table says. Sections 5.10 to 5.16 are the protocols of its items and of the partition trigger of the half-open subscription. Section 5.17 (confirmed on 2026-12-09) chooses the path of the optimisation item, the gateway's metric scrape path, and is its protocol. Section 5.19 (confirmed on 2026-12-10) sets how its pull requests are prepared and holds the options for the first one. Section 5.20 (proposed on 2026-12-10) is the protocol of the first one's live-cluster evidence.
+The order of the fault work in checkpoint 2, and one measurement added to its GPU run, are in section 5.4. Section 5.9 (decided on 2026-12-07) sets the AIBrix commit checkpoint 2 runs on, how each of its items is done and in what order, and what is left narrower than this table says. Sections 5.10 to 5.16 are the protocols of its items and of the partition trigger of the half-open subscription. Section 5.17 (confirmed on 2026-12-09) chooses the path of the optimisation item, the gateway's metric scrape path, and is its protocol. Section 5.19 (confirmed on 2026-12-10) sets how its pull requests are prepared and holds the options for the first one. Section 5.20 (confirmed on 2026-12-10) is the protocol of the first one's live-cluster evidence.
 
 ## 3. How the gateway learns engine state
 
@@ -2456,7 +2456,7 @@ Recommendation: (a). The M3 check stays deferred; it can follow once this pull r
 
 ### 5.20 The live-cluster evidence for #3818's first pull request: the protocol
 
-Status: **proposed on 2026-12-10, not confirmed. Nothing has run.** P1-E (a) of section 5.19. The head is `90497457395ef514bed06d8055111b3731be59b7`, one commit on the base `5303a54b`, committed in the fork and not pushed.
+Status: **confirmed on 2026-12-10: V1-A (a), V1-B (b), V1-C (a), with the rules for a valid state, the requests, the images and the steps as written. Nothing has run.** P1-E (a) of section 5.19. The head is `90497457395ef514bed06d8055111b3731be59b7`, one commit on the base `5303a54b`, committed in the fork and pushed to it on 2026-12-10.
 
 **What is asked.** Upstream's pull-request template asks an external contributor to verify a change that affects runtime behaviour on a live cluster: deploy the changed code from the head, exercise the affected behaviour, and report the commit and image, the cluster, the steps with what was expected and observed, and the evidence. The behaviour this change touches is the gateway's export of each engine histogram and of its three percentile gauges.
 

@@ -2,6 +2,14 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-10 — #3818: the cluster protocol chosen; the measurement started
+
+- The options of `docs/design.md`, section 5.20, are chosen: the cluster as installed with only the gateway image changed (V1-A (a)); two engine states with the order of the images reversed in the second (V1-B (b)); the reduction to the histogram and percentile lines of the engine pods (V1-C (a)). Nothing has run on the cluster.
+- The branch with the first change is pushed to the fork: `git ls-remote` gives `90497457395ef514bed06d8055111b3731be59b7` for it.
+- The bundle for P1-D is `runs/rf-scrape-bundle-pr1.tar.gz` (31,495 bytes, sha256 `e170724d…5a90`), made at `a5605480` for the base `5303a54b` and the head `90497457`. The run on the rented machine has been started; no result yet.
+
+**Next.** The archive is imported and its numbers checked; the code of the cluster evidence is built.
+
 ## 2026-12-10 — #3818: the first change committed in the fork; the tooling for its numbers; the cluster protocol proposed
 
 **The change in the fork.** The first change is one commit on `5303a54b` in the fork's clone, `90497457395ef514bed06d8055111b3731be59b7`, signed off, on a branch that is not pushed. Its three files are byte-identical to the checked tree (`runs/pr3818-1/work`). The pull request is opened once the numbers (P1-D) and the live-cluster evidence (P1-E) are in, not as a draft before them (`docs/design.md`, 5.19).
