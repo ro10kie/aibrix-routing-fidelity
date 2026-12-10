@@ -2,6 +2,35 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-10 — #3818, first change: the measurement ran; its import stopped at the shares
+
+**The run** (5.19, P1-D (a)). The bundle `runs/rf-scrape-bundle-pr1.tar.gz` ran on the rented machine from 22:07:57Z to 22:15:03Z and finished ok.
+
+- Machine: GCP `n2-standard-8` in `us-central1-a`, Intel Ice Lake (`Intel(R) Xeon(R) CPU @ 2.60GHz`, family 6, model 106, stepping 6), 4 CPUs online, 1 thread per core, 31.4 GiB; Debian 12, `Linux 6.1.0-57-cloud-amd64`; go1.22.6 `linux/amd64`.
+- The base `5303a54b` was fetched from upstream and the head `90497457` from the fork, each by its hash. This is the first time the fetch by hash from a fork ran on the machine.
+- 10 rounds, then one 60 s profile per commit: 7,680 CPU samples under the worker's focus at the base and 7,523 at the head.
+- The archive is `runs/rf-scrape-m1-20261210T220757Z.tar.gz` (not committed).
+
+**The import stopped, exit 4.** It ran in a clean clone of this repository at `0bdfcd7`, because the working tree held unrelated uncommitted work under `harness/`, which the importer would have written into the results' `report-meta.txt`.
+
+- The archive's checks passed, and the base's shares were written.
+- At the head, the share step reported `GetPercentile` and `histogramCollector.Set` as group functions "on no sample's stack", in the CPU profile and in the allocation profile, and stopped.
+- That is the change itself: the export no longer calls either function. M1's groups were fixed for the code before the change (5.17), and its cross-check takes a named function that no sample shows as an error.
+- Nothing was placed under `results/`. The measurement does not have to be repeated: the archive is intact.
+- The tooling's tests had used made-up profiles, so no test had a head whose profile lacks those two functions.
+
+**A lead, not a result.** The importer's own `benchstat` command, run by hand on the two `raw.txt` files of the unpacked archive (base against head, n = 10 each, every p = 0.000):
+
+| `GOMAXPROCS` | time per scrape | bytes per scrape | allocations per scrape |
+|---:|---|---|---|
+| 1 | 1.917 ms to 1.812 ms, −5.46 % | 610.3 KiB to 579.8 KiB, −5.01 % | 13.53k to 13.33k, −1.51 % |
+| 2 | 1.732 ms to 1.633 ms, −5.71 % | 611.9 KiB to 581.6 KiB, −4.95 % | 13.53k to 13.33k, −1.51 % |
+| 4 | 1.674 ms to 1.579 ms, −5.66 % | 617.2 KiB to 587.0 KiB, −4.89 % | 13.53k to 13.33k, −1.51 % |
+
+It becomes a result when the import places it.
+
+**Next.** How a pull request's import treats the shares is decided; the import is then run again on the same archive.
+
 ## 2026-12-10 — #3818: the cluster protocol chosen; the measurement started
 
 - The options of `docs/design.md`, section 5.20, are chosen: the cluster as installed with only the gateway image changed (V1-A (a)); two engine states with the order of the images reversed in the second (V1-B (b)); the reduction to the histogram and percentile lines of the engine pods (V1-C (a)). Nothing has run on the cluster.
