@@ -2,6 +2,27 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-09 — #3818 accepted and claimed
+
+vllm-project/aibrix#3818, read through `gh api` after the filing: open, labels `area/gateway`, `kind/feature`, `RFC` and `triage/accepted`.
+
+**Accepted.** A maintainer applied `triage/accepted` at 2026-12-10T02:38:24Z, under two hours after the filing. In the comment that came with it:
+- The four repeats are confirmed on main.
+- Category performance, suggested priority P2. The scale numbers under the shipped 50 ms interval are called specific enough to act on.
+- Changes 1-3 are the part with a direct profile, and the unchanged-family saving is an upper bound. The work is complementary to #2569.
+- Conditions for the work:
+  - scrape results, cache records and exported series stay identical, shown with the differential tests the issue describes;
+  - the label-cache change is based on #3653 while that pull request is open;
+  - the `%f` keys and the public bucket type stay.
+- It asks for "one PR" and invites work to start.
+
+**Claimed.** A comment at 2026-12-10T03:07:09Z claims the issue, and the issue is assigned to its author. The plan stated there:
+- separate pull requests in the issue's order of changes: (1) the bucket bounds parsed once per histogram export, (2) the one-engine merge without the copy, (3) the label cache on #3653, (4) the reuse of unchanged families last, on its own;
+- each with the differential tests against a copy of the current code, and `BenchmarkPodMetricsScrape` before and after;
+- changes 1-3 offered in one pull request if the maintainer prefers.
+
+**Open.** Whether it is one pull request or several: there is no answer to the claim's offer yet. No implementation of the changes has started.
+
 ## 2026-12-09 — RFC filed upstream: vllm-project/aibrix#3818
 
 The scrape-path optimisation of `docs/design.md`, section 5.17, is filed as an RFC: vllm-project/aibrix#3818, "[RFC]: Eliminate repeated bucket parsing, label rebuilds and re-parsing of unchanged families in pod metric scrapes", opened 2026-12-10T00:49:13Z. State when read: open, labels `area/gateway`, `kind/feature` and `RFC`, no `triage/accepted`.
