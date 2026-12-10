@@ -32,7 +32,7 @@ Schedule: two checkpoints, 2026-11-28 to 12-04 and 12-05 to 12-13. Until 2026-11
 | 1 | 11-28 to 12-04 | AIBrix runs locally; vLLM CPU spike done; harness replays shared-prefix requests and injects restarts; the two candidate defects (section 7) verified or rejected; issues filed for the confirmed ones |
 | 2 | 12-05 to 12-13 | Harness injects event replay and eviction; fixes for accepted issues submitted; validated against real engines on two small GPUs; one or two measured optimisations; routing overhead versus fleet size using mock instances; draft of the blog post |
 
-The order of the fault work in checkpoint 2, and one measurement added to its GPU run, are in section 5.4. Section 5.9 (decided on 2026-12-07) sets the AIBrix commit checkpoint 2 runs on, how each of its items is done and in what order, and what is left narrower than this table says. Sections 5.10 to 5.16 are the protocols of its items and of the partition trigger of the half-open subscription. Section 5.17 (confirmed on 2026-12-09) chooses the path of the optimisation item, the gateway's metric scrape path, and is its protocol. Section 5.19 (confirmed on 2026-12-10) sets how its pull requests are prepared and holds the options for the first one.
+The order of the fault work in checkpoint 2, and one measurement added to its GPU run, are in section 5.4. Section 5.9 (decided on 2026-12-07) sets the AIBrix commit checkpoint 2 runs on, how each of its items is done and in what order, and what is left narrower than this table says. Sections 5.10 to 5.16 are the protocols of its items and of the partition trigger of the half-open subscription. Section 5.17 (confirmed on 2026-12-09) chooses the path of the optimisation item, the gateway's metric scrape path, and is its protocol. Section 5.19 (confirmed on 2026-12-10) sets how its pull requests are prepared and holds the options for the first one. Section 5.20 (proposed on 2026-12-10) is the protocol of the first one's live-cluster evidence.
 
 ## 3. How the gateway learns engine state
 
@@ -2451,6 +2451,97 @@ Recommendation: (a). The M3 check stays deferred; it can follow once this pull r
 
 - The options for pull requests 2 to 4.
 - `GetHistogramValue` and its `%f` keys (5.3 % of the worker's CPU samples in the issue's table): they stay. Float keys for `Buckets` would remove them and change a public type; #3818 names that as an alternative it does not take.
+
+### 5.20 The live-cluster evidence for #3818's first pull request: the protocol
+
+Status: **proposed on 2026-12-10, not confirmed. Nothing has run.** P1-E (a) of section 5.19. The head is `90497457395ef514bed06d8055111b3731be59b7`, one commit on the base `5303a54b`, committed in the fork and not pushed.
+
+**What is asked.** Upstream's pull-request template asks an external contributor to verify a change that affects runtime behaviour on a live cluster: deploy the changed code from the head, exercise the affected behaviour, and report the commit and image, the cluster, the steps with what was expected and observed, and the evidence. The behaviour this change touches is the gateway's export of each engine histogram and of its three percentile gauges.
+
+**What is compared.** The gateway built from the base (`B`) and the gateway built from the head (`H`) run one after the other on the same cluster while the engines' histograms do not change. The gateway's own `/metrics` page is read under each and reduced to the lines the change can affect. The two reductions must be equal.
+
+**What was read first.** AIBrix at `5303a54b` with `git show`; this repository's cluster scripts.
+
+- The gateway serves its own metrics at `/metrics` on port 8080 (`pkg/metrics/server.go:34`, `cmd/plugins/main.go:258`; the container port `metrics` in `config/gateway/gateway-plugin/gateway-plugin.yaml`).
+- `pkg/metrics/metrics.go` defines 23 histogram metrics. Each is exported as a histogram and, when it has observations, as the gauges `<name>_p50`, `_p90` and `_p99` (section 5.19).
+- The cluster is installed from `1d3b1b00` (`cluster/up.sh`). Between that commit and the base, the only change under `config/` and `api/` is `config/metadata/metadata.yaml`, for the metadata service, which this cluster does not install.
+- `cluster/gateway-image.sh <tag>` loads the image `aibrix/gateway-plugins:<tag>` into the cluster, sets the gateway Deployment to it, waits for the rollout and prints the running pod's image ID (section 5.7).
+- The engines are the two vLLM 0.34.0 CPU engines of `cluster/vllm` (Deployment `vllm-smollm2`, port 8000). In M4's idle phase no family the gateway reads changed between scrapes (section 5.17; `results/scrape/m4-20865462-2/table.md`).
+
+**V1-A. The cluster under the gateway.**
+
+| Option | For | Against |
+|---|---|---|
+| (a) The cluster as it is, installed from `1d3b1b00`. Only the gateway image changes, to `B` and to `H` | No reinstall. The two arms differ in the gateway binary only, as in section 5.7. Nothing the gateway takes from the cluster's manifests changed between `1d3b1b00` and the base | The gateway of `5303a54b` runs on manifests of an older commit, and the report has to say so. If it does not start there, (b) is needed |
+| (b) The cluster reinstalled from the base, as section 5.7 did | Everything from one commit | A reinstall of about half an hour, and the pinned commit of this repository's cluster changes for the session |
+
+Recommendation: (a).
+
+**V1-B. The engine states, and the order of the two images.**
+
+| Option | For | Against |
+|---|---|---|
+| (a) One state, after some requests: `B`, then `H` | The shortest | Only histograms with observations, and one order of the images |
+| (b) Two states. S0, engines just recreated and no request sent: `B`, then `H`. S1, after the requests: `H`, then `B` | Both branches of the export are exercised: without observations no percentile gauge may appear, and with observations the gauges are set. Each image is read first once | Three changes of the gateway image |
+| (c) As (b), with a third state after more requests | More values compared | Another round for the same two branches |
+
+Recommendation: (b).
+
+**V1-C. What is read, and what counts as a difference.**
+
+- *Reading.* `kubectl get --raw /api/v1/namespaces/aibrix-system/pods/<gateway pod>:8080/proxy/metrics`, the API server's proxy to the pod. No port-forward runs.
+- *Reduction.* Of the page, these lines are kept:
+  - every sample line of a family whose `# TYPE` is `histogram` (its `_bucket`, `_sum` and `_count` lines);
+  - every sample line of a gauge named `<histogram>_p50`, `_p90` or `_p99`;
+  - in both cases only lines whose `pod` label is one of the two engine pods.
+
+  The value of the label `gateway_pod` is replaced by a fixed word, because the gateway pod has a new name under every image. The kept lines are sorted.
+- *A difference* is a line that one reduction has and the other lacks, in either state. The evidence passes with no difference in S0 and none in S1.
+- *Not compared*, and why:
+  - counters: the gateway adds a scraped counter's value again on every scrape (#3649), so they differ with the time of the reading;
+  - other gauges: they follow the engine's load and the gateway's own state;
+  - the gateway's own request metrics.
+
+| Option | For | Against |
+|---|---|---|
+| (a) The reduction above | Exactly the series the change can affect, compared in full | A reader has to trust the reduction; it is a short function with tests, and the pages are kept |
+| (b) The whole page | Nothing left out | It can never be equal: counters and the gateway's own metrics differ between two readings of an unchanged gateway |
+| (c) The percentile gauges only | The shortest | Leaves out the histogram lines, which the change also writes |
+
+Recommendation: (a).
+
+**A valid state.** A state counts only if all of these hold; an invalid state is repeated from the recreation of the engines.
+
+- Both engine pods are Ready, and are the same pods with the same restart counts, at both readings of the state.
+- The engines did not change between the two readings: each engine's own `/metrics` (port 8000, through the same proxy) is read just before each gateway reading, and the sample lines of its histogram families are byte-identical in the two.
+- The running gateway pod's image ID is the local image ID of the arm's tag.
+- The gateway Deployment's container, apart from its image, is the same at every reading (arguments and environment).
+- A gateway reading is taken once two readings 2 s apart give the same reduction and it has lines for both engine pods; if that has not happened after 120 s, the state is invalid.
+- S0: no percentile line for an engine pod, under either image. S1: at least one histogram of one engine has a `_count` above 0, and at least one percentile line exists.
+
+**Requests between S0 and S1.** 20 chat completions through the gateway, one after another, with distinct prompts and `max_tokens` 16. The S1 readings start once an engine reading has stayed unchanged for 10 s.
+
+**Images.** Each is built in the fork's checkout with `make docker-build-gateway-plugins IS_MAIN_BRANCH=false`, at the base and at the head, and is tagged with its commit (section 5.7). The commands in the fork are run by hand there.
+
+**Steps.**
+
+1. A smoke on the image the cluster runs now: one gateway reading and one engine reading, to see that the proxy path works, what a just-started engine exports, and how many lines the reduction keeps. Not a result. If a just-started engine exports no histogram line, S0 cannot be valid as written, and what replaces it is decided then.
+2. The two images are built.
+3. The engines are recreated. `B`: the S0 readings. `H`: the S0 readings.
+4. The requests.
+5. `H`: the S1 readings. `B`: the S1 readings.
+6. The gateway is set back to the image of the pinned commit.
+
+**What is reported.** A script-made table under `results/`: for each state and image, the image ID, the number of histogram lines and of percentile lines kept per engine, whether the state is valid, and the number of differences. The reductions are placed beside it; the pages stay under `runs/`. The pull request names the head, the two image IDs, the cluster (kind, the node image, the commit it is installed from) and the commands.
+
+**The code.** One module in `harness/`, with the reduction and the comparison as functions that have tests, and the readings as its command. It is part of the comparison this project's results rest on, so what it compares is this section, confirmed before it runs.
+
+**Not covered.**
+
+- Engines on GPUs, SGLang, pods with several engines, and the ModelClaim path.
+- `linux/amd64`: the kind node is `arm64`.
+- A gateway that is routing requests while it is read; the readings are taken at rest.
+- That the gateway does less work: that is P1-D.
 
 ## 6. Risks
 
