@@ -2,6 +2,38 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-10 — M3's open points decided
+
+Five points that design 5.18 left open when M3's code was committed (`9c4439f`, `9a5669b`) are decided. Each keeps the code as committed and is written into 5.18 where it belongs. No code that produces a number changed, and nothing has run.
+
+- **Stamps go into the repository.** The gzipped stamps of the counted messages (`stamps/<window>.csv.gz`, about 45-55 MB) are committed under `results/scrape/m3-20865462/` with the other result files. Keeping them only in the run's archive was rejected: the table could then not be recomputed from the repository alone.
+- **A timed `sync` in the warm-up.** One timed `sync` runs right after the runner's K1 checks, in both arms, and its duration is recorded (`warmup_sync_ns`). It writes the start-up's journal entries to disk before the measured window instead of leaving them to writeback inside it. The drain's `sync` stays.
+- **Outcome text.**
+  - O3's sentence does not fit two cases: a primary case that passes the round conditions and fails only q ≥ 1.10, and the case where every judged d_r is negative. The table's verdict row names the failed condition for these. The sentence for such a case is worded only if it occurs.
+  - A cell whose loop only partly keeps up is grouped with O2, and its draft says so.
+  - A P1 gate round that is void twice (K9-K12) is a harness fault. It stops the session with its own reason and allows the one repeat after a fix. Only a K8 fail (p99 rising less than 2 ms) counts toward "P1's gate failing in both ends M3".
+- **Core modules.** The sender and the fake engine are core modules, like the test.
+- **Added checks and run steps stay.** These are:
+  - the engine's close within [5.000, 5.100] s of t0, else K1;
+  - K1's added lines (the whole freshness line, the worker-count and queue-size lines, the hello seed);
+  - K3 for no `RF_READY` within 60 s;
+  - K11 for a reader still running at the deadline plus 1 s;
+  - K9 counted per port from the first guard read to the drain;
+  - fetch failures and rejections gathered at 4.9 s and in the drain;
+  - the cross-window K12 read as p99(on) − max(offs) > 20 µs, not applied to P1;
+  - a void gate round re-run at once;
+  - K2's ages on Go's clock;
+  - `FLUSHALL` before each window, with M3's own Redis on CPU 0;
+  - a second `chrt` before `RF_READY`;
+  - tmpfs-only writes during a window;
+  - `Dirty` and `Writeback` read at the window's edges;
+  - C6 over every ancestor, with a missing `cpu.max` counted as no quota;
+  - `main`'s flag defaults;
+  - no `POD_NAME`;
+  - guard reads that fall outside their band recorded only.
+
+Still open: 5.18's own implementation details and how values are recorded and computed. They are listed at the end of 5.18.
+
 ## 2026-12-10 — M3's code built and checked offline
 
 The code for the lean M3 of `docs/design.md`, section 5.18, is in the repository: the routing-latency test (`bench/scrape/routeloop_test.go`, copied into an export of the AIBrix commit as `pkg/plugins/gateway/zz_rf_route_loop_test.go`), the sender (`bench/scrape/routesender/`), the fake engine (`bench/scrape/routeengine/`), the runner (`bench/scrape/run-route-loop.sh`), the window order (`bench/scrape/route-order.txt`, seed 20261209), the verdict script (`harness/routeloop.py`), and the `m3` step in `bench/vm/bootstrap.sh`, the bundle and the import. Nothing has run on the rented machine, and no number from M3 exists.

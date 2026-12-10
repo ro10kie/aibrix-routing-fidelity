@@ -92,7 +92,7 @@ about5() {
   echo $((($1 + 2) / 5 * 5))
 }
 
-# The arguments. A single measurement: m1|m2 [payload]. A session: the
+# The arguments. A single measurement: m1|m2 [payload], or m3. A session: the
 # payload, the engine encoding, and optionally the steps.
 [ "$#" -ge 1 ] || usage
 M="$1"

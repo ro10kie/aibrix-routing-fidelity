@@ -1935,7 +1935,7 @@ Decided with the code, as implementation and not method: go1.22.6, the toolchain
 
 ### 5.18 M3: routing latency while the metric loop runs, and its protocol
 
-Status: **confirmed on 2026-12-09: the lean version, with its particulars (16 a second per pod, 40 s windows, the no-op message reported only, the primary family of four). The items under "Details of the implementation" at the end are not part of that confirmation. Nothing has run.** M3 of section 5.17 times routing decisions and per-message wait with M2's 50 ms refresh loop on and off, on the shipped gateway's CPU. It replaces 5.17's "a fixed rate" and "one CPU" with a Poisson rate at 1 and 2 CPUs. #3818 says this effect was not measured; a result may go there as a comment. #3654 (an LRUStore PR) only exemplifies the evidence maintainers ask for: user-visible latency and GC's share of the tail.
+Status: **confirmed on 2026-12-09: the lean version, with its particulars (16 a second per pod, 40 s windows, the no-op message reported only, the primary family of four). Decided on 2026-12-10, as the code was committed (`9c4439f`, `9a5669b`): the stamps committed with the results; the timed `sync` in the warm-up; the outcome text for three cases 5.18 had left open; the sender and the fake engine as core modules; and the added checks and run steps, each written where it belongs below and marked "(2026-12-10)". Still open until the code is confirmed: the items under "Details of the implementation" at the end. Nothing has run.** M3 of section 5.17 times routing decisions and per-message wait with M2's 50 ms refresh loop on and off, on the shipped gateway's CPU. It replaces 5.17's "a fixed rate" and "one CPU" with a Poisson rate at 1 and 2 CPUs. #3818 says this effect was not measured; a result may go there as a comment. #3654 (an LRUStore PR) only exemplifies the evidence maintainers ask for: user-visible latency and GC's share of the tail.
 
 **Sources.** AIBrix at `20865462` (line numbers refer to it), go1.22.6's runtime and `os` package, grpc-go v1.65.0 (`go.mod:50`), automaxprocs v1.6.0 (`go.mod:46`), klog v2.130.1 (`go.mod:61`, read from the Go module cache), Linux v6.1 (`sched-bwc.rst`, `cgroup-v2.rst`, `kernel/sched/fair.c`, `mm/backing-dev.c`, `mm/shmem.c`, `mm/page-writeback.c`), systemd v252 (`src/run/run.c`, `src/core/cgroup.c`), #3654 through `gh api`, read-only. Facts the decisions rest on:
 
@@ -1990,12 +1990,12 @@ Chosen (lean, 2026-12-09): (b), version recorded.
 | (c) As shipped, stderr redirected by the runner to a file on tmpfs (`/dev/shm/rf-m3-<window>.log`), no reader | The same write under the same lock; nothing can block it; nothing more on CPU 0 | Not a container's pipe; the file's pages are allocated in the test's cgroup |
 
 Chosen (lean, 2026-12-09): (c), recorded on every result line. It is the simplest arrangement that keeps the shipped log calls and still lets K1 read the start-up lines.
-- *tmpfs, not ext4.* An ext4 file's dirty pages are written back by workers of an unbound workqueue (Linux v6.1 `mm/backing-dev.c:236`), which are not pinned and may run on CPUs 1-3. tmpfs pages are never written back by those workers (`mm/shmem.c:1362-1372`). The same holds for the runner's other per-window files, so each drain ends with `sync` (v6.1 `mm/page-writeback.c:101,108`: writeback every 5 s, pages older than 30 s).
+- *tmpfs, not ext4.* An ext4 file's dirty pages are written back by workers of an unbound workqueue (Linux v6.1 `mm/backing-dev.c:236`), which are not pinned and may run on CPUs 1-3. tmpfs pages are never written back by those workers (`mm/shmem.c:1362-1372`). The same holds for the runner's other per-window files, so each drain ends with `sync` (v6.1 `mm/page-writeback.c:101,108`: writeback every 5 s, pages older than 30 s). Decided on 2026-12-10: a timed `sync` also runs in the warm-up, after the K1 checks (window timeline, below).
 - *How it differs from a container.* There, containerd-shim reads the pipe outside the cgroup and writes the node's log file. Each write wakes it, and a shim that lags blocks the writer once the pipe is full. Here no reader is woken and a full pipe cannot block the writer. The write itself goes through tmpfs rather than a pipe buffer, and which costs more was not read or measured. The measured log cost leaves out the shim's wake-up and any blocking; it is not the shipped cost.
 - *Reading.* After the drain the runner reads the lines before the first decision for K1, counts `prefix_cache_route` lines and reports lines per decision by arm (recorded only), keeps K1's lines in the raw files and removes the file. With no reader, no check on a reader's lag is needed. If the window stops or voids, the file's lines before the first decision and its last 200 lines are kept in the raw files first.
 - (a)'s pipe reader would have shown the wake-up cost a container runtime adds to each log write; left out for the lean version chosen on 2026-12-09.
 
-*Settings, both arms.* `gateway-plugin.yaml:99-120`: refresh 50 ms; character tokenizer, block size 128; minimum gap 16, factor 2; state sync, KV-event sync, remote tokenizer off; Redis at `127.0.0.1:6379`. `AIBRIX_LOAD_BALANCE_CAPACITY_WARMUP=0`, since static pods are ready at process start and for 60 s load-balance uses capacity 1.0 with no record reads (`load_balance.go:516-536`); a window is shorter than that. No other `AIBRIX_*` variable except S3-I's threshold. `blacklist.Enabled = false` as the test's first statement (`TestMain` turns it on, `helpers_test.go:45`: three sweeps, a quarantine check on the scrape path, filters on every decision; upstream's benchmarks run with it on; production is off); `-test.run '^TestRFRouteLoop$'`.
+*Settings, both arms.* `gateway-plugin.yaml:99-120`: refresh 50 ms; character tokenizer, block size 128; minimum gap 16, factor 2; state sync, KV-event sync, remote tokenizer off; Redis at `127.0.0.1:6379`. `AIBRIX_LOAD_BALANCE_CAPACITY_WARMUP=0`, since static pods are ready at process start and for 60 s load-balance uses capacity 1.0 with no record reads (`load_balance.go:516-536`); a window is shorter than that. No other `AIBRIX_*` variable except S3-I's threshold. `blacklist.Enabled = false` as the test's first statement (`TestMain` turns it on, `helpers_test.go:45`: three sweeps, a quarantine check on the scrape path, filters on every decision; upstream's benchmarks run with it on; production is off); `-test.run '^TestRFRouteLoop$'`. Decided on 2026-12-10: the test passes `main`'s flag defaults (`ModelListMaxAge` 0, `DiscoveryCheckInterval` 10 s, `DiscoveryUnreachableThreshold` 30 s, `ModelListMode` known), static endpoints without `engine`, `DisableModelClaimPodBindings` false. `POD_NAME` is not set (the shipped deployment sets it, `gateway-plugin.yaml:124`). The host name then stays in Redis keys, and the runner never reads keys out: it takes only `INFO` and `CONFIG GET` output.
 
 *Prompts.* A seeded pool of 4,096: 64 groups of 64, each about 2,800 characters (22 blocks), 16 blocks shared. Every arm draws the same sequence; the pool's sha256 is recorded. The endpoints file names the payload's `model_name` (`resolveMetricModelName`, `cache_metrics.go:1176`). At most 64 pods bypass the candidate stage (`algorithms/candidates.go:50`).
 
@@ -2106,6 +2106,12 @@ Chosen (lean, 2026-12-09): (a), uncompressed; sha256 and encoding checked.
 
 *A window* (from t0, the test's ready signal): warm-up [t0, t0+5 s], loop on, messages at the rate; the off arm's ports closed at t0+5 s; settling to t0+7 s; guard band to 7.2 s; **window [t0+7.2, t0+47.2 s]** (40 s), counting messages scheduled in it; guard band to 47.4 s; drain up to 5 s, then fetch failures gathered, record ages read, stamps written, the stderr file read and removed, then `sync`, so the window's own disk writes are written back before the next t0 (its duration recorded). No periodic harness goroutine runs from 7.0 to 47.4 s except P1's spinner. At most 52.4 s a window from t0, plus start-up.
 
+Decided on 2026-12-10, in both arms:
+- Redis gets `FLUSHALL` before every window. M3's own Redis runs on CPU 0, with Debian's `redis-server.service` stopped.
+- The engine's close must end within [5.000, 5.100] s of t0, else K1 stops the session.
+- A timed `sync` runs once more in the warm-up, right after the runner's K1 checks (`warmup_sync_ns`). It writes the start-up's journal entries (`sudo`, `systemd-run`, `chrt`) to disk there rather than by writeback inside the window.
+- From the first guard read until the drain, the runner writes only to tmpfs (its progress lines, the engine's and Redis's logs). These reach disk in the drain, before the drain's `sync`.
+
 *Rounds.* 5, outermost, then limit, then pods. A cell runs two off windows and one on. The order of a cell's three windows in a round (the on window first, second or third) is shuffled from a recorded seed, fixed in the runner and verdict script before the session; a two-sided sign test of first versus last off window over the 20 main cell-rounds is reported as a position check, not a gate. A voided round of a cell is re-run once, whole, at the end, same seed; a case is judged only on 5 complete rounds.
 
 **S3-L. Percentiles.** Nearest rank; q is judged in a window only if n(1 − q) ≥ 20.
@@ -2144,7 +2150,7 @@ Chosen (lean, 2026-12-09): (b). Verdicts: *not judged* (max aa_r / base_r above 
 *Controls*:
 - *N1, A/A*: the two off windows of each round.
 - *Harness floor*: off-arm no-op p50 under 0.1 ms, else "negligible" is unresolvable.
-- *P1, a known delay*: 1 CPU, 16 pods, loop off, a goroutine spinning 5 ms every 50 ms; p99 should rise about 4.5 ms. Rounds of three windows (off, P1, off, shuffled). One gate round runs first and stops the session if p99 rises less than 2 ms; 4 rounds run last: 15 windows. P1 fails if, over its 5 rounds, S3-N (b) does not give an effect at p99 with median d_r of at least 2 ms.
+- *P1, a known delay*: 1 CPU, 16 pods, loop off, a goroutine spinning 5 ms every 50 ms; p99 should rise about 4.5 ms. Rounds of three windows (off, P1, off, shuffled). One gate round runs first and stops the session if p99 rises less than 2 ms (K8); 4 rounds run last: 15 windows. Decided on 2026-12-10: a void gate round (K9-K12) is re-run at once, once. If the re-run is void too, the session stops with its own reason, as a harness fault, not as K8. P1 fails if, over its 5 rounds, S3-N (b) does not give an effect at p99 with median d_r of at least 2 ms.
 - *N3, the same load outside the process* (M2's binary scraping from CPU 3 against a second engine while M3's test ran with the loop off) would have bounded how much of an effect comes from shared CPU, caches and memory rather than from inside the process, and blocked an upstream sentence when at least half the main cell's; left out for the lean version chosen on 2026-12-09. Without it, nothing separates an effect of the loop's in-process work from the extra work of the fake engine and loopback on CPU 0, which Redis shares. Redis's run delay by arm is reported instead, and the upstream preface says so. Redis at `chrt -f 40`, below the sender, would keep it from queuing behind the fake engines; not taken, as a change beyond the lean version.
 - *A GOGC diagnostic* (32 pods, 1 CPU, `GOGC=off`) would have bounded GC's part in an effect; left out for the lean version chosen on 2026-12-09. GC figures are still reported beside each verdict (S3-L).
 
@@ -2176,25 +2182,29 @@ Chosen (lean, 2026-12-09): (f). The earlier proposal took (a). What each piece o
 3. Idle wait up to 10 min; P1's gate round; the main rounds; P1's last 4 rounds; re-runs.
 - *Cost*: about 1.8 h × $0.39 an hour ≈ $0.70 (us-central1 list price, unchecked; the owner checks it). One full repeat would bring it to about $1.40; a session stopped in its self-check costs about 25 min, about $0.16.
 - *If it fails*: any stop (a C, V or K check, in the self-check or later) allows one repeat of the session, after a fix where the stop came from a harness fault (K1, K3, K5 or K11 from a bug, crash or misread probe); a session stopped in its opening self-check does not count as that repeat. V4 failing, K6 in both sessions, or P1's gate failing in both ends M3, recorded in `WORKLOG.md`. A third session needs the owner's go-ahead.
+  - Decided on 2026-12-10: "P1's gate failing" means a K8 fail, a gate round judged and p99 rising less than 2 ms. A gate round void twice (K9-K12) stops the session with its own reason and is a harness fault. It allows the one repeat after a fix and does not count toward ending M3.
 - A separate smoke run before the measurement run would have found harness faults on a VM thrown away, before any measurement; left out for the lean version chosen on 2026-12-09. The self-check stops the session instead.
 
 **New code, and what is reused.**
 
 | Piece | Status |
 |---|---|
-| `bench/scrape/routeloop_test.go` (copied in as `pkg/plugins/gateway/zz_rf_route_loop_test.go`), about 800 lines | New; core module; blank-imports `go.uber.org/automaxprocs` (at `20865462` only `cmd/plugins/main.go:36` does); builds its Server with `NewServerWithOptions`; helper tests include zero allocation on the per-message path |
-| `bench/scrape/routesender`, about 250 lines | New; core module |
-| Fake engine with port close/reopen | Copy of M2's |
+| `bench/scrape/routeloop_test.go` (copied in as `pkg/plugins/gateway/zz_rf_route_loop_test.go`), 2,506 lines with its helper tests | New; core module; blank-imports `go.uber.org/automaxprocs` (at `20865462` only `cmd/plugins/main.go:36` does); builds its Server with `NewServerWithOptions`; helper tests include zero allocation on the per-message path |
+| `bench/scrape/routesender` (copied in as `rf-route-sender/`): `main.go` 678 lines, `clock_linux.go` 22 and `clock_other.go` 21, tests 607 | New; core module |
+| `bench/scrape/routeengine` (copied in as `rf-route-engine/`): `main.go` 393 lines, tests 446 | New; core module (decided on 2026-12-10). It is M2's fake engine with what the off arm needs: one server per pod port, so one port can be closed with its connections; `/close` at a given time and `/open`; per-port response counts; `/stats` with M2's fields and those counts |
 | `bench/scrape/run-route-loop.sh`: scopes, `chrt`, Redis, the stderr file, shuffled order, self-check, re-runs, trap | New, from M2's runner; no log reader |
 | `bootstrap.sh` step `m3`, C checks, cleanup | Added |
 | `harness/routeloop.py`: table, verdicts, upstream sentences, tests | New; committed before the session |
 | M2's `rf*` helpers | Copied unchanged |
 
-**For the implementation.** The sender uses `clock_nanosleep(TIMER_ABSTIME)`, `GOGC=off`, no per-message allocation, and `sudo -n chrt -f -a -p 50` after start, since whether `--scope` takes scheduling settings was not checked. Test stamps go to a pointer-free array sized before the warm-up. The runner reads `cpu.stat`, `schedstat`, `/proc/stat` and Redis `INFO` on CPU 0; `runtime/metrics` and `getrusage` are read in the guard bands. Seeds: round × 10000 + GOMAXPROCS × 1000 + pods + 100000 × case code (0 main, 1 P1, 2 self-check; the self-check is round 1, P1's gate round is round 1).
+**For the implementation.** The sender uses `clock_nanosleep(TIMER_ABSTIME)`, `GOGC=off`, no per-message allocation, and `sudo -n chrt -f -a -p 50` after start, since whether `--scope` takes scheduling settings was not checked. Decided on 2026-12-10: the same `chrt` runs a second time before `RF_READY`, because `chrt -a` sets the threads one by one: a thread cloned during that walk by a thread not yet set would stay `SCHED_OTHER`. K1 checks every thread. Test stamps go to a pointer-free array sized before the warm-up. The runner reads `cpu.stat`, `schedstat`, `/proc/stat` and Redis `INFO` on CPU 0; `runtime/metrics` and `getrusage` are read in the guard bands. Seeds: round × 10000 + GOMAXPROCS × 1000 + pods + 100000 × case code (0 main, 1 P1, 2 self-check; the self-check is round 1, P1's gate round is round 1).
 
 **Checks.** Thresholds fixed here; exit codes as M2.
 
-*Before the build, stop on failure:* C1 cgroup2 at `/sys/fs/cgroup`; C2 `cpu` in `cgroup.controllers`; C3 `sudo -n`, `systemd-run`, `systemctl`, `chrt` work; C4 no `rf-m3-*` unit; C5 `sched_cfs_bandwidth_slice_us` recorded; C6 no ancestor quota; C7 `redis-cli ping` answers.
+*Before the build, stop on failure:* C1 cgroup2 at `/sys/fs/cgroup`; C2 `cpu` in `cgroup.controllers`; C3 `sudo -n`, `systemd-run`, `systemctl`, `chrt` work; C4 no `rf-m3-*` unit; C5 `sched_cfs_bandwidth_slice_us` recorded; C6 no ancestor quota; C7 `redis-cli ping` answers. Decided on 2026-12-10, C6:
+- It is checked at set-up on `system.slice`, and again after V1 on every ancestor of the actual scope.
+- A missing `cpu.max` counts as no quota: on systemd 252, `system.slice` has none until a unit needs the cpu controller.
+- A `cpu.max` that exists must start with `max`.
 
 *Probes, in the self-check, stop on failure:*
 - V1, V2: Q at 100 % and 200 %: right cgroup and `cpu.max`, `cpu.max.burst` 0, automaxprocs setting `GOMAXPROCS` 1 and 2, CPUs `1-3`, uid not 0.
@@ -2203,38 +2213,52 @@ Chosen (lean, 2026-12-09): (f). The earlier proposal took (a). What each piece o
 - V5, recorded only: in V4 at 100 %, run delay grew at least 1 s.
 
 *Per window, stop on failure:*
-- K1: set-up not as specified, from the stderr file's lines before the first decision (klog's and automaxprocs's start-up lines and the test's `RF_SETUP` line, which the test writes to stderr): cgroup, `cpu.max`, `GOMAXPROCS` (`maxprocs: Updating GOMAXPROCS=<n>: determined from CPU quota`); CPUs, uid; `AIBRIX_*` set, strategy; payload sha256, plain encoding; threshold 5.05 s, or the off override; `pod blacklist disabled` (`gateway_blacklist.go:45`, logged only by a Server from `NewServerWithOptions`); `load-balance capacity warm-up disabled` (`load_balance.go:496-502`); `Connected to Redis` (`utils/redis.go:95`) and `Initializing running-requests liveness heartbeat` (`cache_init.go:554`). Also, from the runner rather than the file: sender `SCHED_FIFO` (`chrt -p`); the test's fd 2 (`readlink /proc/<pid>/fd/2`) is `/dev/shm/rf-m3-<window>.log`, and `stat -f -c %T /dev/shm` gives `tmpfs`.
-- K2: after warm-up, a pod lacks a KV record or has one older than 1 s, or a capacity record is positive.
-- K3: not exactly one `RF_ROUTE_LOOP` line.
-- K4: engine or Redis gone, or an on window had a fetch failure.
+- K1: set-up not as specified, from the stderr file's lines before the first decision (klog's and automaxprocs's start-up lines and the test's `RF_SETUP` line, which the test writes to stderr): cgroup, `cpu.max`, `GOMAXPROCS` (`maxprocs: Updating GOMAXPROCS=<n>: determined from CPU quota`); CPUs, uid; `AIBRIX_*` set, strategy; payload sha256, plain encoding; threshold 5.05 s, or the off override; `pod blacklist disabled` (`gateway_blacklist.go:45`, logged only by a Server from `NewServerWithOptions`); `load-balance capacity warm-up disabled` (`load_balance.go:496-502`); `Connected to Redis` (`utils/redis.go:95`) and `Initializing running-requests liveness heartbeat` (`cache_init.go:554`). Also, from the runner rather than the file: sender `SCHED_FIFO` (`chrt -p`); the test's fd 2 (`readlink /proc/<pid>/fd/2`) is `/dev/shm/rf-m3-<window>.log`, and `stat -f -c %T /dev/shm` gives `tmpfs`. Decided on 2026-12-10, K1 also requires:
+  - the whole freshness line, `KV routing freshness threshold=5.05s source=default refresh=50ms fetch_timeout=5s`, or `threshold=10m0s source=env` for the off override;
+  - the start-up lines for `AIBRIX_POD_METRICS_WORKER_COUNT` 10 and `AIBRIX_POD_METRICS_JOB_QUEUE_SIZE` 100;
+  - the sender's hello seed equal to `RF_ROUTE_SEED`;
+  - the engine's close ending within [5.000, 5.100] s of t0.
+- K2: after warm-up, a pod lacks a KV record or has one older than 1 s, or a capacity record is positive. Decided on 2026-12-10: read at t0+4.9 s, with ages on Go's clock (`time.Since` of the record's timestamp); the drain's ages are recorded.
+- K3: not exactly one `RF_ROUTE_LOOP` line. Decided on 2026-12-10: K3 also fires if there is no `RF_READY` within 60 s, or if the test's timeline does not complete.
+- K4: engine or Redis gone, or an on window had a fetch failure. Decided on 2026-12-10: fetch failures and rejections (K10) are gathered at t0+4.9 s and in the drain, so K4 and K10 cover [4.9 s, drain], which contains the window.
 - K5: a scope left after the window.
 - K6: CPU 0 busy more than 0.8 of a core.
 - K7: usage above quota × 1.02, or cgroup usage and `getrusage` differ by more than 5 %.
 - K8: P1's gate failed.
 
 *Per window, void the window (re-run rule applies):*
-- K9: an off window had a successful scrape on M3's ports.
+- K9: an off window had a successful scrape on M3's ports. Decided on 2026-12-10: any response the engine finishes on the window's ports between the first guard read and the drain, counted per port.
 - K10: any off-arm rejection, or a non-`stale` on-arm one; on-arm `stale` rejections are a result.
-- K11: an error or no target, a negative stamp difference, messages lost, or one unfinished after the drain.
-- K12: sender lag p99.9 (nearest rank at any n; S3-L's rule on n applies to verdicts only) above 200 µs, on-arm lag p99 over 20 µs above its round's off windows, or overload (over 5,000 unacknowledged, or one older than 5 s).
+- K11: an error or no target, a negative stamp difference, messages lost, or one unfinished after the drain. Decided on 2026-12-10: also the test's reader still running at the deadline plus 1 s.
+- K12: sender lag p99.9 (nearest rank at any n; S3-L's rule on n applies to verdicts only) above 200 µs, on-arm lag p99 over 20 µs above its round's off windows, or overload (over 5,000 unacknowledged, or one older than 5 s). Decided on 2026-12-10: the cross-window part is read as lag p99(on) − max(off1, off2) > 20 µs, and it is not applied to P1's rounds.
 
-*Recorded only:* steal and other processes' CPU on CPUs 1-3 (kworker and jbd2 included); `Dirty` and `Writeback` from `/proc/meminfo` at t0+7.2 and t0+47.2 s; Redis's run delay per window (`/proc/<redis-pid>/schedstat`, second field), by arm; `prefix_cache_route` lines per decision, by arm; the off arm's own CPU and remaining loop work; decisions over 100 ms service (possible Redis fallback); send gaps; allocations and live heap.
+*Recorded only:* steal and other processes' CPU on CPUs 1-3 (kworker and jbd2 included); `Dirty` and `Writeback` from `/proc/meminfo` at t0+7.2 and t0+47.2 s; Redis's run delay per window (`/proc/<redis-pid>/schedstat`, second field), by arm; `prefix_cache_route` lines per decision, by arm; the off arm's own CPU and remaining loop work; decisions over 100 ms service (possible Redis fallback); send gaps; allocations and live heap. Decided on 2026-12-10: a runner read block that starts or ends outside its guard band is recorded only (`band_a_ok`, `band_b_ok`, shown in the table). It neither stops nor voids the window.
 
 *Trap:* on any exit, stop the engines, Redis and sender; if a stderr file remains, copy its lines before the first decision and its last 200 lines into the raw files, then remove it; stop and reset every `rf-m3-*` scope; re-check C4.
 
-**What is reported.** `results/scrape/m3-20865462/`: raw lines, stamps, `meta.txt` (commit, versions, machine, `cpuidle`, clock source, layout, seeds, orders, verdict-script commit, the klog arrangement), and a script-made table of medians (lowest-highest), verdicts, bands, parts, GC, loop share of target, record ages, CPU, throttling and Redis figures.
+**What is reported.** `results/scrape/m3-20865462/`: raw lines; stamps; `meta.txt`. Decided on 2026-12-10, the stamps:
+- are those of the counted messages only, gzipped, one file per window (`stamps/<window>.csv.gz`), about 45-55 MB in all;
+- are committed with the other result files, so the table can be recomputed from the repository alone. Keeping them only in the run's archive was rejected for that reason.
+
+`meta.txt` holds the commit, versions, machine, `cpuidle`, clock source, layout, seeds, orders, verdict-script commit and the klog arrangement. There is also a script-made table of medians (lowest-highest), verdicts, bands, parts, GC, loop share of target, record ages, CPU, throttling and Redis figures.
 
 **What would go upstream, by outcome.** The script fills these in; the owner edits and posts. Each has a preface: in process, S3-A's decision, loop off by closing the pods' ports, Redis on loopback sharing CPU 0 with the fake engines (its run delay by arm), blacklist and warm-up off, klog as shipped to a file on tmpfs; open loop, 16 a second per pod, send to reply; 5 shuffled rounds of 40 s; `20865462`, n2-standard-8, go1.22.6, the sample uncompressed; a 1 (2) CPU quota, automaxprocs; a lower bound without headers, counting, Envoy or streaming; the log goes to tmpfs, not a container's pipe.
 
 - *O1, effect where the loop does not keep up*: "With the loop scraping {32} pods under a 1-CPU quota, routing decisions had p99 at least {on} ms against {off} ms with its scrapes failing (the pods' ports closed) ({…} rounds, …); each ext_proc message waited {no-op} ms at p99 against {off} ms (reported, not judged). The proposed changes in #3818 would raise scrapes a second and lower record age in this cell, not this latency: here the lever is the CPU limit or the refresh interval (#2569)."
-- *O2, effect where it keeps up*: the on-off figures.
+- *O2, effect where it keeps up*: the on-off figures. Decided on 2026-12-10: a cell whose loop only partly keeps up (S3-J) is grouped with O2, and its draft says "partly keeps up".
 - *O3, no effect resolved*: "Within the hops M3 times, we found no difference in routing latency beyond the noise between two loop-off windows: …, at most {max d} higher in any round. Per-message wait: {…} (reported, not judged)."
+  - Decided on 2026-12-10: this sentence does not fit two cases.
+    - A primary case has on above both off windows in all 5 rounds and median d_r above max aa_r, and fails only q ≥ 1.10. Its difference is then beyond the A/A noise, only below the threshold.
+    - Every judged d_r is negative. "At most {max d} higher" would then print a negative number.
+  - For these, the table's verdict row names the failed condition (for example "no effect resolved (median q_r under 1.10)") and the largest d_r as it is. The O3 draft is still the plain sentence and is not used as it stands. The sentence for such a case is worded only if the case occurs.
 - *O4, effect only in a secondary quantity* (decision p50, decision shares above 1 or 2 ms): the figures, unexplained unless parts, throttling or GC show a cause.
 - *O5, nothing posted* if P1 fails or no primary case is judged; `WORKLOG.md` records it.
 
 **Resting on reading only.** The scheduler and timer claims; that closed ports only back scraping off; no `c.mu` writer with static discovery and the blacklist off; collectors not gathered in a window; throttled time in run delay (V5); kubelet's 100 ms period; the per-pod rate; that klog writes one unbuffered blocking `write(2)` per line (klog v2.130.1 `klog.go:417, 856-888`; go1.22.6 `os/file_unix.go:105-121, 178`); that tmpfs pages see no writeback workers (Linux v6.1 `mm/shmem.c:1362-1372`); how containerd-shim reads a container's pipe, and the cost of a tmpfs write against a pipe write (neither read).
 
-**Details of the implementation.** Beyond what was confirmed on 2026-12-09; each is to be shown to the owner, and any can change without changing the protocol above:
+**Details of the implementation.** These go beyond what was confirmed on 2026-12-09 and what was decided on 2026-12-10, which is marked in place above. They stay open until the owner has confirmed the code (`9c4439f`, `9a5669b`); any can change without changing the protocol above. Two groups are open.
+
+5.18's own details:
 - S3-Q (c): stderr to a file on tmpfs, no reader; K1's check that fd 2 is that file on tmpfs.
 - S3-M (a), which S3-N (b)'s per-round definitions assume.
 - The secondary family: decision p50 and the shares above 1 and 2 ms, 12 tests, at most about 4.9 %.
@@ -2242,9 +2266,30 @@ Chosen (lean, 2026-12-09): (f). The earlier proposal took (a). What each piece o
 - P1's pass rule: an effect at p99 with median d_r of at least 2 ms over its 5 rounds; the gate's 2 ms.
 - The opening self-check's size (4 pods, Q at 1 CPU, three windows of 5 s) and its stop rule (any C, V or K failure, a void included, except K12's p99.9 part).
 - The single-session failure rule: one repeat, a stop in the self-check not counted; a third session on the owner's go-ahead.
-- `sync` at the end of each drain, and `Dirty` and `Writeback` recorded.
-- The check thresholds C1-C7, V1-V5 and K1-K12 as written, carried from the earlier proposal.
+- `sync` at the end of each drain, and `Dirty` and `Writeback` recorded at t0+7.2 and t0+47.2 s. The warm-up's timed `sync` was decided on 2026-12-10 (window timeline, above).
+- The check thresholds C1-C7, V1-V5 and K1-K12 as written, carried from the earlier proposal (the additions marked 2026-12-10 excepted).
 - Redis at `chrt -f 40`: not taken.
+
+What is recorded and how values are computed:
+- The clock: one `CLOCK_MONOTONIC` reading paired with Go's clock per process, then Go's clock with that offset (the pair's gap recorded).
+- `t_recv` and `t_ack` are stamped once per read and shared by every message decoded from that read.
+- The span to the reply ends at routing: the request context is deleted after the reply is queued.
+- `runtime/metrics` values are differences between the two guard reads. The CPU classes are as of the last completed GC. Histogram buckets with infinite bounds are left out.
+- P1's spinner spins 5 ms from its actual wake-up and records its bursts, spin time and latest wake-up. These are recorded only.
+- `harness_heap_bytes`, a lower bound on the harness's own heap, is on each result line.
+- With upstream's sample, load-balance reads every record but never changes the choice (`vllm:kv_cache_usage_perc` 0.9655 against the critical free fraction 0.10, `load_balance.go:215-235`). This is recorded in `meta.txt` and the table, not in the upstream preface.
+- The outcomes' order:
+  - O5 alone if P1 does not pass or no primary case is judged;
+  - otherwise O1 or O2 for each primary effect;
+  - with no primary effect, O4 if any secondary effect, else O3.
+- How the script reads 5.18's definitions:
+  - "max aa_r / base_r" is the maximum over rounds of aa_r / base_r;
+  - S3-L's rule on n applies to all 15 windows of a case;
+  - the harness floor is the largest no-op p50 of a cell's 10 off windows;
+  - the loop's label comes from all 5 on windows;
+  - "mostly service time" means service p99's median d_r above half of decision p99's;
+  - the position check is on decision p99, first against last off window;
+  - the self-check and P1 take their positions from the same `route-order.txt`.
 
 ## 6. Risks
 
