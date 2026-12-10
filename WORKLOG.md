@@ -2,6 +2,24 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-10 — M3's code built and checked offline
+
+The code for the lean M3 of `docs/design.md`, section 5.18, is in the repository: the routing-latency test (`bench/scrape/routeloop_test.go`, copied into an export of the AIBrix commit as `pkg/plugins/gateway/zz_rf_route_loop_test.go`), the sender (`bench/scrape/routesender/`), the fake engine (`bench/scrape/routeengine/`), the runner (`bench/scrape/run-route-loop.sh`), the window order (`bench/scrape/route-order.txt`, seed 20261209), the verdict script (`harness/routeloop.py`), and the `m3` step in `bench/vm/bootstrap.sh`, the bundle and the import. Nothing has run on the rented machine, and no number from M3 exists.
+
+**Checked offline.**
+- Go, in an export of 20865462 with go1.22.6: `go vet` and `go test -c` for linux/amd64 and linux/arm64; the engine's and sender's tests and the test's helper subtests pass on darwin/arm64.
+- Python: the whole suite, 739 passed, 1 skipped.
+- `bench/make-scrape-bundle.sh m3` makes a bundle from the committed files, and its checksums verify.
+- A Debian 12 container with systemd as PID 1 (arm64, privileged, no network) ran the runner's smoke path with the real code: build, unit tests, the CPU-quota scopes at 1 and 2 CPUs with automaxprocs, V4's quota check (about 1.00 and 2.01 cores, throttled in nearly every period), the self-check's three windows, and the engine closing its ports at t0+5.0009 s. Every K check except K10 was provoked once and stopped or voided as designed. No number from the container is a result.
+
+**Found by the container check.**
+- On systemd 252, `system.slice` has no `cpu.max` until a unit needs the cpu controller, so the set-up check that no ancestor has a quota stopped the run. A missing `cpu.max` now counts as no quota.
+- The runner's trap waited without a bound for the test job, which runs under sudo outside the scope; with the test stopped, the trap hung for 9 minutes. It now waits at most 10 s.
+- The helper subtest for the P1 spinner failed in about half the runs because late wake-ups shortened each burst. The spinner now spins 5 ms from its actual wake-up, and records its bursts, spin time and latest wake-up on each result line.
+- In this container, sleeps wake up to 4.3 ms late, so the sender's lag limits (p99.9 200 µs, the cross-window 20 µs) voided P1's gate twice and the run stopped. With those two limits raised in a scratch copy, the full smoke session ran and exited 0. Whether the limits hold on the rented machine is the main open risk; the self-check exercises the cross-window limit.
+
+**Open for decision.** Three outcomes 5.18 does not settle as written: O3's sentence when a primary case passes the round conditions but not the 1.10 threshold (and when every judged difference is negative), an effect in a cell that only partly keeps up, and whether a gate void twice counts as P1's gate failing. The code renders 5.18's text and labels these cases apart.
+
 ## 2026-12-09 — #3818 accepted and claimed
 
 vllm-project/aibrix#3818, read through `gh api` after the filing: open, labels `area/gateway`, `kind/feature`, `RFC` and `triage/accepted`.
