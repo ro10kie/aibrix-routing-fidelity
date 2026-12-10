@@ -1,1 +1,1 @@
-"""Differential harness for the AIBrix gateway's cache and load view."""
+"""Differential harness for the AIBrix gateway's prefix-cache view."""
