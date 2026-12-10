@@ -32,7 +32,7 @@ Schedule: two checkpoints, 2026-11-28 to 12-04 and 12-05 to 12-13. Until 2026-11
 | 1 | 11-28 to 12-04 | AIBrix runs locally; vLLM CPU spike done; harness replays shared-prefix requests and injects restarts; the two candidate defects (section 7) verified or rejected; issues filed for the confirmed ones |
 | 2 | 12-05 to 12-13 | Harness injects event replay and eviction; fixes for accepted issues submitted; validated against real engines on two small GPUs; one or two measured optimisations; routing overhead versus fleet size using mock instances; draft of the blog post |
 
-The order of the fault work in checkpoint 2, and one measurement added to its GPU run, are in section 5.4. Section 5.9 (decided on 2026-12-07) sets the AIBrix commit checkpoint 2 runs on, how each of its items is done and in what order, and what is left narrower than this table says. Sections 5.10 to 5.16 are the protocols of its items and of the partition trigger of the half-open subscription. Section 5.17 (confirmed on 2026-12-09) chooses the path of the optimisation item, the gateway's metric scrape path, and is its protocol.
+The order of the fault work in checkpoint 2, and one measurement added to its GPU run, are in section 5.4. Section 5.9 (decided on 2026-12-07) sets the AIBrix commit checkpoint 2 runs on, how each of its items is done and in what order, and what is left narrower than this table says. Sections 5.10 to 5.16 are the protocols of its items and of the partition trigger of the half-open subscription. Section 5.17 (confirmed on 2026-12-09) chooses the path of the optimisation item, the gateway's metric scrape path, and is its protocol. Section 5.19 (proposed on 2026-12-10) sets how its pull requests are prepared and holds the options for the first one.
 
 ## 3. How the gateway learns engine state
 
@@ -1703,7 +1703,7 @@ Recommendation: (a).
 
 ### 5.17 The optimisation item: the metric scrape path, and its protocol
 
-Status: **confirmed on 2026-12-09: S-A (c) for M1 and (b) for M2 and M4; S-B (b); S-C (b); S-D (a); S-E (c), changed to (b) the same day (amendment E1); S-F (b); amendments E2 and E3, confirmed the same day; amendments E4 and E5, confirmed the same day. M1 run on 2026-12-09 at the pin and at main on the rented machine; M4 captured on the kind cluster the same day, a second time on a quiet laptop under E4; M1 on the captured payload, M2 on both payloads and item 3's estimate the same day** (`results/scrape/m1-table.md`, `results/scrape/m1-payload-load-table.md`, `results/scrape/m4-20865462-2/table.md`, the first in `results/scrape/m4-20865462/table.md`, `results/scrape/m4-20865462-2-estimate/table.md`, `results/scrape/m2-20865462/table.md`, `results/scrape/m2-20865462-payload-load/table.md`, `WORKLOG.md`). Filed upstream as the RFC vllm-project/aibrix#3818 on 2026-12-09; `triage/accepted` the same day (2026-12-10T02:38:24Z) with conditions, and claimed (`WORKLOG.md`); a maintainer agreed on 2026-12-10 to separate pull requests in the order proposed (`WORKLOG.md`, 2026-12-10). No implementation has started. The item "one or two measured optimisations" of section 2. M3 is decided after M2's result, and its protocol is confirmed on its own (section 5.18). M3 was run on 2026-12-10 (`results/scrape/m3-20865462/table.md`).
+Status: **confirmed on 2026-12-09: S-A (c) for M1 and (b) for M2 and M4; S-B (b); S-C (b); S-D (a); S-E (c), changed to (b) the same day (amendment E1); S-F (b); amendments E2 and E3, confirmed the same day; amendments E4 and E5, confirmed the same day. M1 run on 2026-12-09 at the pin and at main on the rented machine; M4 captured on the kind cluster the same day, a second time on a quiet laptop under E4; M1 on the captured payload, M2 on both payloads and item 3's estimate the same day** (`results/scrape/m1-table.md`, `results/scrape/m1-payload-load-table.md`, `results/scrape/m4-20865462-2/table.md`, the first in `results/scrape/m4-20865462/table.md`, `results/scrape/m4-20865462-2-estimate/table.md`, `results/scrape/m2-20865462/table.md`, `results/scrape/m2-20865462-payload-load/table.md`, `WORKLOG.md`). Filed upstream as the RFC vllm-project/aibrix#3818 on 2026-12-09; `triage/accepted` the same day (2026-12-10T02:38:24Z) with conditions, and claimed (`WORKLOG.md`); a maintainer agreed on 2026-12-10 to separate pull requests in the order proposed (`WORKLOG.md`, 2026-12-10). No implementation has started; how the pull requests are prepared, and the options for the first, are in section 5.19. The item "one or two measured optimisations" of section 2. M3 is decided after M2's result, and its protocol is confirmed on its own (section 5.18). M3 was run on 2026-12-10 (`results/scrape/m3-20865462/table.md`).
 
 **The choice of path.** *Decided on 2026-12-09:* the optimisation is looked for on the gateway's metric scrape path, and it gets an issue of its own. The candidates were read at the pin `1d3b1b00` and searched for in upstream's issues and pull requests on 2026-12-09.
 
@@ -2298,6 +2298,154 @@ What is recorded and how values are computed:
   - "mostly service time" means service p99's median d_r above half of decision p99's;
   - the position check is on decision p99, first against last off window;
   - the self-check and P1 take their positions from the same `route-order.txt`.
+
+### 5.19 The pull requests for #3818: how each is prepared, and the first one
+
+Status: **proposed on 2026-12-10, not confirmed. Nothing is built.** The implementation of section 5.17's item, in the four pull requests agreed on vllm-project/aibrix#3818 (`WORKLOG.md`, 2026-12-10). This section sets how each pull request is prepared and holds the options for the first one, P1-A to P1-E, with the particulars of P1-F. Each later pull request gets its options here when its turn comes.
+
+**What was read first.** On 2026-12-10: upstream through `gh api`, the code with `git show` at `20865462` in the fork.
+
+- Upstream main is at `5303a54b`, 15 commits after `20865462`. Under `pkg/metrics` and `pkg/cache` only `pkg/metrics/engine_fetcher.go` and its test changed between the two (#3593). The two files the first change touches, `pkg/metrics/types.go` and `pkg/metrics/custom_metrics.go`, have the same blob at both commits, and so do `go.mod` and `go.sum`. Line numbers below are those of `20865462`.
+- `CONTRIBUTING.md`, the pull-request template and `AGENTS.md` at `5303a54b` are byte-identical to the copies last read.
+- The fork's `main` is at `1d3b1b00`, so it is synced to upstream main before a branch is cut.
+- #3653 is still open (head `96ef681e`). In `custom_metrics.go` it adds an import and two variables, inserts new code directly before `SetHistogramMetric` and directly after `EmitMetricToPrometheus`, and adds lines to `DeleteEngineMetricFromPrometheus`.
+- Two merged upstream pull requests are the pattern for the evidence.
+  - #3455, the last change on this path: tests that compare the new parse with the full parse on the engine payload and on generated inputs, deliberate bugs that those tests catch, main and the branch alternated for the timings.
+  - #3775, a refactor with identical output: a verbatim copy of the old function as the reference, compared by `math.Float64bits`; a test under `-race`; a fuzz target; interleaved rounds at `-cpu=1,2,4`. It reports cluster verification as `not_required`, on a waiver that a maintainer gave in its issue. #3818 has no such waiver.
+
+**The four pull requests.**
+
+| | Change | Where, as the issue names it | Waits for |
+|---|---|---|---|
+| 1 | The bucket bounds parsed once per histogram export | `GetPercentile` (`pkg/metrics/types.go:182`), `histogramCollector.Set` and `EmitMetricToPrometheus` (`custom_metrics.go:361`, `:461`) | Nothing |
+| 2 | The one-engine merge without the copy | `mergeFamilyEngines` (`pkg/metrics/engine_series.go:48`) | Nothing; it shares no file with 1 |
+| 3 | The label cache | `buildMetricLabels`, `orderedGaugeLabelValues` (`custom_metrics.go:535`, `:199`) | #3653: based on it while it is open, rebased onto it if it merges or changes first |
+| 4 | The reuse of unchanged families | `parseFamilies` (`pkg/metrics/family_filter.go:38`) | The other three; it goes last, on its own |
+
+Each pull request refers to the issue as "Part of #3818". A closing keyword in the first one would close the issue at its merge, with three still to come.
+
+**How each pull request is prepared.** One at a time, in the order above.
+
+1. The options for the change are written here, and one of each is chosen.
+2. The change and its tests are built on an export of the base commit (`git archive`), outside the fork, and checked there: the package's tests, the same under `-race`, the fuzz target, `gofmt`, `go vet` and `golangci-lint` at upstream's version.
+3. The change is reviewed line by line before it is committed.
+4. In the fork: `main` is synced to upstream, a branch is cut, the change is applied as a patch and committed once with a sign-off, and the branch is pushed to the fork on GitHub.
+5. The numbers before and after are measured (P1-D), then the live-cluster evidence is produced (P1-E). Each run starts on its own go-ahead.
+6. The pull-request text is drafted from that evidence; the pull request is opened and linked in #3818.
+
+**What one histogram export does today.** By reading at `20865462`.
+
+- `GetHistogramValue` (`pkg/metrics/utils.go:199`) keys each bucket by `fmt.Sprintf("%f", bound)` (`:212`).
+  - The infinite bound's key is `+Inf`. `%f` keeps six decimals, so bounds that print alike share one key, and the later bucket's count replaces the earlier one's.
+  - It is the only code outside tests that builds a `HistogramMetricValue` with buckets (`engine_fetcher.go:867`). `ParseHistogramFromBody` (`utils.go:43`), which keeps the `le` text as the key, has no caller outside tests.
+- `EmitMetricToPrometheus` (`custom_metrics.go:461`) exports a histogram with `SetHistogramMetric` and then calls `GetPercentile` for 50, 90 and 99 (`:481` to `:495`). A percentile that returns an error has its gauge deleted.
+- `GetPercentile` (`types.go:182`), on each call:
+  - the key `+Inf` is the infinite bucket; every other key goes through `strconv.ParseFloat`, and the first key that fails ends the call with that error (`:195` to `:208`);
+  - the buckets are sorted by bound with `sort.Slice` (`:210`);
+  - the total is `Count`, or the largest bucket count where `Count` is missing or smaller (`:215`); a total of 0 is the error "histogram has no observations" (#3290);
+  - then it interpolates inside the first bucket that reaches the target.
+- `histogramCollector.Set` (`custom_metrics.go:361`) trims and parses each key, skips a key that fails and a negative count, and puts the rest into a `map[float64]uint64` (`:366` to `:377`).
+- So one export parses every key four times and sorts the buckets three times.
+- *The two readers do not treat every key alike.* Checked by running `strconv.ParseFloat` on each kind of key, with go1.27.5.
+
+  | Key | `GetPercentile` | `Set` |
+  |---|---|---|
+  | Printed by `%f`, or `+Inf` | Parsed | Parsed, to the same number |
+  | With spaces around it | An error, so no percentile | Trimmed and parsed |
+  | Not a number | An error, so no percentile | That bucket is skipped |
+  | Infinity spelled another way (`Inf`, `+inf`) | A bucket whose bound is infinite, interpolated like a finite one | An infinite bound |
+
+  Keys of the last three kinds cannot come from a scrape. They can come from a caller that builds the value itself: the three functions are exported, and one of upstream's tests passes the key `"1"` (`custom_metrics_test.go:342`).
+- *Where today's result depends on the order in which Go walks the map.* The iteration order of a map is not fixed, and `sort.Slice` is not stable (`sort/slice.go`).
+  - Two keys that parse to the same bound, such as `"1"` and `"1.0"`, or `-0.000000` and `0.000000`: the percentiles and the bucket's count can differ from one call to the next.
+  - A key that parses to NaN: the sort has no single result.
+  - Several keys that do not parse: which error text comes back.
+  - Upstream's sample (21 histogram series, 314 buckets) and the two captured payloads (19 series, 304 buckets each) have no two bounds that print alike under `%f`, and no negative or zero bound. This was checked with an ad-hoc script, not a function of this repository.
+
+**What "unchanged" means for this change.**
+
+- For every histogram value whose result today does not depend on map order:
+  - the three percentiles are the same bit for bit, or the same error;
+  - the stored bucket map, count and sum are the same;
+  - the same gauges are set or deleted, and the series a registry gathers after the export are the same.
+- For the values of the paragraph above, the result is one of those today's code can give.
+- `GetPercentile`, `SetHistogramMetric` and the type of `Buckets` keep their signatures, and the `%f` keys stay, as the triage asked.
+
+**P1-A. Where the one parse lives.**
+
+| Option | For | Against |
+|---|---|---|
+| (a) In the export call. A function inside `pkg/metrics` parses and sorts the buckets once. The three percentiles and the histogram's bucket map are computed from its result. `GetPercentile` keeps its signature and calls the same function | No stored state: nothing to keep in step with `Buckets`, and nothing shared between goroutines. No public type changes. It is the accepted item as worded, once per export | `Set` and `SetHistogramMetric` need an internal variant that takes the parsed buckets, so `custom_metrics.go` changes in more places, and #3653 changes that file too |
+| (b) On the value. `HistogramMetricValue` keeps the parsed buckets in an unexported field, filled on first use | No call site changes | A field is added to a public type, which the triage asked to keep. The cache keeps the scraped value and gives it to readers on other goroutines (`updatePodMetricsFromTypedResultAt`, `pkg/cache/cache_metrics.go:477`), so a field filled on first use needs a lock or a `sync.Once` in every value. `Buckets` is a public map and can change after the first use. Two values with the same buckets stop being equal for `assert.Equal` once one of them has been used |
+| (c) Shared by the three percentiles only; `Set` keeps its own parse | The smallest change: `types.go` and a few lines of the export | Two parses per export, not one. What it leaves in place is small: `Set`'s trimming, parsing and map walk are 0.81 s of the worker's 76.66 s in the line-level profile at `20865462` (`results/scrape/m1-20865462/cpu.list.txt`) |
+
+Recommendation: (a).
+
+*What the change can save, by arithmetic on that profile; not a measurement.* `GetPercentile` holds 5.95 s of the worker's 76.66 s over its three calls per export, and 5.83 s of that is the map walk, the parsing, the growth of the slice and the sort. With one call's worth left, about 3.9 s goes, 5.1 % of the worker's samples. With `Set`'s 0.81 s, (a) can remove about 6 % and (c) about 5 %. The bound is the two functions' share in the issue's table, 10.0 %.
+
+**P1-B. A key that `GetPercentile` cannot parse.** Reached only with a value built by hand (above).
+
+| Option | For | Against |
+|---|---|---|
+| (a) That export takes today's path unchanged: `SetHistogramMetric` as it is, and the three gauges deleted | Identical by construction for these inputs. A few lines | A second path through the export, which no scraped value takes. It needs test cases of its own |
+| (b) One tolerant parse that records, for each key, what each reader would have done with it | One path | More logic than the code it replaces, and harder to show identical |
+| (c) Such a histogram is not exported | The simplest | A change of behaviour: today it is exported without the buckets whose keys fail |
+
+Recommendation: (a).
+
+**P1-C. The evidence that the output is unchanged.**
+
+| Option | For | Against |
+|---|---|---|
+| (a) A verbatim copy of today's `GetPercentile` and of `Set`'s bucket loop in the test file, as the reference, compared with the new code as described under this table | The pattern of #3455 and #3775, which the issue promised. The comparison of gathered series is the condition the triage set | The test file is several times the size of the change |
+| (b) Table cases only | Short | Nothing on inputs nobody thought of, and less than the issue promised |
+| (c) As (a), with the payload scraped from vLLM 0.34 added upstream as test data | A second real payload | A 56 KB file for histograms of the same shape as the sample's |
+
+Recommendation: (a). What (a) compares:
+
+- *Inputs.*
+  - A table of edge cases: no observations; `Count` missing, smaller or larger than the buckets; the percentile falling in `+Inf`; bounds that round alike under `%f`; negative, fractional and NaN counts; each kind of key in the table of readers above.
+  - Every histogram of upstream's sample, converted by `GetHistogramValue`.
+  - Generated values through a Go fuzz target.
+- *Outputs.*
+  - Each percentile by `math.Float64bits`, and errors by their text.
+  - The bucket map the collector stores.
+  - The text of the series a registry gathers after the export. Each case first exports a histogram that sets the three gauges, so that a delete that goes missing shows.
+- *Values whose result depends on map order* are recognised by the test and compared only for error against no error.
+- *Concurrency.* One test exports the same value from several goroutines under `-race`.
+- *Deliberate bugs* are tried by hand, and the pull-request text lists each with the test that fails for it.
+
+**P1-D. The numbers before and after.**
+
+| Option | For | Against |
+|---|---|---|
+| (a) M1's method (section 5.17) on the rented machine, unchanged: upstream's `BenchmarkPodMetricsScrape`, 10 rounds with the two commits interleaved, `-cpu=1,2,4`, `benchstat`, and one 60 s profile per commit. The base is the upstream commit the branch is cut from. The head is the pull request's head commit, which the machine fetches by hash from the fork on GitHub once the branch is pushed | The platform upstream asks for, and the machine of the issue's numbers, where the 95 % interval of a median was 0 to 1 % of it (`results/scrape/m1-table.md`). What is measured is the commit the pull request carries. The profile shows the two functions' shares after the change | `bench/vm/bootstrap.sh` fetches from the upstream URL only, and its commits are constants: it gains a second URL and takes the two hashes as arguments. The branch is on GitHub, in the fork, before the numbers exist |
+| (b) As (a), with the head made on the machine: the base export with the change applied as a patch from the bundle | Numbers before anything is pushed | What is measured is not a commit, and has to be shown equal to the head commit afterwards |
+| (c) The laptop | No machine | `darwin/arm64`, where upstream asks for `linux/amd64`, and where the benchmark's profile could not be read (section 5.17, amendment E1) |
+
+Recommendation: (a).
+
+**P1-E. The live-cluster evidence.** The pull-request template asks external contributors for it when a change affects runtime behaviour, and to keep the pull request in draft until it is there.
+
+| Option | For | Against |
+|---|---|---|
+| (a) Run it on the kind cluster with the vLLM CPU engines (section 5.7's setup), with the gateway built from the base commit and then from the head commit. While the engines are idle after the same requests their histograms do not change, so the histogram series and the three percentile gauges that each gateway exports on its own `/metrics` can be compared line by line. The protocol is written and confirmed before the run | The evidence the template asks for, on the path the change touches, with the series compared and not only present | Two gateway images and a cluster session |
+| (b) Ask in #3818 for the waiver #3775 had, and report `not_required` | No cluster work | The answer may be no, or late, while the cluster exists here. Tests in one process cannot show that a deployed gateway exports the series |
+| (c) As (a), with the deferred check of M3's result on a live gateway (`WORKLOG.md`, 2026-12-10) in the same session | One cluster session for both | The M3 check is a measurement with a protocol of its own, and it would hold up the first pull request |
+
+Recommendation: (a). The M3 check stays deferred; it can follow once this pull request's own evidence is in.
+
+**P1-F. The base, the branch and the references.** Particulars, confirmed with the options.
+
+- *Base.* Upstream main at the commit the fork is synced to, `5303a54b` or later. The change is built on an export of that commit.
+- *Branch.* `<name>/patch-parse-bucket-bounds-once`, by the pattern in `CONTRIBUTING.md`.
+- *Lines #3653 changes.* The change leaves alone the import block of `custom_metrics.go`, the first lines of `SetHistogramMetric` and the end of `EmitMetricToPrometheus`, so that either pull request can merge first without a conflict. This is checked by applying both diffs to one export, in both orders.
+- *Title prefix.* `[Misc]`, as #3455 on the same path, or `[Feat]`, as #3775. Chosen when the text is drafted.
+
+**Not covered.**
+
+- The options for pull requests 2 to 4.
+- `GetHistogramValue` and its `%f` keys (5.3 % of the worker's CPU samples in the issue's table): they stay. Float keys for `Buckets` would remove them and change a public type; #3818 names that as an alternative it does not take.
 
 ## 6. Risks
 

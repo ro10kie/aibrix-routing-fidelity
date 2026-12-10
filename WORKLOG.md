@@ -2,6 +2,42 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-10 — #3818: how the pull requests are prepared, and options for the first one
+
+Proposed in `docs/design.md`, section 5.19. Not confirmed, and nothing is built.
+
+**Read first** (upstream through `gh api`; the code with `git show` at `20865462` in the fork).
+
+- Upstream main is at `5303a54b`, 15 commits after `20865462`. On the scrape path only `pkg/metrics/engine_fetcher.go` and its test changed (#3593). `pkg/metrics/types.go`, `custom_metrics.go`, `go.mod` and `go.sum` have the same blobs at both commits.
+- `CONTRIBUTING.md`, the pull-request template and `AGENTS.md` are unchanged.
+- #3653 is still open. The places it changes in `custom_metrics.go` are listed in 5.19, and the first change is to stay clear of them.
+- #3455 and #3775 are the pattern for the evidence. #3775 had a maintainer's waiver for cluster verification; #3818 has none.
+
+**What the reading of the histogram export found.**
+
+- One export parses every bucket key four times and sorts the buckets three times (5.17, item 1).
+- `GetPercentile` and `histogramCollector.Set` do not treat every key alike. They differ on keys with spaces around them, keys that are not numbers, and infinity spelled other than `+Inf`. A scrape produces none of these, since `GetHistogramValue` is the only code outside tests that builds a histogram value with buckets. But the functions are exported, and one of upstream's tests passes the key `"1"`.
+- Today's result depends on the order in which Go walks the map for two keys that parse to the same bound, for a NaN bound, and for several keys that do not parse. An ad-hoc script found no two bounds that print alike under `%f` in upstream's sample (21 histogram series, 314 buckets) or in the two captured payloads (19 series, 304 buckets each).
+- So 5.19 defines "unchanged" per input: identical where today's result is fixed by the input, and one of today's possible results elsewhere.
+
+**Options proposed** (5.19).
+
+- P1-A, where the one parse lives: in the export call (recommended), on the value, or shared by the percentiles only.
+- P1-B, a key the percentile code cannot parse: that export takes today's path (recommended).
+- P1-C, the evidence: a verbatim copy of today's code as the reference, edge cases, the sample's histograms, a fuzz target, the gathered series, and a test under `-race` (recommended).
+- P1-D, the numbers: M1's method on the rented machine, the base commit against the pull request's head commit (recommended).
+- P1-E, the live-cluster evidence: the gateway built from the base and from the head on the kind cluster, their exported series compared (recommended).
+- P1-F, the particulars: base, branch name, "Part of #3818", the lines of #3653 to leave alone.
+
+**An estimate, by arithmetic on M1's line-level profile; not a measurement.** The first change can remove about 6 % of the worker's CPU samples, of the 10.0 % that the two functions hold (`results/scrape/m1-20865462/cpu.list.txt`).
+
+**Not verified.**
+
+- Whether the comparison of P1-E can be made line by line on the cluster as described. Its protocol is still to write.
+- #3824, #3741 and #3473, which touch neighbouring files, were not read beyond their file lists.
+
+**Next.** The options are chosen; then the change is built on an export of the base commit.
+
 ## 2026-12-10 — The question narrowed to the cache view; the load view and two GPU items leave the project
 
 Three items that the entries below record as deferred are settled. This entry replaces their "to be done later".
