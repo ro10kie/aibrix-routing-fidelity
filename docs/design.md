@@ -2301,14 +2301,14 @@ What is recorded and how values are computed:
 
 ### 5.19 The pull requests for #3818: how each is prepared, and the first one
 
-Status: **confirmed on 2026-12-10: P1-A (a), P1-B (a), P1-C (a), P1-D (a), P1-E (a), and the particulars of P1-F. Nothing is built.** The implementation of section 5.17's item, in the four pull requests agreed on vllm-project/aibrix#3818 (`WORKLOG.md`, 2026-12-10). This section sets how each pull request is prepared and holds the options for the first one, P1-A to P1-E, with the particulars of P1-F. Each later pull request gets its options here when its turn comes.
+Status: **confirmed on 2026-12-10: P1-A (a), P1-B (a), P1-C (a), P1-D (a), P1-E (a), and the particulars of P1-F. The first change and its tests are built on an export of `5303a54b` and checked there (`WORKLOG.md`, 2026-12-10); they are not committed in the fork, and P1-D and P1-E have not run.** The implementation of section 5.17's item, in the four pull requests agreed on vllm-project/aibrix#3818 (`WORKLOG.md`, 2026-12-10). This section sets how each pull request is prepared and holds the options for the first one, P1-A to P1-E, with the particulars of P1-F. Each later pull request gets its options here when its turn comes.
 
 **What was read first.** On 2026-12-10: upstream through `gh api`, the code with `git show` at `20865462` in the fork.
 
 - Upstream main is at `5303a54b`, 15 commits after `20865462`. Under `pkg/metrics` and `pkg/cache` only `pkg/metrics/engine_fetcher.go` and its test changed between the two (#3593). The two files the first change touches, `pkg/metrics/types.go` and `pkg/metrics/custom_metrics.go`, have the same blob at both commits, and so do `go.mod` and `go.sum`. Line numbers below are those of `20865462`.
 - `CONTRIBUTING.md`, the pull-request template and `AGENTS.md` at `5303a54b` are byte-identical to the copies last read.
 - The fork's `main` is at `1d3b1b00`, so it is synced to upstream main before a branch is cut.
-- #3653 is still open (head `96ef681e`). In `custom_metrics.go` it adds an import and two variables, inserts new code directly before `SetHistogramMetric` and directly after `EmitMetricToPrometheus`, and adds lines to `DeleteEngineMetricFromPrometheus`.
+- #3653 is still open (head `96ef681e`). In `custom_metrics.go` it adds an import, rewrites the `var` block (two variables are added, and `gofmt` realigns the rest), inserts new code directly before `SetHistogramMetric` and directly after `EmitMetricToPrometheus`, and adds lines to `DeleteEngineMetricFromPrometheus`.
 - Two merged upstream pull requests are the pattern for the evidence.
   - #3455, the last change on this path: tests that compare the new parse with the full parse on the engine payload and on generated inputs, deliberate bugs that those tests catch, main and the branch alternated for the timings.
   - #3775, a refactor with identical output: a verbatim copy of the old function as the reference, compared by `math.Float64bits`; a test under `-race`; a fuzz target; interleaved rounds at `-cpu=1,2,4`. It reports cluster verification as `not_required`, on a waiver that a maintainer gave in its issue. #3818 has no such waiver.
@@ -2345,12 +2345,13 @@ Each pull request refers to the issue as "Part of #3818". A closing keyword in t
   - the total is `Count`, or the largest bucket count where `Count` is missing or smaller (`:215`); a total of 0 is the error "histogram has no observations" (#3290);
   - then it interpolates inside the first bucket that reaches the target.
 - `histogramCollector.Set` (`custom_metrics.go:361`) trims and parses each key, skips a key that fails and a negative count, and puts the rest into a `map[float64]uint64` (`:366` to `:377`).
-- So one export parses every key four times and sorts the buckets three times.
+- So one export parses every key but `+Inf` four times and sorts the buckets three times. `GetPercentile` matches `+Inf` as text, so that key is parsed once, by `Set`.
 - *The two readers do not treat every key alike.* Checked by running `strconv.ParseFloat` on each kind of key, with go1.27.5.
 
   | Key | `GetPercentile` | `Set` |
   |---|---|---|
-  | Printed by `%f`, or `+Inf` | Parsed | Parsed, to the same number |
+  | Printed by `%f` | Parsed | Parsed, to the same number |
+  | `+Inf` | Matched as text: the infinite bucket | Parsed, to an infinite bound |
   | With spaces around it | An error, so no percentile | Trimmed and parsed |
   | Not a number | An error, so no percentile | That bucket is skipped |
   | Infinity spelled another way (`Inf`, `+inf`) | A bucket whose bound is infinite, interpolated like a finite one | An infinite bound |
@@ -2369,6 +2370,8 @@ Each pull request refers to the issue as "Part of #3818". A closing keyword in t
   - the stored bucket map, count and sum are the same;
   - the same gauges are set or deleted, and the series a registry gathers after the export are the same.
 - For the values of the paragraph above, the result is one of those today's code can give.
+  - This rests on how the change is made: today's parse and sort run once, unchanged, and all four readers use that one result.
+  - The tests check part of it: error against no error, an error text that one of the keys gives, and each stored count being the count of a key with that bound. They do not compare a percentile whose value depends on map order.
 - `GetPercentile`, `SetHistogramMetric` and the type of `Buckets` keep their signatures, and the `%f` keys stay, as the triage asked.
 
 **P1-A. Where the one parse lives.**
@@ -2411,7 +2414,7 @@ Recommendation: (a). What (a) compares:
   - Each percentile by `math.Float64bits`, and errors by their text.
   - The bucket map the collector stores.
   - The text of the series a registry gathers after the export. Each case first exports a histogram that sets the three gauges, so that a delete that goes missing shows.
-- *Values whose result depends on map order* are recognised by the test and compared only for error against no error.
+- *Values whose result depends on map order* are recognised by the test, and each edge case states which parts depend on it. For them the test compares error against no error, and requires an error text that one of the keys gives and stored counts that are each the count of a key with that bound.
 - *Concurrency.* One test exports the same value from several goroutines under `-race`.
 - *Deliberate bugs* are tried by hand, and the pull-request text lists each with the test that fails for it.
 
@@ -2439,7 +2442,7 @@ Recommendation: (a). The M3 check stays deferred; it can follow once this pull r
 
 - *Base.* Upstream main at the commit the fork is synced to, `5303a54b` or later. The change is built on an export of that commit.
 - *Branch.* `<name>/patch-parse-bucket-bounds-once`, by the pattern in `CONTRIBUTING.md`.
-- *Lines #3653 changes.* The change leaves alone the import block of `custom_metrics.go`, the first lines of `SetHistogramMetric` and the end of `EmitMetricToPrometheus`, so that either pull request can merge first without a conflict. This is checked by applying both diffs to one export, in both orders.
+- *Lines #3653 changes.* The change leaves alone the import block of `custom_metrics.go`, the first lines of `SetHistogramMetric` and the end of `EmitMetricToPrometheus`, so that either pull request can merge first without a conflict. This is checked by applying both diffs to one export, in both orders. *Checked on 2026-12-10* against #3653 at `96ef681e`: both orders apply and give identical trees, and a 3-way merge of the file has no conflict. Applied one after the other, the hunks report line offsets, which is expected while both add code to the same file. The `var` block is not touched.
 - *Title prefix.* `[Misc]`, as #3455 on the same path, or `[Feat]`, as #3775. Chosen when the text is drafted.
 
 **Not covered.**

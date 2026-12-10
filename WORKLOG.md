@@ -2,6 +2,45 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-10 — #3818, first change: built on an export and checked
+
+The first change of `docs/design.md`, section 5.19, the bucket bounds parsed once per histogram export, is built with its tests on an export of upstream main `5303a54b`. It exists as a patch outside the fork: `runs/pr3818-1/pr1.patch`, 780 lines, sha256 `c464b9f06e0b8b2c5c5fc3914162ccf6fea9316cf08b1662c534efe262f52043` (`runs/` is not committed). Nothing is committed in the fork, and nothing is posted.
+
+**The change.** `pkg/metrics/types.go` +36 −15, `pkg/metrics/custom_metrics.go` +51 −3, and a new test file, `pkg/metrics/histogram_export_test.go`, 606 lines.
+
+- `GetPercentile` is split in two: `parseHistogramBuckets` is its map walk and sort, and `histogramPercentile` is its interpolation. `GetPercentile` calls one after the other, so it returns what it returned before.
+- `EmitMetricToPrometheus` calls `parseHistogramBuckets` once per histogram, stores the histogram from the parsed buckets (`setParsed`) and computes the three percentiles from them.
+- A value with a key that the parse rejects takes today's path: `SetHistogramMetric` as it is, and the three gauges deleted (P1-B (a)).
+- No exported name or signature changes: `go doc -all ./pkg/metrics` prints the same before and after. No import changes; `go.mod` and `go.sum` are unchanged.
+
+**The tests.**
+
+- The reference is a verbatim copy of `GetPercentile`, `SetHistogramMetric` and `histogramCollector.Set` at `5303a54b`. A line-by-line comparison with the base shows one differing line, the call that is renamed to reach the copy.
+- The new code is compared with it on 43 edge cases, on the 21 histogram series of upstream's sample, and through a fuzz target with 7 seeds. What is compared: each percentile bit for bit, errors by their text, the stored buckets, and the text of the series a registry gathers after a first export that sets the three gauges.
+- One test exports the same value from several goroutines while the registry is gathered, for `-race`.
+- Values whose result today depends on map order are recognised, and each edge case states which parts depend on it. For them the tests check error against no error, an error text that one of the keys gives, and that each stored count is the count of a key with that bound. A percentile whose value depends on map order is not compared.
+
+**Checks.** Run on the tree the change was built in, and again on a second export of the base with the patch applied; go1.22.6, `darwin/arm64`.
+
+- `gofmt -l`, `go vet` and the build report nothing. `git apply --whitespace=error-all` accepts the patch.
+- The tests of `./pkg/metrics/...` and `./pkg/cache/...` pass, plain and under `-race`. The new tests pass 30 times in a row, and 10 times under `-race`. The tests of `pkg/metrics` also pass built for `darwin/amd64` and run under Rosetta.
+- Fuzzing found no failure in the change: 180 s and 1,403,655 executions on the first tree, 90 s and 826,749 executions on the second. An earlier run had found a defect in a test helper, which rejected a NaN count that `Set` stores; the helper was corrected.
+- `golangci-lint` v2.13.1 on the whole repository, in Docker on `linux/arm64`: 0 issues on either tree. The licence check passes.
+- Deliberate bugs, each applied alone and run against the package's tests: 21 of 22 fail the tests, and all 11 of a second, separate set do. The one that passes cannot change the output: the export ignoring the parse error when it computes a percentile, where an empty list of buckets gives an error anyway.
+- #3653 at `96ef681e`: the two diffs apply to one export in both orders and give identical trees; a 3-way merge of `custom_metrics.go` has no conflict; the combined tree passes the tests of the two packages, plain and under `-race`.
+
+**Found on the way.**
+
+- The first version of the tests let five deliberate bugs pass: two wrong ways of taking the largest bucket count when `Count` is missing, a largest count that starts from the lowest bucket, one that a NaN count poisons, and the branch for an empty bucket removed. Edge cases were added for them, and in the final run each of the five fails the tests.
+- Section 5.19 was corrected in five places: its status; what the tests show for values that depend on map order; the `+Inf` key, which `GetPercentile` matches as text and so does not parse; what #3653 does to the `var` block; and the result of the check against #3653.
+
+**Not verified.**
+
+- Nothing ran on `linux/amd64`: the tests ran on `darwin`, the lint on `linux/arm64`. Where a NaN or out-of-range count is converted with `uint64(...)` the result differs by platform; old and new code use the same expression on the same value.
+- No benchmark beyond a smoke of a few seconds, and no live-cluster run (P1-D and P1-E).
+
+**Next.** The change is read line by line and committed in the fork; then the numbers (P1-D) and the live-cluster evidence (P1-E).
+
 ## 2026-12-10 — #3818: the first pull request's options chosen
 
 The options of `docs/design.md`, section 5.19, are chosen: (a) for each of P1-A to P1-E, with the particulars of P1-F.
