@@ -4,7 +4,7 @@
 # bench/make-scrape-bundle.sh makes, and run on a GCP n2-standard-8 VM
 # (Debian 12, x86_64, --threads-per-core=1).
 #
-# - `bootstrap.sh m1` (or m2, or session) starts a run detached from the SSH
+# - `bootstrap.sh m1` (or m2, m3, or session) starts a run detached from the SSH
 #   session, so a dropped window does not stop it, and follows its log. Each
 #   run gets its own directory, /opt/scrape-bench/runs/<UTC stamp>-<m>, and
 #   runs from a copy of the bundle there, so re-extracting the upload cannot
@@ -15,7 +15,10 @@
 #   Go 1.22.6 with its sha256 checked), fetches AIBrix at the fixed commits
 #   from the public repository, and calls the measurement's runner:
 #   - m1: bench/run-scrape-bench.sh;
-#   - m2: bench/scrape/run-scrape-loop.sh.
+#   - m2: bench/scrape/run-scrape-loop.sh;
+#   - m3: bench/scrape/run-route-loop.sh (docs/design.md 5.18), which also
+#     needs redis-server (installed here) and passwordless sudo for
+#     systemd-run, systemctl and chrt. M3 runs alone: a session cannot hold it.
 # - A session bundle (BUNDLE says "measurements: session") lists several
 #   steps, one "step: <m> <payload path or none>" line each. The child does
 #   the checks, the installs, the fetch and the reading of the identity
@@ -30,7 +33,7 @@
 #   masking this run's own paths and names in a copy (mask_own_text), writes
 #   STATUS and SHA256SUMS, and packs one archive into /opt/scrape-bench/out:
 #   - rf-scrape-<m>[-<payload>]-<stamp>.tar.gz when the run and the scan
-#     passed (<m> is m1, m2 or session);
+#     passed (<m> is m1, m2, m3 or session);
 #   - the same name ending in -FAILED.tar.gz otherwise.
 #   The archive is written under a ".partial-" name and renamed at the very
 #   end, so a half-written archive never carries a final name.
@@ -49,7 +52,7 @@
 # failed; 3 fewer than 2,000 CPU samples under the focus (from the M1
 # runner). Runner settings such as M1_ORDER pass through the environment.
 #
-# Usage: bash rf-scrape-bundle/bench/vm/bootstrap.sh m1|m2|session|status
+# Usage: bash rf-scrape-bundle/bench/vm/bootstrap.sh m1|m2|m3|session|status
 set -euo pipefail
 
 # Constants (docs/design.md 5.17 and its amendment E1).
@@ -73,7 +76,12 @@ OWN_NAMES=(
   bench/run-scrape-bench.sh bench/scrape/run-scrape-loop.sh bench/make-scrape-bundle.sh
   bench/vm/bootstrap.sh bench/vm/common.sh bench/scrape/loop_test.go
   bench/scrape/fakeengine/main.go bench/scrape/fakeengine/main_test.go
+  bench/scrape/run-route-loop.sh bench/scrape/routeloop_test.go bench/scrape/route-order.txt
+  bench/scrape/routesender/main.go bench/scrape/routesender/clock_linux.go
+  bench/scrape/routesender/clock_other.go bench/scrape/routesender/main_test.go
+  bench/scrape/routeengine/main.go bench/scrape/routeengine/main_test.go
   run-scrape-bench.sh run-scrape-loop.sh make-scrape-bundle.sh bootstrap.sh common.sh
+  run-route-loop.sh routeloop_test.go route-order.txt clock_linux.go clock_other.go
   rf-scrape-bundle.tar.gz rf-scrape-bundle-session.tar.gz rf-scrape-bundle rf-scrape-result
 )
 # Debian's background package jobs, stopped before the run (stop_apt_units).
@@ -88,9 +96,11 @@ IDLE_LAST_MIN=3    # how long that wait took last time
 M1_PAYLOAD_MIN=3   # M1 on a payload at main only
 M2_MIN=22          # M2's cases (12 cases x 5 rounds x about 21 s)
 M2_BUILD_MIN=2     # M2's build and pre-checks
+M3_MIN=87          # M3 (5.18): the self-check 5, the idle wait up to 10, 75 windows 65, re-runs 7
+M3_BUILD_MIN=15    # M3's packages, checks, build and helper tests: with SETUP_MIN, 5.18's set-up of 20
 
 # State of one run, set by run_child (and by the tests).
-M=""             # m1, m2 or session
+M=""             # m1, m2, m3 or session
 RUN=""           # the run directory
 STAGE=""         # the directory that is packed: $RUN/rf-scrape-result
 B=""             # the bundle copy the child runs from
@@ -100,7 +110,7 @@ STOP_REASON=""
 HARNESS_COMMIT=""
 PAYLOAD=""       # the payload's repository path, or empty
 COMMITS=""       # the AIBrix commits of this run, separated by spaces
-STEPS=()         # the steps, "<m> <payload path or none>" each; one for m1 or m2
+STEPS=()         # the steps, "<m> <payload path or none>" each; one for m1, m2 or m3
 STEP_INDEX=0     # the session step that runs now (1, 2, ...); 0 before the first
 M2_ENCODING=""   # a session's "m2 encoding:" (gzip or plain); empty otherwise
 APT_STOP="not tried"  # what stop_apt_units did; the "apt units:" line of machine.txt
@@ -112,7 +122,7 @@ ID_VALUE=()
 IDS_LOADED=0
 
 usage() {
-  echo "usage: bootstrap.sh m1|m2|session|status" >&2
+  echo "usage: bootstrap.sh m1|m2|m3|session|status" >&2
   exit 2
 }
 
@@ -285,7 +295,8 @@ step_commits() {
 #   m1 <payload>   M1 on the bundle's payload, at main
 #   m2 none        M2 on upstream's sample
 #   m2 <payload>   M2 on the bundle's payload
-# Any m2 step needs the engine encoding from BUNDLE ("m2 encoding:").
+# Any m2 step needs the engine encoding from BUNDLE ("m2 encoding:"). M3 is
+# never a step (code design D21): it runs alone, as bootstrap.sh m3.
 check_session_steps() {
   local s seen="|" has_m2=0
   [ -n "$PAYLOAD" ] || stop 2 "this session bundle names no payload"
@@ -457,7 +468,7 @@ skipped_kinds() {
 
 # What mask_own_text masks, as one line for STATUS and the identity check.
 masked_list() {
-  echo "$RF and every path under it; ${OWN_NAMES[*]}; rf-scrape-m1|m2|session[-<payload>]-<stamp>[-FAILED].tar.gz"
+  echo "$RF and every path under it; ${OWN_NAMES[*]}; rf-scrape-m1|m2|m3|session[-<payload>]-<stamp>[-FAILED].tar.gz"
 }
 
 # mask_own_text <file> [profile]: prints the file with this run's own text
@@ -484,11 +495,12 @@ masked_list() {
 #      path there need not be followed by a separator, so "up to the first
 #      non-path character" could run on into the next string and hide it.
 #      Only the test binaries' own paths are masked (a fixed pattern: run
-#      stamp, m1|m2 with work/, or session with work-<n>/, commit), then $RF
-#      itself, so that the rest of any other path stays searched.
+#      stamp, m1|m2 with work/, or session with work-<n>/, commit; or m3's
+#      three binaries under work/m3/bin/), then $RF itself, so that the rest
+#      of any other path stays searched.
 # 2. OWN_NAMES: the bundle's file names and paths, as whole tokens.
 # 3. The archive names that finish() gives (rf-scrape-m1-<stamp>.tar.gz,
-#    rf-scrape-session-<payload>-<stamp>.tar.gz ...).
+#    rf-scrape-m3-<stamp>.tar.gz, rf-scrape-session-<payload>-<stamp>.tar.gz ...).
 # Everything else stays, so every identity kind is still searched in it: a
 # personal user or instance name elsewhere is still found, and so is
 # "scrape-bench" where the machine itself wrote it (for example a host name
@@ -551,7 +563,7 @@ mask_own_text() {
 
     # 1. The work directory and the paths under it.
     if ($t =~ /\0/) {
-      $t =~ s{\Q$rf\E/runs/[0-9]{8}T[0-9]{6}Z-(?:m[12]/work|session/work-[0-9]+)/(?:bin/cache-[0-9a-f]{8}\.test|m2/bin/(?:cache\.test|fake-engine))}{#}g;
+      $t =~ s{\Q$rf\E/runs/[0-9]{8}T[0-9]{6}Z-(?:(?:m[12]/work|session/work-[0-9]+)/(?:bin/cache-[0-9a-f]{8}\.test|m2/bin/(?:cache\.test|fake-engine))|m3/work/m3/bin/(?:gateway\.test|route-sender|route-engine))}{#}g;
       $t =~ s{\Q$rf\E$end}{#}g;
     } else {
       # A part ".." would climb out of $RF, so the masked path stops before it.
@@ -563,7 +575,7 @@ mask_own_text() {
     my $alt = join("|", map { quotemeta } @names);
     $t =~ s{$start(?:$alt)$end}{#}g;
     # 3. The archive names. The optional part is the payload file name.
-    $t =~ s{${start}rf-scrape-(?:m[12]|session)(?:-[A-Za-z0-9._-]+?)?-[0-9]{8}T[0-9]{6}Z(?:-FAILED)?\.tar\.gz$end}{#}g;
+    $t =~ s{${start}rf-scrape-(?:m[123]|session)(?:-[A-Za-z0-9._-]+?)?-[0-9]{8}T[0-9]{6}Z(?:-FAILED)?\.tar\.gz$end}{#}g;
     print $t;
   ' "$@"
 }
@@ -575,7 +587,8 @@ mask_own_text() {
 # and the IPs as fixed strings.
 # The search reads a copy in SCAN_DIR, never the file itself: a *.pprof is
 # decompressed first (its content is gzipped) and read as its string table,
-# and every file goes through mask_own_text. The files that are packed stay
+# a *.csv.gz (M3's stamps) is decompressed and read as text, and every file
+# goes through mask_own_text. The files that are packed stay
 # as they are.
 # grep always reads a file, never a pipe: in a pipe under pipefail, an early
 # exit of grep can kill the writer and turn a hit into an error.
@@ -596,6 +609,14 @@ privacy_scan() {
           return 2
         fi
         kind=profile
+        ;;
+      *.csv.gz)
+        src="$scan/unzipped"
+        if ! gzip -dc "$f" > "$src"; then
+          echo "ERROR reading $f"
+          return 2
+        fi
+        kind=""
         ;;
       *) kind="" ;;
     esac
@@ -951,6 +972,11 @@ install_packages() {
   command -v curl > /dev/null || pkgs="$pkgs curl"
   [ -e /etc/ssl/certs/ca-certificates.crt ] || pkgs="$pkgs ca-certificates"
   command -v pgrep > /dev/null || pkgs="$pkgs procps"
+  # M3 runs its own Redis (docs/design.md 5.18, S3-P (b)); the package also
+  # brings redis-cli. Its version is recorded in tools.txt.
+  if [ "$M" = m3 ]; then
+    command -v redis-server > /dev/null || pkgs="$pkgs redis-server"
+  fi
   if [ -n "$pkgs" ]; then
     sudo -n true 2> /dev/null || stop 2 "installing$pkgs needs passwordless sudo"
     apt_update
@@ -959,10 +985,11 @@ install_packages() {
     sudo -n env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 \
       install -y --no-install-recommends $pkgs || stop 1 "apt-get install failed"
   else
-    echo "git, curl, ca-certificates and pgrep are present"
+    echo "the packages this run needs are present"
   fi
   v="$(curl --version)"
   { git --version; echo "${v%%$'\n'*}"; } > "$STAGE/tools.txt"
+  [ "$M" != m3 ] || redis-server --version >> "$STAGE/tools.txt"
 }
 
 # Records the machine (machine.txt, lscpu.txt) and reads the identity strings.
@@ -1061,7 +1088,17 @@ run_runner() {
   case "$m" in
     m1) runner="$B/bench/run-scrape-bench.sh" ;;
     m2) runner="$B/bench/scrape/run-scrape-loop.sh" ;;
+    m3) runner="$B/bench/scrape/run-route-loop.sh" ;;
   esac
+  # M3 takes no payload: it serves upstream's sample from its export.
+  if [ "$m" = m3 ]; then
+    AIBRIX="$RF/aibrix.git" COMMITS="$commits" OUT_PARENT="$STAGE" WORK="$work" \
+      HARNESS_COMMIT="$HARNESS_COMMIT" \
+      MACHINE_FILE="$STAGE/machine.txt" LSCPU_FILE="$STAGE/lscpu.txt" RF_COMMON="$B/bench/vm/common.sh" \
+      IDENTITY_CHECK="$B/bench/vm/bootstrap.sh" \
+      bash "$runner"
+    return
+  fi
   # In a subshell, so that the export below reaches this runner only.
   (
     # The M2 runner reads its engine encoding from M2_ENGINE_ENCODING. A
@@ -1119,7 +1156,7 @@ run_session_steps() {
 run_child() {
   M="$1"
   RUN="$2"
-  case "$M" in m1 | m2 | session) ;; *) usage ;; esac
+  case "$M" in m1 | m2 | m3 | session) ;; *) usage ;; esac
   [ -d "$RUN" ] || usage
   export LC_ALL=C
   echo "$$" > "$RUN/pid"
@@ -1152,6 +1189,7 @@ run_child() {
     run_session_steps
   else
     step "run-$M"
+    [ "$M" != m3 ] || echo "M3, into m3-${MAIN:0:8}: about $M3_BUILD_MIN min of packages, checks, build and helper tests and $M3_MIN min of probes, windows and re-runs, including an idle wait of up to $IDLE_MAX_MIN min (5.18: the session at most about 1 h 50, about 1 h 40 if the machine is idle at once)"
     run_measurement
   fi
   step done
@@ -1301,7 +1339,7 @@ finish() {
 
 main() {
   case "${1:-}" in
-    m1 | m2 | session)
+    m1 | m2 | m3 | session)
       [ "$#" = 1 ] || usage
       start "$1"
       ;;

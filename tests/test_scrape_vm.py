@@ -192,7 +192,7 @@ def test_maker_refuses_an_untracked_listed_file(repo):
 
 
 def test_maker_refuses_an_unknown_measurement(repo):
-    res = make(repo, "m3")
+    res = make(repo, "m4")
     assert res.returncode == 2
     assert "usage" in res.stderr
 
@@ -296,7 +296,7 @@ def test_maker_session_needs_the_encoding_exactly_with_an_m2_step(repo, args, me
 
 
 @pytest.mark.parametrize("steps,message", [
-    ("m1-payload m3-sample", "unknown step: m3-sample"),
+    ("m1-payload m4-sample", "unknown step: m4-sample"),
     ("m1-sample", "unknown step: m1-sample"),   # M1 on the sample is the single m1 bundle
     ("m2-sample m2-sample", "step m2-sample is listed twice"),
     ("", "a session needs at least one step"),
@@ -688,13 +688,13 @@ def test_mask_own_text_masks_only_our_literals(tmp_path):
             "in /opt/scrape-bench.\n"                  # a sentence's dot is not part of the name
             "/opt/scrape-bench-alice /opt/scrape-bench.us x/opt/scrape-benchy\n"  # not our names
             "bench/run-scrape-bench.sh rf-scrape-bundle/bench/vm/bootstrap.sh bootstrap.sh2 xcommon.sh\n"
-            f"rf-scrape-bundle.tar.gz .partial-rf-scrape-m2-{STAMP}.tar.gz rf-scrape-m3-{STAMP}.tar.gz\n")
+            f"rf-scrape-bundle.tar.gz .partial-rf-scrape-m2-{STAMP}.tar.gz rf-scrape-m4-{STAMP}.tar.gz\n")
     assert mask(tmp_path, text.encode()).decode() == (
         "a #: b\n"
         "in #.\n"
         "/opt/scrape-bench-alice /opt/scrape-bench.us x/opt/scrape-benchy\n"
         "# #/# bootstrap.sh2 xcommon.sh\n"
-        f"# .partial-# rf-scrape-m3-{STAMP}.tar.gz\n")
+        f"# .partial-# rf-scrape-m4-{STAMP}.tar.gz\n")
 
 
 def test_mask_own_text_stops_a_path_before_a_part_that_leaves_rf(tmp_path):
@@ -1483,3 +1483,605 @@ def test_session_encoding_defaults_to_plain(repo):
     res = make(repo, "session", PAYLOAD)
     assert res.returncode == 0, res.stderr
     assert "m2 encoding: plain" in res.stdout
+
+
+# ------------------------------------------------------------------- M3 (5.18)
+#
+# bench/scrape/run-route-loop.sh is sourced for its helpers (its main runs only
+# when it is executed), and run on fabricated inputs that it must refuse
+# before it makes anything. Nothing here starts systemd, sudo, Redis or Go:
+# those run only on the VM and in the laptop container's smoke.
+
+RUNNER_M3 = ROOT / "bench" / "scrape" / "run-route-loop.sh"
+M3_FILES = [
+    "bench/vm/bootstrap.sh",
+    "bench/vm/common.sh",
+    "bench/scrape/run-route-loop.sh",
+    "bench/scrape/routeloop_test.go",
+    "bench/scrape/routesender/main.go",
+    "bench/scrape/routesender/clock_linux.go",
+    "bench/scrape/routesender/clock_other.go",
+    "bench/scrape/routesender/main_test.go",
+    "bench/scrape/routeengine/main.go",
+    "bench/scrape/routeengine/main_test.go",
+    "bench/scrape/route-order.txt",
+]
+VERDICT = "harness/routeloop.py"
+# I10 of the code design: raw-runner.jsonl's keys, in order.
+I10_RUNNER_FIELDS = [
+    "window", "arm", "t0_real_ns", "k1_done_rel_ns",
+    "a_start_rel_ns", "a_end_rel_ns", "b_start_rel_ns", "b_end_rel_ns",
+    "band_a_ok", "band_b_ok",
+    "mem_a_rel_ns", "dirty_kb_a", "writeback_kb_a",
+    "mem_b_rel_ns", "dirty_kb_b", "writeback_kb_b",
+    "scope_usage_usec", "scope_nr_periods", "scope_nr_throttled", "scope_throttled_usec",
+    "test_run_delay_ns", "clk_tck",
+    "cpu0_busy_ticks", "cpu0_total_ticks", "cpu123_busy_ticks", "cpu123_steal_ticks",
+    "redis_cpu_user_s", "redis_cpu_sys_s", "redis_commands", "redis_run_delay_ns",
+    "closed_at_rel_ns", "prefix_cache_route_lines", "other_stderr_lines", "sync_ns", "warmup_sync_ns",
+]
+# I8: K1's start-up texts for 1 CPU, on and off arms.
+I8_TEXTS = [
+    "maxprocs: Updating GOMAXPROCS=1: determined from CPU quota",
+    "KV routing freshness threshold=5.05s source=default refresh=50ms fetch_timeout=5s",
+    "set AIBRIX_POD_METRICS_WORKER_COUNT: 10, using default value",
+    "set AIBRIX_POD_METRICS_JOB_QUEUE_SIZE: 100, using default value",
+    "set AIBRIX_LOAD_BALANCE_CAPACITY_WARMUP: 0, load-balance capacity warm-up disabled",
+    "Connected to Redis: PONG",
+    "Initializing running-requests liveness heartbeat",
+    '"pod blacklist disabled; set AIBRIX_POD_BLACKLIST_ENABLED=true to enable" env="AIBRIX_POD_BLACKLIST_ENABLED"',
+]
+I8_FRESH_OFF = "KV routing freshness threshold=10m0s source=env refresh=50ms fetch_timeout=5s"
+# I8: the keys of RF_SETUP, in order.
+I8_SETUP_KEYS = ("window case round cpus pods arm position seed hello_seed count_s cgroup cpu_max cpu_max_burst "
+                 "gomaxprocs num_cpu cpus_allowed uid euid aibrix_env strategy stale_threshold_ms payload_sha256 "
+                 "payload_encoding payload_model prompt_pool_sha256 prompts redis blacklist_enabled klog "
+                 "stderr_path clock_pair_gap_ns go listen").split()
+# I2: the session order's lines, without their positions.
+ORDER_KEYS = (["selfcheck 1 1 4", "p1 1 1 16"]
+              + [f"main {r} {c} {p}" for r in range(1, 6) for c, p in ((1, 16), (1, 32), (2, 32), (2, 64))]
+              + [f"p1 {r} 1 16" for r in range(2, 6)])
+
+
+def order_text(positions=None):
+    """A route-order.txt as harness/routeloop.py writes it, with made-up positions."""
+    positions = positions or [i % 3 + 1 for i in range(len(ORDER_KEYS))]
+    return "# order seed 20261209\n" + "".join(f"{k} {p}\n" for k, p in zip(ORDER_KEYS, positions))
+
+
+def runner(script, **env):
+    """A bash script with run-route-loop.sh sourced (its main does not run)."""
+    full_env = {**os.environ, "RUNNER": str(RUNNER_M3), **{k: str(v) for k, v in env.items()}}
+    return subprocess.run(["bash", "-c", 'source "$RUNNER"\n' + script], env=full_env,
+                          capture_output=True, text=True, timeout=60)
+
+
+def runner_list(name):
+    res = runner(f'printf "%s\\n" "${{{name}[@]}}"')
+    assert res.returncode == 0, res.stderr
+    return res.stdout.splitlines()
+
+
+def test_the_three_scripts_parse():
+    for script in (RUNNER_M3, BOOT, MAKER):
+        res = subprocess.run(["bash", "-n", str(script)], capture_output=True, text=True)
+        assert res.returncode == 0, f"{script.name}: {res.stderr}"
+
+
+# --- the bundle maker -----------------------------------------------------------
+
+@pytest.fixture
+def repo_m3(repo):
+    """The repo fixture plus M3's files and the verdict script, committed."""
+    r, env = repo
+    for f in M3_FILES[2:] + [VERDICT]:
+        p = r / f
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(f"# fake content of {f}\n")
+    git(r, "add", "-A", env=env)
+    git(r, "commit", "-q", "-m", "m3 files", env=env)
+    return r, env
+
+
+def test_maker_m3_has_exactly_its_files_and_records_the_verdict_script(repo_m3):
+    res = make(repo_m3, "m3")
+    assert res.returncode == 0, res.stderr
+    out = bundle_path(repo_m3)
+    assert set(members(out)) == expected_names(M3_FILES)  # the verdict script is not bundled
+    sums = read_member(out, f"{PREFIX}/SHA256SUMS").decode()
+    assert [ln.split("  ", 1)[1] for ln in sums.splitlines()] == M3_FILES
+    commit = git(repo_m3[0], "rev-parse", "HEAD", env=repo_m3[1])
+    verdict_sha = hashlib.sha256((repo_m3[0] / VERDICT).read_bytes()).hexdigest()
+    assert read_member(out, f"{PREFIX}/BUNDLE").decode() == (
+        f"bundle: rf-scrape\nrepository commit: {commit}\nmeasurements: m3\npayload: none\n"
+        f"verdict script: {VERDICT} {verdict_sha}\n")
+    lines = res.stdout.splitlines()
+    assert ("gcloud compute ssh scrape-bench --zone=us-central1-a --command='rm -rf rf-scrape-bundle && "
+            "tar -xzf rf-scrape-bundle.tar.gz && bash rf-scrape-bundle/bench/vm/bootstrap.sh m3'") in lines
+    assert any(ln.startswith("M3, into m3-20865462") for ln in lines)
+
+
+def test_maker_m3_refuses_a_payload(repo_m3):
+    res = make(repo_m3, "m3", PAYLOAD)
+    assert res.returncode == 2
+    assert "m3 takes no payload" in res.stderr and "usage" in res.stderr
+    assert not bundle_path(repo_m3).exists()
+
+
+def test_maker_m3_refuses_a_changed_or_untracked_verdict_script(repo_m3):
+    (repo_m3[0] / VERDICT).write_text("# changed\n")
+    res = make(repo_m3, "m3")
+    assert res.returncode == 2
+    assert f"{VERDICT} is not tracked or has uncommitted changes" in res.stderr
+    git(repo_m3[0], "rm", "-q", "--cached", VERDICT, env=repo_m3[1])
+    git(repo_m3[0], "commit", "-q", "-m", "untrack", env=repo_m3[1])
+    res = make(repo_m3, "m3")
+    assert res.returncode == 2
+    assert f"{VERDICT} is not tracked" in res.stderr
+    assert not bundle_path(repo_m3).exists()
+
+
+def test_maker_m3_refuses_an_uncommitted_runner(repo_m3):
+    (repo_m3[0] / "bench/scrape/route-order.txt").write_text("changed\n")
+    res = make(repo_m3, "m3")
+    assert res.returncode == 2
+    assert "uncommitted changes" in res.stderr
+
+
+def test_a_session_cannot_hold_m3(repo_m3):
+    # D21: M3 runs alone, in the maker and on the machine.
+    res = make(repo_m3, "session", PAYLOAD, "--steps", "m1-payload m3")
+    assert res.returncode == 2
+    assert "M3 is not a session step" in res.stderr
+    b = repo_m3[0] / "b"
+    b.mkdir()
+    (b / "BUNDLE").write_text("step: m3 none\n")
+    res = sh(f'B="{b}"; PAYLOAD={PAYLOAD}; M2_ENCODING=plain\nrc=0; (check_session_steps) || rc=$?; echo "rc=$rc"')
+    assert res.stdout.strip() == "rc=2"
+    assert "unknown step: m3 none" in res.stderr
+
+
+# --- bootstrap ------------------------------------------------------------------
+
+def test_the_m3_run_step_passes_every_input_and_no_payload(tmp_path):
+    b = tmp_path / "bundle"
+    fake = b / "bench" / "scrape" / "run-route-loop.sh"
+    fake.parent.mkdir(parents=True)
+    fake.write_text("env | sort\n")
+    script = ('M=m3; B="$BDIR"; RF="$RFDIR"; RUN="$RF/run"; STAGE="$RUN/rf-scrape-result"; '
+              'HARNESS_COMMIT=abc; PAYLOAD=""; COMMITS="c1"; run_measurement')
+    r = sh(script, BDIR=b, RFDIR=tmp_path / "rf")
+    assert r.returncode == 0, r.stderr
+    env = dict(line.split("=", 1) for line in r.stdout.splitlines() if "=" in line)
+    line = next(ln.strip() for ln in RUNNER_M3.read_text().splitlines() if ln.strip().startswith("for v in AIBRIX "))
+    required = set(line.split(" in ", 1)[1].split(";", 1)[0].split())
+    for name in required | {"MACHINE_FILE", "LSCPU_FILE", "IDENTITY_CHECK"}:
+        assert env.get(name), name
+    assert "PAYLOAD" not in env and "PAYLOAD_NAME" not in env
+    assert env["COMMITS"] == "c1" and env["HARNESS_COMMIT"] == "abc"
+    assert env["OUT_PARENT"] == str(tmp_path / "rf" / "run" / "rf-scrape-result")
+    assert env["WORK"] == str(tmp_path / "rf" / "run" / "work")
+    assert env["IDENTITY_CHECK"] == f"{b}/bench/vm/bootstrap.sh"
+
+
+def test_the_m3_run_step_passes_the_runners_exit_code(tmp_path):
+    b = tmp_path / "bundle"
+    fake = b / "bench" / "scrape" / "run-route-loop.sh"
+    fake.parent.mkdir(parents=True)
+    fake.write_text("exit 2\n")
+    r = sh('B="$BDIR"; RF="$T"; STAGE="$T"; rc=0; run_runner m3 "" c1 "$T/work" "" || rc=$?; echo "rc=$rc"',
+           BDIR=b, T=tmp_path)
+    assert r.stdout.strip() == "rc=2"
+
+
+@pytest.mark.skipif(shutil.which("redis-server") is not None, reason="redis-server is installed here")
+def test_install_packages_adds_redis_server_for_m3_only(tmp_path):
+    # sudo is a stand-in that logs its arguments and "installs" redis-server.
+    script = ('STAGE="$T"; LOG="$T/sudo.log"; : > "$LOG"\n'
+              'sudo() { echo "$*" >> "$LOG"; redis-server() { echo "Redis server v=7.0.15 sha=00000000:0"; }; }\n'
+              'apt_update() { :; }\n'
+              'M=m3; install_packages > /dev/null; echo "m3: $(tail -n 1 "$LOG")"; tail -n 1 "$T/tools.txt"\n'
+              ': > "$LOG"; unset -f redis-server\n'
+              'M=m2; install_packages > /dev/null; echo "m2: $(tail -n 1 "$LOG")"; tail -n 1 "$T/tools.txt"\n')
+    res = sh(script, T=tmp_path)
+    assert res.returncode == 0, res.stderr
+    m3, tools3, m2, tools2 = res.stdout.splitlines()
+    assert m3.startswith("m3: -n env DEBIAN_FRONTEND=noninteractive apt-get") and m3.endswith(" redis-server")
+    assert tools3 == "Redis server v=7.0.15 sha=00000000:0"
+    assert "redis-server" not in m2 and "Redis" not in tools2
+
+
+def test_mask_own_text_masks_m3s_names_paths_and_archives(tmp_path):
+    names = ("bench/scrape/run-route-loop.sh run-route-loop.sh bench/scrape/routeloop_test.go routeloop_test.go "
+             "bench/scrape/route-order.txt route-order.txt bench/scrape/routesender/clock_linux.go clock_other.go "
+             "bench/scrape/routeengine/main_test.go\n")
+    assert mask(tmp_path, names.encode()).decode() == "# # # # # # # # #\n"
+    text = (f"rf-scrape-m3-{STAMP}.tar.gz rf-scrape-m3-{STAMP}-FAILED.tar.gz rf-scrape-m4-{STAMP}.tar.gz "
+            f"/opt/scrape-bench/runs/{STAMP}-m3/work/m3/bin/gateway.test\n")
+    assert mask(tmp_path, text.encode()).decode() == f"# # rf-scrape-m4-{STAMP}.tar.gz #\n"
+    binary = b"\x00".join(f"/opt/scrape-bench/runs/{STAMP}-m3/work/m3/bin/{n}".encode()
+                          for n in ("gateway.test", "route-sender", "route-engine"))
+    assert mask(tmp_path, b"\x00" + binary + b"2S\x00/opt/scrape-bench/x\x00") == b"\x00#\x00#\x00#2S\x00#/x\x00"
+    res = sh("masked_list")
+    assert "rf-scrape-m1|m2|m3|session" in res.stdout and "run-route-loop.sh" in res.stdout
+
+
+def test_privacy_scan_reads_stamps_decompressed(tmp_path):
+    (tmp_path / "stamps").mkdir()
+    (tmp_path / "stamps" / "a.csv.gz").write_bytes(gzip.compress(f"id,kind\n0,{SECRET}\n".encode()))
+    (tmp_path / "stamps" / "b.csv.gz").write_bytes(gzip.compress(b"id,kind\n0,1\n"))
+    (tmp_path / "stamps" / "bad.csv.gz").write_bytes(b"not gzip")
+    res = sh(f'add_identity user word {SECRET}\nSCAN_DIR="$T/scan"; cd "$T"\n'
+             'rc=0; privacy_scan stamps/a.csv.gz stamps/b.csv.gz || rc=$?; echo "rc=$rc"\n'
+             'rc=0; privacy_scan stamps/b.csv.gz || rc=$?; echo "rc=$rc"\n'
+             'rc=0; privacy_scan stamps/bad.csv.gz 2> /dev/null || rc=$?; echo "rc=$rc"\n', T=tmp_path)
+    assert res.returncode == 0, res.stderr
+    assert res.stdout.splitlines() == ["FOUND user in stamps/a.csv.gz", "rc=1", "rc=0",
+                                       "ERROR reading stamps/bad.csv.gz", "rc=2"]
+
+
+# --- the runner: inputs ------------------------------------------------------------
+
+@pytest.fixture
+def runner_copy(tmp_path):
+    """The runner in a bundle-shaped directory, with an order file and BUNDLE."""
+    b = tmp_path / "b"
+    (b / "bench" / "scrape").mkdir(parents=True)
+    shutil.copy(RUNNER_M3, b / "bench" / "scrape" / "run-route-loop.sh")
+    (b / "bench" / "scrape" / "route-order.txt").write_text(order_text())
+    (b / "BUNDLE").write_text(f"bundle: rf-scrape\nmeasurements: m3\nverdict script: {VERDICT} {'a' * 64}\n")
+    return b
+
+
+GOOD_INPUTS = {"AIBRIX": "/nonexistent/aibrix.git", "COMMITS": "20865462417ca930ba112fea19ce46ed590b743e",
+               "HARNESS_COMMIT": "b" * 40, "RF_COMMON": "/nonexistent/common.sh",
+               "MACHINE_FILE": "/nonexistent/machine.txt", "LSCPU_FILE": "/nonexistent/lscpu.txt"}
+
+
+def run_runner(tmp_path, b, **change):
+    env = {"PATH": os.environ["PATH"], "HOME": str(tmp_path), **GOOD_INPUTS,
+           "OUT_PARENT": str(tmp_path / "out"), "WORK": str(tmp_path / "work")}
+    env.update(change)
+    env = {k: v for k, v in env.items() if v is not None}
+    return subprocess.run(["bash", str(b / "bench" / "scrape" / "run-route-loop.sh")], env=env,
+                          capture_output=True, text=True, timeout=60)
+
+
+@pytest.mark.parametrize("change,message", [
+    ({"AIBRIX": None}, "AIBRIX is not set"),
+    ({"WORK": ""}, "WORK is not set"),
+    ({"MACHINE_FILE": None}, "MACHINE_FILE and LSCPU_FILE are not set"),
+    ({"COMMITS": "a" * 40 + " " + "b" * 40}, "COMMITS must name one commit for M3"),
+    ({"COMMITS": "2086546"}, "COMMITS must be a full 40-character hash"),
+    ({"COMMITS": "c" * 40}, "M3 runs at main"),
+    ({"SMOKE": "2"}, "SMOKE must be 0 or 1"),
+    ({"SMOKE": "1", "CELLS": "3:4"}, "CELLS: '3:4' is not"),
+    ({"SMOKE": "1", "CELLS": "1:65"}, "CELLS: '1:65' is not"),
+    ({"SMOKE": "1", "CELLS": "1:4 1:4 1:4 1:4 1:4"}, "CELLS must name 1 to 4 cells"),
+    ({"SMOKE": "1", "ROUNDS": "6"}, "ROUNDS must be 1-5"),
+    ({"SMOKE": "1", "P1_ROUNDS": "0"}, "P1_ROUNDS must be 1-5"),
+    ({"SMOKE": "1", "COUNT_S": "41"}, "COUNT_S must be 1-40"),
+], ids=lambda x: x if isinstance(x, str) else None)
+def test_the_runner_refuses_bad_inputs_before_any_work(tmp_path, runner_copy, change, message):
+    res = run_runner(tmp_path, runner_copy, **change)
+    assert res.returncode == 2, res.stderr
+    assert message in res.stderr
+    assert not (tmp_path / "out").exists() and not (tmp_path / "work").exists()
+
+
+@pytest.mark.parametrize("edit,message", [
+    (lambda b: (b / "BUNDLE").write_text("bundle: rf-scrape\n"), "BUNDLE has no 'verdict script"),
+    (lambda b: (b / "bench/scrape/route-order.txt").unlink(), "the order file route-order.txt is missing"),
+    (lambda b: (b / "bench/scrape/route-order.txt").write_text(order_text().replace("# order seed 20261209", "# x")),
+     "does not start with '# order seed 20261209'"),
+    # Line 15 of the file is the 14th order line, "main 3 2 64 <position>".
+    (lambda b: (b / "bench/scrape/route-order.txt").write_text(order_text().replace("main 3 2 64 ", "main 3 2 32 ")),
+     "order file line 15 is 'main 3 2 32 2', expected 'main 3 2 64 <1-3>'"),
+    (lambda b: (b / "bench/scrape/route-order.txt").write_text(order_text([1] * 25 + [4])),
+     "order file line 27 is 'p1 5 1 16 4'"),
+    (lambda b: (b / "bench/scrape/route-order.txt").write_text(order_text() + "main 6 1 16 1\n"),
+     "the order file has 27 lines, expected 26"),
+])
+def test_the_runner_refuses_a_bad_order_file_or_bundle(tmp_path, runner_copy, edit, message):
+    edit(runner_copy)
+    res = run_runner(tmp_path, runner_copy)
+    assert res.returncode == 2, res.stderr
+    assert message in res.stderr
+    assert not (tmp_path / "out").exists()
+
+
+@pytest.mark.skipif(os.uname().sysname != "Darwin", reason="past the inputs the runner checks the machine")
+@pytest.mark.parametrize("smoke,message", [("0", "outside a smoke this runs on linux/amd64 only"),
+                                           ("1", "a smoke runs on Linux only")])
+def test_the_runner_with_good_inputs_stops_on_macos_before_any_work(tmp_path, runner_copy, smoke, message):
+    res = run_runner(tmp_path, runner_copy, SMOKE=smoke)
+    assert res.returncode == 2
+    assert message in res.stderr
+    assert not (tmp_path / "out").exists() and not (tmp_path / "work").exists()
+
+
+# --- the runner: its plan and its integer rules --------------------------------
+
+def plan(tmp_path, **env):
+    (tmp_path / "order.txt").write_text(order_text())
+    res = runner('SMOKE="${SMOKE:-0}"; COUNT_S="${COUNT_S:-40}"\nread_order "$T/order.txt"\nmake_plan\n'
+                 'printf "%s\\n" "${PLAN[@]}"', T=tmp_path, **env)
+    assert res.returncode == 0, res.stderr
+    return res.stdout.splitlines()
+
+
+def test_the_plan_follows_the_order_file(tmp_path):
+    lines = plan(tmp_path)
+    positions = [i % 3 + 1 for i in range(len(ORDER_KEYS))]
+    count = [5] + [40] * (len(ORDER_KEYS) - 1)
+    assert lines == [f"{k} {p} {c}" for k, p, c in zip(ORDER_KEYS, positions, count)]
+
+
+def test_a_smokes_plan_takes_the_main_lines_positions(tmp_path):
+    lines = plan(tmp_path, SMOKE=1, CELLS="1:4 2:8", ROUNDS=2, P1_ROUNDS=2, COUNT_S=5)
+    pos = {k: i % 3 + 1 for i, k in enumerate(ORDER_KEYS)}
+    assert lines == [
+        f"selfcheck 1 1 4 {pos['selfcheck 1 1 4']} 5",
+        f"p1 1 1 16 {pos['p1 1 1 16']} 5",
+        # The j-th smoke cell of round r takes the j-th main line's position.
+        f"main 1 1 4 {pos['main 1 1 16']} 5", f"main 1 2 8 {pos['main 1 1 32']} 5",
+        f"main 2 1 4 {pos['main 2 1 16']} 5", f"main 2 2 8 {pos['main 2 1 32']} 5",
+        f"p1 2 1 16 {pos['p1 2 1 16']} 5",
+    ]
+
+
+def test_seeds_arms_and_ids():
+    res = runner('cell_seed selfcheck 1 1 4; cell_seed p1 1 1 16; cell_seed p1 3 1 16; cell_seed main 5 2 64\n'
+                 'for k in 1 2 3; do window_arm main 2 "$k"; window_arm p1 3 "$k"; done')
+    assert res.stdout.split() == ["211004", "111016", "131016", "52064",
+                                  "off", "off", "on", "off", "off", "p1"]
+
+
+@pytest.mark.parametrize("call,ok", [
+    ("k6_stops 81 100", True), ("k6_stops 80 100", False), ("k6_stops 0 100", False),
+    # The cross-window K12: on minus the larger off, more than 20 µs.
+    ("k12x_voids 30001 10000 5000", True), ("k12x_voids 30000 10000 5000", False),
+    ("k12x_voids 30001 5000 10000", True), ("k12x_voids 100 5000 10000", False),
+    # P1's gate: 2·p1 − off1 − off2 ≥ 4000000.
+    ("gate_passes 3000000 1000000 1000000", True), ("gate_passes 2999999 1000000 1000000", False),
+    ("gate_passes 2000000 0 0", True), ("gate_passes 100 3000000 3000000", False),
+    # V4's bounds, in ten-thousandths of a core, and its throttled share.
+    ("cores_within 0.9500 9500 10500", True), ("cores_within 1.0500 9500 10500", True),
+    ("cores_within 0.9499 9500 10500", False), ("cores_within 2.0501 19500 20500", False),
+    ("throttled_enough 30 27", True), ("throttled_enough 30 26", False), ("throttled_enough 0 0", False),
+])
+def test_the_runners_integer_rules(call, ok):
+    res = runner(f'if {call}; then echo yes; else echo no; fi')
+    assert res.stdout.strip() == ("yes" if ok else "no"), res.stderr
+
+
+def test_the_gates_d1_and_the_band_flags():
+    res = runner('gate_2d1 3000000 1000000 1000001; gate_2d1 1000000 1000000 1000001; gate_2d1 0 0 0\n'
+                 'band_ok 7000000000 7200000000 7000 7200; band_ok 6999999999 7100000000 7000 7200\n'
+                 'band_ok 7050000000 7200000001 7000 7200; band_ok 47200000000 47400000000 47200 47400')
+    # The gate line's d1_ns is 2 d_1 = 2·p1 − off1 − off2, an exact integer.
+    assert res.stdout.split() == ["3999999", "-1", "0", "true", "false", "false", "true"]
+
+
+def test_c6_takes_no_cpu_max_as_no_quota(tmp_path):
+    # Without the cpu controller a cgroup has no cpu.max, so no quota applies.
+    for name, text in (("none", None), ("max", "max 100000\n"), ("quota", "100000 100000\n")):
+        (tmp_path / name).mkdir()
+        if text is not None:
+            (tmp_path / name / "cpu.max").write_text(text)
+    res = runner(f'for d in none max quota; do if no_quota "{tmp_path}/$d"; then echo yes; else echo no; fi; done')
+    assert res.stdout.split() == ["yes", "yes", "no"], res.stderr
+
+
+def test_redis_cpu_seconds_and_deltas():
+    res = runner('micros_of 0.123456 a; micros_of 12.5 b; micros_of 3 c; echo "$a $b $c"\n'
+                 'fmt_micros 1500000; fmt_micros 7; fmt_micros -1; delta 10 4; delta -1 4; delta 10 -1')
+    assert res.stdout.split() == ["123456", "12500000", "3000000", "1.500000", "0.000007", "-1.0",
+                                  "6", "-1", "-1"]
+
+
+# --- the runner: I8, I10 and I13 --------------------------------------------------
+
+def test_the_runners_k1_texts_are_i8s():
+    res = runner("k1_texts 1 on; k1_texts 2 p1")
+    lines = res.stdout.splitlines()
+    assert lines[:8] == I8_TEXTS
+    assert lines[8:] == [I8_TEXTS[0].replace("=1:", "=2:"), I8_FRESH_OFF] + I8_TEXTS[2:]
+
+
+def test_the_runners_setup_keys_and_runner_fields_are_i8s_and_i10s():
+    assert runner_list("SETUP_KEYS") == I8_SETUP_KEYS
+    assert runner_list("RUNNER_FIELDS") == I10_RUNNER_FIELDS
+
+
+def test_runner_fields_equal_harness_routeloops():
+    # I13: green only once harness/routeloop.py (work package D) is in place.
+    try:
+        from harness import routeloop
+    except ImportError:
+        pytest.skip("harness/routeloop.py is not there yet (I13 holds after integration)")
+    fields = [f if isinstance(f, str) else f[0] for f in routeloop.RUNNER_FIELDS]
+    assert runner_list("RUNNER_FIELDS") == fields
+
+
+def test_the_runner_json_has_every_field_in_order():
+    import json
+    setters = "".join(f"R_{f}={i}; " for i, f in enumerate(I10_RUNNER_FIELDS))
+    res = runner(setters + 'R_window=main-r1-c1-p16-w2; R_arm=on; R_band_a_ok=true; R_redis_cpu_user_s=0.000100\n'
+                 'runner_json')
+    assert res.returncode == 0, res.stderr
+    obj = json.loads(res.stdout)
+    assert list(obj) == I10_RUNNER_FIELDS
+    assert obj["window"] == "main-r1-c1-p16-w2" and obj["arm"] == "on" and obj["band_a_ok"] is True
+    assert obj["redis_cpu_user_s"] == 0.0001 and obj["warmup_sync_ns"] == len(I10_RUNNER_FIELDS) - 1
+
+
+def klog(text):
+    return f"I1209 21:25:48.740298   87905 file.go:70] {text}"
+
+
+def test_k1_finds_each_start_up_text_before_rf_setup_only(tmp_path):
+    good = ["2026/12/09 21:25:48 " + I8_TEXTS[0]] + [klog(t) for t in I8_TEXTS[1:]]
+    f = tmp_path / "startup.txt"
+    f.write_text("\n".join(["W1209 21:25:48.694460   87905 util.go:102] noise"] + good + ["RF_SETUP window=x"]) + "\n")
+    res = runner('k1_missing "$F" 1 on && echo none-missing', F=f)
+    assert res.stdout.strip() == "none-missing", res.stdout + res.stderr
+    # The off arm's freshness text and 2 CPUs' automaxprocs line are missing
+    # here; a text after RF_SETUP does not count; a text without its header
+    # does not count either.
+    f.write_text("\n".join(good[:5] + ["RF_SETUP window=x", klog(I8_TEXTS[5])] + [I8_TEXTS[6]]) + "\n")
+    res = runner('k1_missing "$F" 2 off || echo "rc=1"', F=f)
+    assert res.stdout.splitlines() == [I8_TEXTS[0].replace("=1:", "=2:"), I8_FRESH_OFF] + I8_TEXTS[5:] + ["rc=1"]
+
+
+def test_parse_kv_needs_the_exact_keys_in_order():
+    res = runner('parse_kv X k2 k4 <<< "k2=ok k4=stop"; echo "$X_k2 $X_k4"\n'
+                 'parse_kv X k2 k4 <<< "k4=ok k2=ok" || true\n'
+                 'parse_kv X k2 k4 <<< "k2=ok" || true\n'
+                 'parse_kv X aibrix_env <<< "aibrix_env=A=1,B=2"; echo "$X_aibrix_env"')
+    assert res.stdout.splitlines() == ["ok stop", "field 1 is 'k4', expected 'k2'", "1 fields, expected 2", "A=1,B=2"]
+
+
+def test_the_window_line_has_i10s_form(tmp_path):
+    res = runner('OUT="$T"; ID=main-r1-c2-p64-w3; W_ARM=off; W_REASONS=""\n'
+                 'for k in "${K_NAMES[@]}"; do printf -v "W$k" "%s" ok; done\n'
+                 'wvoid K9 "test: x"; wvoid K11 "sender: k11 void"; window_line "$(window_result)"\n'
+                 'W_REASONS=""; WK9=ok; WK11=ok; window_line "$(window_result)"', T=tmp_path)
+    assert res.returncode == 0, res.stderr
+    assert (tmp_path / "checks.txt").read_text().splitlines() == [
+        "window main-r1-c2-p64-w3 arm=off K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=void K10=ok K11=void "
+        "K12=ok result=void reason=K9: test: x; K11: sender: k11 void",
+        "window main-r1-c2-p64-w3 arm=off K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok "
+        "K12=ok result=ok reason=none",
+    ]
+    # A stop: the checks it left unevaluated are written -.
+    res = runner('OUT="$T"; ID=p1-r1-c1-p16-w1-rerun; W_ARM=p1; W_REASONS=""\n'
+                 'for k in "${K_NAMES[@]}"; do printf -v "W$k" "%s" -; done; WK1=ok; WK3=ok\n'
+                 '(wstop K2 "test: {}") 2> /dev/null || echo "rc=$?"', T=tmp_path)
+    assert res.stdout.strip() == "rc=1"
+    assert (tmp_path / "checks.txt").read_text().splitlines()[-1] == (
+        "window p1-r1-c1-p16-w1-rerun arm=p1 K1=ok K2=stop K3=ok K4=- K5=- K6=- K7=- K9=- K10=- K11=- "
+        "K12=- result=stop reason=K2: test: {}")
+    pattern = re.compile(r"window (main|p1|selfcheck)-r[1-9]-c[12]-p[0-9]+-w[123](-rerun)? arm=(on|off|p1)"
+                         r"( K(1|2|3|4|5|6|7|9|10|11|12)=(ok|void|stop|-)){11} result=(ok|void|stop) reason=.*")
+    assert all(pattern.fullmatch(ln) for ln in (tmp_path / "checks.txt").read_text().splitlines())
+
+
+def test_a_stop_reason_goes_into_the_progress_log_and_a_probe_keeps_its_tail(tmp_path):
+    res = runner('SHM="$T"; OUT="$T"; SHM_MADE=1; : > "$T/runner.log"\n'
+                 'printf "line %s\\n" 1 2 > "$T/v1.out"; echo "FAIL" > "$T/v1.err"; probe_tail v1\n'
+                 '(stop 2 "V1: TestRFRouteProbe exited 1") 2> "$T/stderr" || echo "rc=$?"', T=tmp_path)
+    assert res.stdout.strip() == "rc=2", res.stderr
+    assert (tmp_path / "runner.log").read_text() == "== stop: V1: TestRFRouteProbe exited 1\n"
+    assert (tmp_path / "stderr").read_text() == "run-route-loop: stop: V1: TestRFRouteProbe exited 1\n"
+    assert (tmp_path / "probes.txt").read_text().splitlines() == [
+        "== v1: the last 30 lines of its stdout", "line 1", "line 2",
+        "== v1: the last 30 lines of its stderr", "FAIL"]
+
+
+def test_a_second_term_does_not_cut_the_traps_clean_up_short():
+    res = runner('cleanup() { echo "cleanup start"; sleep 0.6; echo "cleanup end"; }\n'
+                 "trap 'on_exit $?' EXIT; trap 'exit 143' TERM; trap 'exit 130' INT\n"
+                 '( sleep 0.3; kill -TERM $$; sleep 0.3; kill -TERM $$ ) &\n'
+                 'sleep 5 & wait $!')
+    assert res.returncode == 143
+    assert res.stdout.splitlines() == ["cleanup start", "cleanup end"]
+
+
+def test_the_runners_background_children_close_the_run_lock():
+    # Redis, the fake engine and the sender do not inherit bootstrap's fd 9.
+    text = RUNNER_M3.read_text()
+    for start in ('--dir "$SHM/redis" --logfile \'\' 9>&- >', '-encoding plain 9>&- >',
+                  '-out "$SHM/$ID.stamps.csv" 9>&- >'):
+        assert text.count(start) == 1, start
+
+
+# --- harness/scrapeimport.py's M3 parts ----------------------------------------
+# (Function-level; an archive-level M3 import needs harness/routeloop.py.)
+
+def m3_stage(tmp_path):
+    from harness import scrapeimport as si
+    stage = tmp_path / "stage"
+    (stage / "bundle").mkdir(parents=True)
+    for f in si.TOP_FILES:
+        (stage / f).write_text("x\n")
+    run = stage / "m3-20865462"
+    run.mkdir()
+    for f in si.RUN_FILES_M3:
+        if f.endswith("/"):
+            (run / f[:-1]).mkdir()
+        else:
+            (run / f).write_text("x\n")
+    (run / "startup" / "main-r1-c1-p16-w1.txt").write_text("x\n")
+    (run / "startup" / "main-r1-c1-p16-w1.tail.txt").write_text("x\n")
+    (run / "stamps" / "main-r1-c1-p16-w1.csv.gz").write_bytes(gzip.compress(b"id\n"))
+    return si, stage, run
+
+
+def test_scrapeimport_knows_m3s_run_and_layout(tmp_path):
+    si, stage, run = m3_stage(tmp_path)
+    assert si.expected_runs("", "m3") == {"m3-20865462": si.MAIN}
+    runs = {"m3-20865462": si.MAIN}
+    si.check_layout(stage, runs, {"m3-20865462": si.RUN_FILES_M3})
+    (run / "stamps" / "x.txt").write_text("x\n")
+    with pytest.raises(si.Stop, match="stamps/x.txt: not a file of stamps/"):
+        si.check_layout(stage, runs, {"m3-20865462": si.RUN_FILES_M3})
+    (run / "stamps" / "x.txt").unlink()
+    (run / "startup" / "sub").mkdir()
+    with pytest.raises(si.Stop, match="startup/sub: not a file of startup/"):
+        si.check_layout(stage, runs, {"m3-20865462": si.RUN_FILES_M3})
+    (run / "startup" / "sub").rmdir()
+    shutil.rmtree(run / "stamps")
+    (run / "stamps").write_text("a file, not a directory\n")
+    with pytest.raises(si.Stop, match=r"missing \['stamps/'\], extra \['stamps'\]"):
+        si.check_layout(stage, runs, {"m3-20865462": si.RUN_FILES_M3})
+
+
+def test_scrapeimport_needs_m3s_meta_keys(tmp_path):
+    si, _, run = m3_stage(tmp_path)
+    meta = [f"{k}: v" for k in si.META_KEYS_M3]
+    meta[si.META_KEYS_M3.index("measurement")] = "measurement: M3, docs/design.md 5.18"
+    meta[si.META_KEYS_M3.index("aibrix")] = f"aibrix: {si.MAIN}, fetched"
+    meta[si.META_KEYS_M3.index("harness")] = "harness: " + "b" * 40
+    meta[si.META_KEYS_M3.index("go")] = f"go: {si.GO_LINE}; GOTOOLCHAIN=go1.22.6"
+    (run / "meta.txt").write_text("\n".join(meta) + "\n")
+    si.check_meta(run, si.MAIN, "b" * 40, "m3")
+    (run / "meta.txt").write_text("\n".join(m for m in meta if not m.startswith("kv critical free")) + "\n")
+    with pytest.raises(si.Stop, match="'kv critical free' appears 0 times"):
+        si.check_meta(run, si.MAIN, "b" * 40, "m3")
+
+
+def test_scrapeimport_scans_m3s_stamps_decompressed(tmp_path):
+    from harness import scrapeimport as si
+    f = tmp_path / "w.csv.gz"
+    f.write_bytes(gzip.compress(b"id,kind\n0,/tmp/x\n"))
+    assert si.scan([f], si.GENERIC_PATTERNS, tmp_path) == ["w.csv.gz:2: path /tmp/"]
+
+
+def test_scrapeimport_checks_the_verdict_script(tmp_path, repo):
+    from harness import scrapeimport as si
+    r, env = repo
+    (r / VERDICT).parent.mkdir(parents=True, exist_ok=True)
+    (r / VERDICT).write_text("# the verdict script\n")
+    git(r, "add", "-A", env=env)
+    git(r, "commit", "-q", "-m", "verdict script", env=env)
+    commit = git(r, "rev-parse", "HEAD", env=env)
+    line = f"{VERDICT} {hashlib.sha256((r / VERDICT).read_bytes()).hexdigest()}"
+    run = tmp_path / "run"
+    run.mkdir()
+    (run / "meta.txt").write_text(f"verdict script: {line}\n")
+    with pytest.raises(si.Stop, match="meta.txt: verdict script"):  # no commit
+        si.check_verdict_script(run, {"verdict script": [line]}, commit, r)
+    (run / "meta.txt").write_text(f"verdict script: {line} at {commit}\n")
+    si.check_verdict_script(run, {"verdict script": [line]}, commit, r)
+    with pytest.raises(si.Stop, match="BUNDLE: verdict script"):
+        si.check_verdict_script(run, {}, commit, r)
+    with pytest.raises(si.Stop, match="is not harness/routeloop.py at"):
+        si.check_verdict_script(run, {"verdict script": [f"{VERDICT} {'0' * 64}"]}, commit, r)
+    (run / "meta.txt").write_text(f"verdict script: {VERDICT} {'0' * 64} at {commit}\n")
+    with pytest.raises(si.Stop, match="meta.txt: verdict script"):
+        si.check_verdict_script(run, {"verdict script": [line]}, commit, r)
+    (run / "meta.txt").write_text(f"verdict script: {line} at {commit}\n")
+    (r / VERDICT).write_text("# changed on the laptop\n")
+    with pytest.raises(si.Stop, match="differs from the verdict script the session was fixed with"):
+        si.check_verdict_script(run, {"verdict script": [line]}, commit, r)

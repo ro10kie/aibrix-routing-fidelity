@@ -1,6 +1,6 @@
-"""Import the archive of an M1 or M2 run on the rented machine
-(docs/design.md, section 5.17): check it, make the reports on the laptop, and
-place the run under results/scrape/.
+"""Import the archive of an M1, M2 or M3 run on the rented machine
+(docs/design.md, sections 5.17 and 5.18): check it, make the reports on the
+laptop, and place the run under results/scrape/.
 
 The machine (bench/vm/bootstrap.sh) packs one archive, `rf-scrape-result/...`.
 This script, run from the repository root on the laptop:
@@ -29,6 +29,14 @@ An M2 archive (bench/scrape/run-scrape-loop.sh) gets steps 1-3, its own file
 set and meta keys, no profiles, pprof reports, shares or benchstat, and then
 the table of harness/scrapeloop.py (`table.md` in its run directory), the scan
 of step 7 and the placing.
+
+An M3 archive (bench/scrape/run-route-loop.sh, 5.18) gets steps 1-3 as M2,
+its own file set (with the directories `startup/` and `stamps/`) and meta
+keys, the check that the verdict script harness/routeloop.py is the one the
+bundle recorded, and then the table and the upstream text of
+harness/routeloop.py (`table.md` and `upstream.md` in its run directory).
+Its stamps (`stamps/*.csv.gz`) are scanned decompressed. M3 is never a
+session step.
 
 Every M2 run placed here must have run with the fake engine's plain encoding
 (amendment E5 of 5.17: the quoted numbers use no gzip). The run directory's
@@ -129,6 +137,14 @@ RUN_FILES = {"meta.txt", "lscpu.txt", "raw.txt", "startup-log.txt", "bench-profi
 # What one M2 run directory holds (bench/scrape/run-scrape-loop.sh);
 # engine-log.txt is normally empty.
 RUN_FILES_M2 = {"meta.txt", "lscpu.txt", "raw.jsonl", "startup-log.txt", "engine-log.txt"}
+# What one M3 run directory holds (bench/scrape/run-route-loop.sh); a name
+# ending in "/" is a directory, whose files are checked by M3_DIR_FILES.
+RUN_FILES_M3 = {"meta.txt", "lscpu.txt", "order.txt", "probes.txt", "checks.txt", "raw-test.jsonl",
+                "raw-sender.jsonl", "raw-runner.jsonl", "startup/", "stamps/", "engine-log.txt", "redis.txt",
+                "runner-log.txt"}
+# The files M3's directories may hold: per window, its start-up lines (and
+# for a stopped or voided window its last 200 lines), and its stamps.
+M3_DIR_FILES = {"startup": re.compile(r"[a-z0-9-]+(\.tail)?\.txt"), "stamps": re.compile(r"[a-z0-9-]+\.csv\.gz")}
 # The steps a session may list (bench/make-scrape-bundle.sh), as
 # (measurement, whether it reads the bundle's payload): M1 on the payload,
 # M2 on upstream's sample, M2 on the payload.
@@ -138,6 +154,13 @@ COMMON_META_KEYS = ("measurement", "aibrix", "harness", "payload", "go", "binary
                     "kernel", "gce", "unset variables", "done")
 # M1's own keys besides.
 META_KEYS = COMMON_META_KEYS + ("rounds", "profile", "profile focus samples (pprof)")
+# M3's own keys besides (code design 5.8).
+META_KEYS_M3 = COMMON_META_KEYS + (
+    "verdict script", "engine encoding", "served", "cpuidle", "clock source", "layout", "cfs bandwidth slice us",
+    "redis", "settings", "rate", "timeline", "seeds", "order", "klog", "prompt pool", "journal",
+    "kv critical free", "idle")
+# The verdict script of M3, recorded in BUNDLE and meta.txt by its sha256.
+VERDICT_SCRIPT = "harness/routeloop.py"
 GO_LINE = "go version go1.22.6 linux/amd64"
 FLOOR_KEY = "profile focus samples (pprof)"
 
@@ -277,7 +300,7 @@ def read_status(stage: Path, archive_name: str) -> tuple[dict[str, list[str]], b
     # A hit in the console log only does not fail the run (the console log is
     # never placed), but the owner should see it.
     print(f"console privacy on the machine: {', '.join(status.get('console privacy', ['?']))}")
-    if status.get("measurement") not in (["m1"], ["m2"], ["session"]):
+    if status.get("measurement") not in (["m1"], ["m2"], ["m3"], ["session"]):
         raise Stop(2, f"STATUS: measurement {status.get('measurement')}")
     return status, failed
 
@@ -417,7 +440,9 @@ def payload_base(payload: str) -> str:
 def expected_runs(payload: str, measurement: str = "m1") -> dict[str, str]:
     """Run directory name -> the AIBrix commit it measured. M1 measures
     upstream's sample at the pin and at main, and a captured payload at main
-    only; M2 runs at main only."""
+    only; M2 and M3 run at main only (M3 takes no payload)."""
+    if measurement == "m3":
+        return {f"m3-{MAIN[:8]}": MAIN}
     if measurement == "m2":
         return {f"m2-{MAIN[:8]}" + (f"-{payload_base(payload)}" if payload else ""): MAIN}
     if payload:
@@ -452,10 +477,15 @@ def check_layout(stage: Path, runs: dict[str, str], run_files: set[str] | dict[s
                       f"(and optionally {sorted(TOP_OPTIONAL)})")
     for name in runs:
         run = stage / name
-        found = {p.name for p in run.iterdir()}
+        # A directory is named with a trailing "/" (M3's startup/ and stamps/).
+        found = {p.name + "/" if p.is_dir() else p.name for p in run.iterdir()}
         want = run_files[name] if isinstance(run_files, dict) else run_files
         if found != want:
             raise Stop(2, f"{name}: missing {sorted(want - found)}, extra {sorted(found - want)}")
+        for d in (w[:-1] for w in want if w.endswith("/")):
+            for p in (run / d).iterdir():
+                if not p.is_file() or not M3_DIR_FILES[d].fullmatch(p.name):
+                    raise Stop(2, f"{name}/{d}/{p.name}: not a file of {d}/")
 
 
 def check_meta(run: Path, commit: str, bundle_commit: str, measurement: str = "m1") -> None:
@@ -464,7 +494,7 @@ def check_meta(run: Path, commit: str, bundle_commit: str, measurement: str = "m
     scrapebench.write_shares, on floor.txt: the same number the machine copied
     into meta.txt's FLOOR_KEY line. Here only that line's form is checked."""
     meta = _fields((run / "meta.txt").read_text())
-    keys = META_KEYS if measurement == "m1" else COMMON_META_KEYS
+    keys = {"m1": META_KEYS, "m3": META_KEYS_M3}.get(measurement, COMMON_META_KEYS)
     for key in keys:
         if len(meta.get(key, [])) != 1:
             raise Stop(2, f"{run.name}/meta.txt: {key!r} appears {len(meta.get(key, []))} times, expected once")
@@ -493,6 +523,28 @@ def check_encoding(run: Path) -> None:
     if found != [M2_ENCODING]:
         raise Stop(2, f"{run.name}/meta.txt: engine encoding {found}, expected [{M2_ENCODING!r}] "
                       f"(amendment E5: M2's quoted numbers use no gzip)")
+
+
+def check_verdict_script(run: Path, bundle: dict[str, list[str]], bundle_commit: str, repo: Path) -> None:
+    """M3: BUNDLE's `verdict script:` (harness/routeloop.py and its sha256 at
+    the bundle commit) equals meta.txt's, which adds `at <bundle commit>`,
+    the verdict-script commit; and the laptop's harness/routeloop.py, which
+    makes the table, is that same file: the verdict script is fixed before
+    the session (docs/design.md 5.18)."""
+    want = bundle.get("verdict script")
+    if not want or len(want) != 1 or not re.fullmatch(re.escape(VERDICT_SCRIPT) + r" [0-9a-f]{64}", want[0]):
+        raise Stop(2, f"BUNDLE: verdict script {want}, expected ['{VERDICT_SCRIPT} <sha256>']")
+    digest = want[0].split(" ")[1]
+    shown = _git(repo, "show", f"{bundle_commit}:{VERDICT_SCRIPT}")
+    if shown.returncode or _sha256(shown.stdout) != digest:
+        raise Stop(2, f"BUNDLE: verdict script {digest[:12]}... is not {VERDICT_SCRIPT} at {bundle_commit[:8]}")
+    meta = _fields((run / "meta.txt").read_text()).get("verdict script")
+    if meta != [f"{want[0]} at {bundle_commit}"]:
+        raise Stop(2, f"{run.name}/meta.txt: verdict script {meta}, BUNDLE says {want} at {bundle_commit}")
+    local = repo / VERDICT_SCRIPT
+    if not local.is_file() or _sha256(local.read_bytes()) != digest:
+        raise Stop(2, f"{VERDICT_SCRIPT} here differs from the verdict script the session was fixed with "
+                      f"({digest[:12]}...): check out that version to make the table")
 
 
 # --- 7. Scrub the work directory out of the profiles --------------------------
@@ -716,6 +768,8 @@ def scan(files: list[Path], patterns: list[tuple[str, re.Pattern]], root: Path) 
         data = path.read_bytes()
         if path.suffix == ".pprof":
             data = profile_strings(gzip.decompress(data))
+        elif path.name.endswith(".csv.gz"):  # M3's stamps
+            data = gzip.decompress(data)
         for lineno, line in enumerate(data.decode("utf-8", "replace").split("\n"), 1):
             for name, rx in patterns:
                 if rx.search(line):
@@ -773,12 +827,14 @@ def import_archive(archive: Path, repo: Path, results: Path, aibrix: Path, run=r
     # it failed: it is ignored, never checked or placed.
     ignored = set(runs_of_steps(again[:1])) if failed_at else set()
     check_layout(stage, {name: c for name, (_, c) in runs.items()},
-                 {name: RUN_FILES if m == "m1" else RUN_FILES_M2 for name, (m, _) in runs.items()},
+                 {name: {"m1": RUN_FILES, "m3": RUN_FILES_M3}.get(m, RUN_FILES_M2) for name, (m, _) in runs.items()},
                  ignored)
     for name, (m, c) in runs.items():
         check_meta(stage / name, c, bundle_commit, m)
-        if m == "m2":
+        if m in ("m2", "m3"):
             check_encoding(stage / name)  # single or session: plain only
+        if m == "m3":
+            check_verdict_script(stage / name, bundle, bundle_commit, repo)
     print(f"checks passed: {measurement}, bundle commit {bundle_commit}, "
           f"payload {payload or 'upstream sample'}, runs {', '.join(runs)}")
 
@@ -792,6 +848,13 @@ def import_archive(archive: Path, repo: Path, results: Path, aibrix: Path, run=r
             try:
                 scrapeloop.table(stage / name)
             except ValueError as e:  # a missing field, a repeated case, no records
+                raise Stop(2, f"{name}: no table: {e}")
+        if m == "m3":
+            # Imported here, so that the M1 and M2 imports need no M3 code.
+            from harness import routeloop
+            try:
+                routeloop.table(stage / name)
+            except ValueError as e:  # a missing field, a wrong position, a cross-check
                 raise Stop(2, f"{name}: no table: {e}")
     if failed_at:
         found_ignored = sorted(n for n in ignored if (stage / n).is_dir())

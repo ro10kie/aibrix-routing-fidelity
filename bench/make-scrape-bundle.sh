@@ -8,6 +8,11 @@
 #   - m1: bench/run-scrape-bench.sh;
 #   - m2: bench/scrape/run-scrape-loop.sh, bench/scrape/loop_test.go and the
 #     fake engine, bench/scrape/fakeengine/{main,main_test}.go;
+#   - m3 (docs/design.md 5.18): bench/scrape/run-route-loop.sh,
+#     bench/scrape/routeloop_test.go, the sender bench/scrape/routesender/
+#     {main,clock_linux,clock_other,main_test}.go, the engine
+#     bench/scrape/routeengine/{main,main_test}.go and the window order
+#     bench/scrape/route-order.txt; no payload (M3 serves upstream's sample);
 #   - the payload, if one is given (a tracked file, for example M4's capture).
 # - A session bundle holds several measurement steps, which the machine runs
 #   one after another in one start (bench/vm/bootstrap.sh session). Its steps,
@@ -15,7 +20,8 @@
 #   - m1-payload: M1 on the payload, at main only;
 #   - m2-sample:  M2 on upstream's sample;
 #   - m2-payload: M2 on the payload.
-#   It holds the files of every measurement it uses, and the payload. A
+#   It holds the files of every measurement it uses, and the payload. M3 is
+#   never a session step (it runs alone). A
 #   session with an m2 step takes --m2-encoding (default plain, amendment E5): the fake engine's encoding
 #   (bench/scrape/run-scrape-loop.sh, M2_ENGINE_ENCODING), recorded in BUNDLE
 #   and, by the runner, in each M2 run's meta.txt. Only plain is accepted:
@@ -25,7 +31,9 @@
 # - Adds two generated files:
 #   - BUNDLE: the repository commit, the measurement and the payload; for a
 #     session also the encoding and one "step: <m> <payload or none>" line
-#     per step, in order;
+#     per step, in order; for m3 also "verdict script: harness/routeloop.py
+#     <sha256>", the committed verdict script the runner records in meta.txt
+#     (it must be tracked and unchanged too, but is not in the bundle);
 #   - SHA256SUMS: the checksum of each file as committed, which the machine
 #     checks before it runs anything and the import checks against git.
 # - Checks the archive: exactly the expected members, and none of the
@@ -34,6 +42,7 @@
 # - Prints the commands the owner types (this script runs none of them).
 #
 # Usage: bench/make-scrape-bundle.sh m1|m2 [payload path]
+#        bench/make-scrape-bundle.sh m3
 #        bench/make-scrape-bundle.sh session <payload path> [--m2-encoding plain]
 #                                    [--steps "m1-payload m2-sample m2-payload"]
 # Env:   OUT (runs/rf-scrape-bundle.tar.gz, or runs/rf-scrape-bundle-session.tar.gz
@@ -54,11 +63,14 @@ IDLE_LAST_MIN=3    # how long that wait took last time
 M1_PAYLOAD_MIN=3   # M1 on a payload at main only
 M2_MIN=22          # M2's cases (12 cases x 5 rounds x about 21 s)
 M2_BUILD_MIN=2     # M2's build and pre-checks
+M3_MIN=87          # M3 (5.18): the self-check 5, the idle wait up to 10, 75 windows 65, re-runs 7
+M3_BUILD_MIN=15    # M3's packages, checks, build and helper tests: with SETUP_MIN, 5.18's set-up of 20
 MAIN8=20865462     # main, as the run directories name it
 DEFAULT_STEPS="m1-payload m2-sample m2-payload"
 
 usage() {
   echo "usage: bench/make-scrape-bundle.sh m1|m2 [payload path]" >&2
+  echo "       bench/make-scrape-bundle.sh m3" >&2
   echo "       bench/make-scrape-bundle.sh session <payload path> [--m2-encoding plain] [--steps \"$DEFAULT_STEPS\"]" >&2
   exit 2
 }
@@ -92,6 +104,10 @@ case "$M" in
   m1 | m2)
     [ "$#" -le 1 ] || usage
     PAYLOAD="${1:-}"
+    ;;
+  m3)
+    # M3 serves upstream's sample from its export: no payload.
+    [ "$#" = 0 ] || { echo "m3 takes no payload" >&2; usage; }
     ;;
   session)
     [ "$#" -ge 1 ] && [ -n "$1" ] || usage
@@ -137,6 +153,10 @@ if [ "$M" = session ]; then
     SEEN="$SEEN$s "
     N=$((N + 1))
     case "$s" in
+      m3*)
+        echo "$s: M3 is not a session step; make its bundle alone: bench/make-scrape-bundle.sh m3" >&2
+        exit 2
+        ;;
       m1-payload)
         HAS_M1=1
         line="m1 $PAYLOAD"
@@ -188,6 +208,13 @@ esac
 [ "$HAS_M1" = 0 ] || FILES+=(bench/run-scrape-bench.sh)
 [ "$HAS_M2" = 0 ] || FILES+=(bench/scrape/run-scrape-loop.sh bench/scrape/loop_test.go
   bench/scrape/fakeengine/main.go bench/scrape/fakeengine/main_test.go)
+[ "$M" != m3 ] || FILES+=(bench/scrape/run-route-loop.sh bench/scrape/routeloop_test.go
+  bench/scrape/routesender/main.go bench/scrape/routesender/clock_linux.go
+  bench/scrape/routesender/clock_other.go bench/scrape/routesender/main_test.go
+  bench/scrape/routeengine/main.go bench/scrape/routeengine/main_test.go
+  bench/scrape/route-order.txt)
+# M3's verdict script: committed and unchanged, recorded in BUNDLE, not bundled.
+VERDICT=harness/routeloop.py
 [ -z "$PAYLOAD" ] || FILES+=("$PAYLOAD")
 
 # Each file must be tracked under exactly this path (so no absolute path,
@@ -202,6 +229,12 @@ if [ -n "$(git status --porcelain -- "${FILES[@]}")" ]; then
   echo "These files have uncommitted changes: commit these files first" >&2
   git status --short -- "${FILES[@]}" >&2
   exit 2
+fi
+if [ "$M" = m3 ]; then
+  if [ "$(git ls-files -- "$VERDICT")" != "$VERDICT" ] || [ -n "$(git status --porcelain -- "$VERDICT")" ]; then
+    echo "$VERDICT is not tracked or has uncommitted changes: commit it first" >&2
+    exit 2
+  fi
 fi
 
 COMMIT="$(git rev-parse HEAD)"
@@ -220,6 +253,10 @@ payload: ${PAYLOAD:-none}
 if [ "$M" = session ]; then
   BUNDLE="${BUNDLE}m2 encoding: ${ENCODING:-none}
 $STEP_LINES"
+fi
+if [ "$M" = m3 ]; then
+  BUNDLE="${BUNDLE}verdict script: $VERDICT $(git cat-file blob "HEAD:$VERDICT" | sha256_stdin)
+"
 fi
 
 mkdir -p "$(dirname "$OUT")"
@@ -297,6 +334,12 @@ if [ "$M" = session ]; then
   echo "A step that fails stops the steps after it: the archive then ends in"
   echo "-FAILED.tar.gz, and its STATUS names the failed step and the steps that did not run."
 fi
+if [ "$M" = m3 ]; then
+  echo "verdict script: $VERDICT (sha256 recorded in BUNDLE)"
+  echo "M3, into m3-$MAIN8 (rough times on the n2-standard-8 machine, as 5.18): about $SETUP_MIN min of setup, $M3_BUILD_MIN min of packages, checks, build and helper tests"
+  echo "and $M3_MIN min of probes, windows and re-runs, including an idle wait of up to $IDLE_MAX_MIN min: about $((SETUP_MIN + M3_BUILD_MIN + M3_MIN)) min in all,"
+  echo "at most about 1 h 50 (about 1 h 40 if the machine is idle at once)."
+fi
 cat << EOF
 
 The VM exists as $INSTANCE in $ZONE. It is stopped between runs. On the
@@ -319,7 +362,7 @@ Stop the VM when the download is done:
 
 gcloud compute instances stop $INSTANCE --zone=$ZONE
 
-After the last run (no further M1, M2 or payload run), delete it:
+After the last run (no further M1, M2, M3 or payload run), delete it:
 
 gcloud compute instances delete $INSTANCE --zone=$ZONE
 EOF

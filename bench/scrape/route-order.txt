@@ -1,0 +1,27 @@
+# order seed 20261209
+selfcheck 1 1 4 2
+p1 1 1 16 3
+main 1 1 16 2
+main 1 1 32 2
+main 1 2 32 3
+main 1 2 64 3
+main 2 1 16 2
+main 2 1 32 3
+main 2 2 32 3
+main 2 2 64 3
+main 3 1 16 2
+main 3 1 32 3
+main 3 2 32 1
+main 3 2 64 1
+main 4 1 16 3
+main 4 1 32 1
+main 4 2 32 3
+main 4 2 64 1
+main 5 1 16 1
+main 5 1 32 1
+main 5 2 32 1
+main 5 2 64 2
+p1 2 1 16 1
+p1 3 1 16 3
+p1 4 1 16 2
+p1 5 1 16 3
