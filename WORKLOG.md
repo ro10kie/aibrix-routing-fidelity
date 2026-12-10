@@ -2,6 +2,20 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-10 — #3818: the cluster protocol read against the source again
+
+Building the code for `docs/design.md`, section 5.20, raised points the section had left open. Read for them: AIBrix at `5303a54b` and the engine page captured from this cluster under load (`bench/testdata/vllm-0.34-cpu-metrics-2/payload-load.txt`).
+
+- A wrong citation in 5.20, corrected. The gateway's `/metrics` on port 8080 is served by `startModelListHTTPServer` (`pkg/plugins/gateway/gateway.go:1400`), not by `pkg/metrics/server.go`, whose `NewServer` nothing calls. The handler is the same, so the method does not change.
+- The gateway exports the engines' `http_request_duration_*` histograms with the others. With the remote tokenizer on, the prefix-cache router's tokenizer posts to one engine's `/tokenize`: each routed request's prompt, and an empty prompt every 30 s for as long as that gateway pod lives. If vLLM counts those calls, compared lines change between two readings for a reason that is not the change under test.
+- Whether vLLM 0.34.0 counts them was not established. The captured page shows only `handler="/v1/chat/completions"`, but the tokenizer points at one of the two engines, picked at random, and may have pointed at the other.
+- A request with `routing-strategy: random` makes no tokenizer (`pkg/plugins/gateway/algorithms/random.go`; the automatic blend leaves it alone, `tryAutoBlend` in `algorithms/router.go`).
+- As built, an engine page is read once per reading, before up to 120 s of polling the gateway page. A change in an engine during a state's second reading would pass every rule and show as a difference.
+
+Proposed in 5.20, not chosen: `random` for the 20 requests (V1-D); a second read of each engine page at the end of a reading (V1-E); and keeping two additions of the code, a rule on the arms' tags and image IDs and an explicit `--context` on every cluster command (V1-F).
+
+**Next.** The three points are decided, the code follows them, then the smoke.
+
 ## 2026-12-10 — #3818: pull requests 2 to 4 deferred
 
 Only the first pull request of #3818 is prepared now. The second (the one-engine merge), the third (the label cache, which waits for #3653) and the fourth (the reuse of unchanged families) are deferred until after the first is opened (`docs/design.md`, 5.19). The issue is told so when the first pull request is linked there. Nothing of the three is built.

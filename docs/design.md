@@ -2460,7 +2460,7 @@ Recommendation: (a). The M3 check stays deferred; it can follow once this pull r
 
 ### 5.20 The live-cluster evidence for #3818's first pull request: the protocol
 
-Status: **confirmed on 2026-12-10: V1-A (a), V1-B (b), V1-C (a), with the rules for a valid state, the requests, the images and the steps as written. Nothing has run.** P1-E (a) of section 5.19. The head is `90497457395ef514bed06d8055111b3731be59b7`, one commit on the base `5303a54b`, committed in the fork and pushed to it on 2026-12-10.
+Status: **confirmed on 2026-12-10: V1-A (a), V1-B (b), V1-C (a), with the rules for a valid state, the requests, the images and the steps as written. Nothing has run. Proposed on 2026-12-10, not chosen yet: V1-D, V1-E and V1-F, at the end of this section.** P1-E (a) of section 5.19. The head is `90497457395ef514bed06d8055111b3731be59b7`, one commit on the base `5303a54b`, committed in the fork and pushed to it on 2026-12-10.
 
 **What is asked.** Upstream's pull-request template asks an external contributor to verify a change that affects runtime behaviour on a live cluster: deploy the changed code from the head, exercise the affected behaviour, and report the commit and image, the cluster, the steps with what was expected and observed, and the evidence. The behaviour this change touches is the gateway's export of each engine histogram and of its three percentile gauges.
 
@@ -2468,7 +2468,7 @@ Status: **confirmed on 2026-12-10: V1-A (a), V1-B (b), V1-C (a), with the rules 
 
 **What was read first.** AIBrix at `5303a54b` with `git show`; this repository's cluster scripts.
 
-- The gateway serves its own metrics at `/metrics` on port 8080 (`pkg/metrics/server.go:34`, `cmd/plugins/main.go:258`; the container port `metrics` in `config/gateway/gateway-plugin/gateway-plugin.yaml`).
+- The gateway serves its own metrics at `/metrics` on port 8080 (`startModelListHTTPServer`, `pkg/plugins/gateway/gateway.go:1400`, started from `cmd/plugins/main.go:374` on the address of `:258`; the container port `metrics` in `config/gateway/gateway-plugin/gateway-plugin.yaml`). (This line first cited `pkg/metrics/server.go:34`. That file registers the same handler, `promhttp.Handler()`, but nothing in `cmd/` or `pkg/` calls its `NewServer`.)
 - `pkg/metrics/metrics.go` defines 23 histogram metrics. Each is exported as a histogram and, when it has observations, as the gauges `<name>_p50`, `_p90` and `_p99` (section 5.19).
 - The cluster is installed from `1d3b1b00` (`cluster/up.sh`). Between that commit and the base, the only change under `config/` and `api/` is `config/metadata/metadata.yaml`, for the metadata service, which this cluster does not install.
 - `cluster/gateway-image.sh <tag>` loads the image `aibrix/gateway-plugins:<tag>` into the cluster, sets the gateway Deployment to it, waits for the rollout and prints the running pod's image ID (section 5.7).
@@ -2548,6 +2548,49 @@ Recommendation: (a).
 - `linux/amd64`: the kind node is `arm64`.
 - A gateway that is routing requests while it is read; the readings are taken at rest.
 - That the gateway does less work: that is P1-D.
+
+**Points that came up while the code was built.** Proposed on 2026-12-10; V1-D, V1-E and V1-F are not chosen yet. Read for them: AIBrix at `5303a54b` with `git show`, and the engine page captured from this cluster under load (`bench/testdata/vllm-0.34-cpu-metrics-2/payload-load.txt`).
+
+Details that the text above left unsaid; the method does not change:
+
+- An image built with `make docker-build-gateway-plugins IS_MAIN_BRANCH=false` is tagged with the full 40-character commit (`Makefile:2-3`). The two tags are `5303a54b2313f5675293acd38f96fe4b133ec461` and `90497457395ef514bed06d8055111b3731be59b7`. The fork's `main` is at the base.
+- A reading is never overwritten: a state that is repeated goes into a new session directory.
+- "Byte-identical" is judged on the text `kubectl` returns, after decoding.
+
+**V1-D. The routing strategy of the 20 requests.** The text above does not name one. What was read:
+
+- The gateway reads the engines' `http_request_duration_seconds` and `http_request_duration_highr_seconds` and exports them like its other histograms (`pkg/metrics/metrics.go`, `HTTPRequestDurationSeconds` and `HTTPRequestDurationHighRSeconds`). So a call that an engine counts there changes a compared line.
+- With the remote tokenizer on, as on this cluster, the prefix-cache router makes a tokenizer for the model on the first request it routes (`GetTokenizer`, called only from `prefixcache/router.go:405` and `:417`). With no endpoint configured, the tokenizer points at one of the model's ready pods, picked at random (`prefixcache/tokenizer_pool.go`, `findEndpointForModel`). Each routed request's prompt is posted to that pod's `/tokenize`, and a background check posts an empty prompt there every 30 s for as long as the gateway pod lives (`performHealthCheck`, `tokenizer_pool.go:49`; `pkg/utils/tokenizer/remote_tokenizer.go:188`). A new gateway pod has no tokenizer until its first prefix-cache request.
+- Whether vLLM 0.34.0 counts `/tokenize` in its `http_request_duration_*` histograms was not established. The captured page has only `handler="/v1/chat/completions"`, but the tokenizer of that run may have pointed at the other engine.
+- A request with `routing-strategy: random` is routed by `randomRouter.Route`, which picks a ready pod at random and reads no metric (`pkg/plugins/gateway/algorithms/random.go`). The automatic blend with load-balance leaves it alone, because it does not score pods (`algorithms/router.go`, `tryAutoBlend`). No tokenizer is made.
+
+| Option | For | Against |
+|---|---|---|
+| (a) `random` | The gateway never calls `/tokenize`. From the end of the requests to the last reading, only the scrapes and the kubelet's probes reach the engines, and M4's idle phase showed that those change no family the gateway reads. The requests are there to fill the engines' histograms; which pod serves each one does not enter the comparison | Not the strategy of this project's other experiments. `send_chat` in `harness/replay.py` gets an optional argument for the header; its default stays `prefix-cache` |
+| (b) `prefix-cache`, as in every other experiment here | One strategy everywhere | Under `H`, which routes the requests, the gateway probes one engine's `/tokenize` every 30 s until its image is changed; under `B`, started after the requests, it never does. If vLLM counts those calls, that engine's `http_*` histograms change between the two S1 readings: S1 is then invalid, or shows a difference the change did not cause |
+
+Recommendation: (a).
+
+**V1-E. Reading the engines again at the end of a reading.** As built, each engine page is read once per reading, before the gateway page is polled, and the polling can take up to 120 s. An engine that changes during the polling of a state's second reading passes every rule above and shows as a difference.
+
+| Option | For | Against |
+|---|---|---|
+| (a) Each engine page is read again after the accepted gateway page. The reading is valid only if each engine's histogram lines are the same as at its start | A histogram's counts only grow, so equal lines at both ends mean the engine did not change in between. A difference can then not come from the engines | Two more page reads per reading |
+| (b) As built | Nothing to change | The hole above |
+
+Recommendation: (a).
+
+**V1-F. Two additions in the code that this section did not ask for.**
+
+- A rule on the arms: every reading of an arm has the same tag, the two arms have different tags, and the two tags have different local image IDs. Without it, a session that read both arms under one image would pass.
+- Every command that reads the cluster takes `--context`, default `kind-aibrix-rf`, and passes it to each `kubectl` call.
+
+| Option | For | Against |
+|---|---|---|
+| (a) Keep both | The first closes a way to pass wrongly. The second keeps every call on the one cluster, whatever the current `kubectl` context is | A rule more than the list of a valid state above; it is added there |
+| (b) Remove them | The code is what this section said | Both gaps stay |
+
+Recommendation: (a).
 
 ## 6. Risks
 
