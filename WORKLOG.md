@@ -2,6 +2,97 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-10 — M3 run: routing latency with the metric loop on and off
+
+M3 of `docs/design.md`, section 5.18, ran once on the rented machine. It used the bundle `runs/rf-scrape-bundle-m3.tar.gz`, made at `b0e73fb`, and the steps that `bench/make-scrape-bundle.sh m3` prints (`bench/vm/bootstrap.sh m3` on the machine). The archive `rf-scrape-m3-20261210T135249Z.tar.gz` was imported with `uv run python -m harness.scrapeimport runs/rf-scrape-m3-20261210T135249Z.tar.gz`. Its checks passed, and it placed 169 files in `results/scrape/m3-20865462/`. Every number below is copied from that directory: from `table.md`, made by `uv run python -m harness.routeloop table results/scrape/m3-20865462`, or from the raw files beside it.
+
+**Machine and run**
+
+- GCP `n2-standard-8` in `us-central1-a`: Intel Ice Lake (`Intel(R) Xeon(R) CPU @ 2.60GHz`, family 6, model 106, stepping 6), 4 CPUs online, 1 thread per core, 31.4 GiB. Debian 12, `Linux 6.1.0-57-cloud-amd64`, clock source `tsc`.
+- AIBrix `20865462`; go1.22.6 `linux/amd64`, `CGO_ENABLED=0`, `-trimpath`. Upstream's sample served uncompressed on 64 ports.
+- Placement:
+  - the test on CPUs 1-3, in a scope with `CPUQuota=100%` or `200%`, with `GOMAXPROCS` 1 and 2 set by automaxprocs;
+  - on CPU 0, the sender at `SCHED_FIFO` 50, the fake engine, Redis 7.0.15 and the runner.
+- Timeline, from 13:52:49Z (the archive's stamp) to 14:56:19Z:
+  - Build from 13:53:00Z to 13:54:26Z.
+  - Probes V1, V2, V4a and V4b ok. Automaxprocs set `GOMAXPROCS` 1 and 2. The spin probes used 1.0223 and 2.0052 cores, throttled in 30 of 30 and 30 of 31 periods.
+  - The self-check's three windows ok.
+  - The idle wait took about 60 s (13:55:12Z to 13:56:12Z) and ended `idle: ok`.
+  - P1's gate round ok, and its gate passed: 2 d_1 = 9,405,348 ns.
+  - Then 20 main cell-rounds and 4 more P1 cell-rounds.
+- 78 windows in all. Every check is ok in every window and cell (`checks.txt`). No window was void, nothing stopped, and nothing was re-run. The runner's log ends with `done`, and no `rf-m3-*` unit was left.
+- Sender lag stayed inside K12. In the tables' windows, lag p99.9 was at most 120.2 µs, against the 200 µs limit, and the cross-window part voided no window. In the container check, sleeps had woken up to 4.3 ms late. That risk did not occur on this machine.
+
+**What was found** (medians over 5 rounds; the ranges are in `table.md`)
+
+- *Primary: decision p99, send to reply (S3-N (b)).* Three cells show an effect, all in the band "visible (1 ms or more)":
+  - 1 CPU, 32 pods: 217.081 ms with the loop on, against 1.245 ms base; median d_r 215,854.9 µs, median q_r 177.0609.
+  - 2 CPUs, 32 pods: 38.336 ms against 0.747 ms; median d_r 37,574.9 µs, median q_r 51.6245.
+  - 2 CPUs, 64 pods: 70.804 ms against 1.536 ms; median d_r 69,265.2 µs, median q_r 46.0169.
+
+  All three are "mostly service time". Their median service-p99 d_r are 198,857.8, 20,315.6 and 54,945.1 µs.
+- *1 CPU, 16 pods is not judged.*
+  - Its max aa_r/base_r, the largest over its rounds of the A/A difference over the base, is 0.2686. That is above the A/A rule's 0.20. Its max aa_r is 199.7 µs.
+  - Its on windows are still far above the off windows: median p99 65.776 ms with the loop on, against 0.685 ms base (median q_r 99.9336).
+  - The rule was fixed before the session, and no re-run is made to obtain a verdict. The cell stays not judged.
+- *Secondary* (labelled secondary): 5 of the 12 tests are effects, and the other 7 are not judged under their noise rules (`table.md`).
+- *P1 passes.*
+  - It is an effect at decision p99 over 5 complete rounds: median d_r 4,785.7 µs, median q_r 8.2490.
+  - Its spinner did 808 bursts of 5.000-5.001 ms in each P1 window.
+- *Position check* (reported, not a gate): the first off window was higher in 10 of 20 main cell-rounds and the last in 10 (p = 1).
+- *The loop's labels* (share of target in the on windows):
+  - keeps up at 1 CPU, 16 pods (99.723 %);
+  - does not keep up at 1 CPU, 32 pods (66.982 %) or at 2 CPUs, 64 pods (61.102 %);
+  - partly keeps up at 2 CPUs, 32 pods: 98.891 % to 99.351 % across its on windows (median 99.284 %). "Keeps up" needs 99 % in every on window.
+
+  M2 labelled 2 CPUs, 32 pods "keeps up" (100.2 %), without a quota and without routing on the same CPU.
+
+**What was recorded beside the effect.** Read together, these fit one account: while the loop's scrapes run, a decision waits inside the process for a P (the Go runtime's right to run Go code), and the wait comes neither from CPU throttling nor from the sender. That account is a reading of the figures below, not a trace.
+
+- *The runtime's scheduling latency.* Its p99 bucket was 8,388.6 to 29,360.1 µs on, against 20.5 to 57.3 µs off. On against off by cell: 14,680.1 against 57.3 µs at 1 CPU, 16 pods; 29,360.1 against 57.3 µs at 1 CPU, 32 pods; 8,388.6 against 20.5 µs at 2 CPUs, 32 pods; 14,680.1 against 28.7 µs at 2 CPUs, 64 pods.
+
+- *Parts at p99.* Before any routing code runs, delivery (send to receipt) and start (receipt to the start of routing) grow. Across the four cells:
+  - delivery: 20,462.2 to 40,927.7 µs on, against 161.5 to 645.6 µs off;
+  - start: 13,161.4 to 30,384.7 µs on, against 44.5 to 164.3 µs off.
+- *`delay`.* AIBrix's own `GetRoutingDelay` follows service. At 1 CPU, 16 pods it was 36,870.9 µs on against 406.8 µs off, and service 36,909.5 µs against 463.5 µs.
+- *The no-op message.* It does no routing work: its service p99 was 0.2-0.4 µs in both arms. Yet it waited as long in delivery as decisions did. At 1 CPU, 16 pods:
+  - delivery: 32,933.9 µs on, against 167.7 µs off;
+  - end − send p99: 40,537.2 µs on, against 236.2 µs off.
+- *No throttling where the loop keeps up or partly keeps up.*
+  - At 1 CPU, 16 pods (0.714 cores used) and at 2 CPUs, 32 pods (1.510 cores), `nr_throttled/nr_periods` was 0.000 and the throttled time 0.0 ms.
+  - Where the loop does not keep up, the quota throttled: in 0.868 of the periods (104.0 ms) at 1 CPU, 32 pods, and in 0.425 (293.7 ms) at 2 CPUs, 64 pods.
+- *Sender lag p99, equal by arm:* on against off, 62.2 against 66.9 µs at 1 CPU, 16 pods; 56.0 against 54.6 µs at 1 CPU, 32 pods; 52.7 against 54.0 µs at 2 CPUs, 32 pods; 49.8 against 49.3 µs at 2 CPUs, 64 pods.
+
+- *GC, reported beside the verdicts.* Much more with the loop on. At 1 CPU, 16 pods:
+  - 175 cycles against 9;
+  - pause upper bound 7.060 ms against 0.332 ms;
+  - 8,499.2 MB allocated against 374.9 MB.
+
+  GC's share of the tail is not separated.
+
+**1 CPU, 32 pods and Redis.**
+- With the loop on, 97,339 of the 103,152 counted decisions had a service time over 100 ms. With it off, none did.
+- Redis served 91,663 commands a window on, against 711,177 off (medians), and used 0.520 s of CPU on, against 1.151 s off.
+- Each decision reads the running-request counts from Redis in one pipeline, bounded by `runningRequestsReadTimeout`, 100 ms (`pkg/cache/cache_running_requests.go:106` at `20865462`). On an error the read returns nothing (`pkg/cache/cache_decode_ledger.go:352-405`), and the counts fall back to the local counter (`runningRequestsWithLocalFallback`, `:286`; design 5.18, S3-P).
+- That these reads timed out and fell back is an inference from the two counts. The fallback is logged only at V(4), and the run does not log at that level.
+- At 2 CPUs, 64 pods, 8 decisions had a service time over 100 ms, and Redis served about as many commands in each arm: 2,725,121 on against 2,725,836 off.
+
+**What the result does not establish**
+- It is in process: the proxy path is not in it (Envoy, headers, body streaming).
+- The fake engine answers at once. Real engines' response times may spread the scrapes out.
+- 16 decisions a second per pod is a high rate for a real engine.
+- It is one session on one machine.
+- No change of #3818 was measured.
+
+**Estimates that were off**
+- *Time.* The session took 63.5 minutes, against "at most about 1 h 50". The 75 measured windows ran from 13:56:12Z to 14:56:19Z, against about 1 h 05 of measuring, with no re-run.
+- *The stamps' size.* They are 78 files, 79,042,940 bytes, against the 45-55 MB estimated, and the whole result directory is 80,709,212 bytes. They are committed with the other files.
+- *The size of the effect.* The bands were written around the yardsticks: 25-30 µs (#3651), the 19 ms TTFT (5.11), and 1 ms as the edge of "visible". The three judged effects are 37.6 to 215.9 ms at median d_r, above that TTFT.
+
+**A limit of the generated draft.** `upstream.md` drafts O1, O2 and O1 for the three effects and does not mention 1 CPU, 16 pods. The script lists a not-judged primary case only under O3 and O4, and this outcome uses neither. The verdict script is fixed for this session and stays unchanged, so any text for upstream must state the not-judged case itself.
+
+**Next.** Nothing is posted. A check with the real gateway on a live cluster has been proposed and is not decided.
+
 ## 2026-12-10 — M3's open points decided
 
 Five points that design 5.18 left open when M3's code was committed (`9c4439f`, `9a5669b`) are decided. Each keeps the code as committed and is written into 5.18 where it belongs. No code that produces a number changed, and nothing has run.
