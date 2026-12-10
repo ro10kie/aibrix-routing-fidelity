@@ -12,9 +12,9 @@ Building the code for `docs/design.md`, section 5.20, raised points the section 
 - A request with `routing-strategy: random` makes no tokenizer (`pkg/plugins/gateway/algorithms/random.go`; the automatic blend leaves it alone, `tryAutoBlend` in `algorithms/router.go`).
 - As built, an engine page is read once per reading, before up to 120 s of polling the gateway page. A change in an engine during a state's second reading would pass every rule and show as a difference.
 
-Proposed in 5.20, not chosen: `random` for the 20 requests (V1-D); a second read of each engine page at the end of a reading (V1-E); and keeping two additions of the code, a rule on the arms' tags and image IDs and an explicit `--context` on every cluster command (V1-F).
+Proposed in 5.20 and chosen: `random` for the 20 requests (V1-D (a)); a second read of each engine page at the end of a reading (V1-E (a)); and keeping two additions of the code, a rule on the arms' tags and image IDs and an explicit `--context` on every cluster command (V1-F (a)). Three rules join the list of a valid state: an engine's histogram lines are the same at both ends of a reading; the arms' tags and image IDs differ; and S1 counts only if the record of the requests shows the 20 of the protocol, each answered with status 200, and settled engines.
 
-**Next.** The three points are decided, the code follows them, then the smoke.
+**Next.** The code follows the three choices, then the smoke.
 
 ## 2026-12-10 — #3818: pull requests 2 to 4 deferred
 

@@ -2460,7 +2460,7 @@ Recommendation: (a). The M3 check stays deferred; it can follow once this pull r
 
 ### 5.20 The live-cluster evidence for #3818's first pull request: the protocol
 
-Status: **confirmed on 2026-12-10: V1-A (a), V1-B (b), V1-C (a), with the rules for a valid state, the requests, the images and the steps as written. Nothing has run. Proposed on 2026-12-10, not chosen yet: V1-D, V1-E and V1-F, at the end of this section.** P1-E (a) of section 5.19. The head is `90497457395ef514bed06d8055111b3731be59b7`, one commit on the base `5303a54b`, committed in the fork and pushed to it on 2026-12-10.
+Status: **confirmed on 2026-12-10: V1-A (a), V1-B (b), V1-C (a), with the rules for a valid state, the requests, the images and the steps as written. Chosen on 2026-12-10, after the code was built: V1-D (a), V1-E (a) and V1-F (a), at the end of this section, with the three rules they add to a valid state. Nothing has run.** P1-E (a) of section 5.19. The head is `90497457395ef514bed06d8055111b3731be59b7`, one commit on the base `5303a54b`, committed in the fork and pushed to it on 2026-12-10.
 
 **What is asked.** Upstream's pull-request template asks an external contributor to verify a change that affects runtime behaviour on a live cluster: deploy the changed code from the head, exercise the affected behaviour, and report the commit and image, the cluster, the steps with what was expected and observed, and the evidence. The behaviour this change touches is the gateway's export of each engine histogram and of its three percentile gauges.
 
@@ -2524,8 +2524,11 @@ Recommendation: (a).
 - The gateway Deployment's container, apart from its image, is the same at every reading (arguments and environment).
 - A gateway reading is taken once two readings 2 s apart give the same reduction and it has lines for both engine pods; if that has not happened after 120 s, the state is invalid.
 - S0: no percentile line for an engine pod, under either image. S1: at least one histogram of one engine has a `_count` above 0, and at least one percentile line exists.
+- Added with V1-E (a): each engine's histogram lines are the same at the end of a reading as at its start. The engine pages are read a second time after the accepted gateway page.
+- Added with V1-F (a): every reading of an arm has the same tag, the two arms have different tags, and the two tags have different local image IDs.
+- Added with V1-D (a): S1 counts only if the session's record of the requests shows the 20 requests below, each answered with status 200, and that the engines settled.
 
-**Requests between S0 and S1.** 20 chat completions through the gateway, one after another, with distinct prompts and `max_tokens` 16. The S1 readings start once an engine reading has stayed unchanged for 10 s.
+**Requests between S0 and S1.** 20 chat completions through the gateway, one after another, with `routing-strategy: random` (V1-D (a)), distinct prompts and `max_tokens` 16. The S1 readings start once an engine reading has stayed unchanged for 10 s.
 
 **Images.** Each is built in the fork's checkout with `make docker-build-gateway-plugins IS_MAIN_BRANCH=false`, at the base and at the head, and is tagged with its commit (section 5.7). The commands in the fork are run by hand there.
 
@@ -2549,7 +2552,7 @@ Recommendation: (a).
 - A gateway that is routing requests while it is read; the readings are taken at rest.
 - That the gateway does less work: that is P1-D.
 
-**Points that came up while the code was built.** Proposed on 2026-12-10; V1-D, V1-E and V1-F are not chosen yet. Read for them: AIBrix at `5303a54b` with `git show`, and the engine page captured from this cluster under load (`bench/testdata/vllm-0.34-cpu-metrics-2/payload-load.txt`).
+**Points that came up while the code was built.** Proposed and chosen on 2026-12-10: V1-D (a), V1-E (a) and V1-F (a). Read for them: AIBrix at `5303a54b` with `git show`, and the engine page captured from this cluster under load (`bench/testdata/vllm-0.34-cpu-metrics-2/payload-load.txt`).
 
 Details that the text above left unsaid; the method does not change:
 
@@ -2569,7 +2572,7 @@ Details that the text above left unsaid; the method does not change:
 | (a) `random` | The gateway never calls `/tokenize`. From the end of the requests to the last reading, only the scrapes and the kubelet's probes reach the engines, and M4's idle phase showed that those change no family the gateway reads. The requests are there to fill the engines' histograms; which pod serves each one does not enter the comparison | Not the strategy of this project's other experiments. `send_chat` in `harness/replay.py` gets an optional argument for the header; its default stays `prefix-cache` |
 | (b) `prefix-cache`, as in every other experiment here | One strategy everywhere | Under `H`, which routes the requests, the gateway probes one engine's `/tokenize` every 30 s until its image is changed; under `B`, started after the requests, it never does. If vLLM counts those calls, that engine's `http_*` histograms change between the two S1 readings: S1 is then invalid, or shows a difference the change did not cause |
 
-Recommendation: (a).
+Recommendation: (a). Chosen on 2026-12-10: (a). The table checks it: S1 counts only if the session's record of the requests names `random`, 20 requests with `max_tokens` 16, each answered with status 200, and settled engines.
 
 **V1-E. Reading the engines again at the end of a reading.** As built, each engine page is read once per reading, before the gateway page is polled, and the polling can take up to 120 s. An engine that changes during the polling of a state's second reading passes every rule above and shows as a difference.
 
@@ -2578,7 +2581,7 @@ Recommendation: (a).
 | (a) Each engine page is read again after the accepted gateway page. The reading is valid only if each engine's histogram lines are the same as at its start | A histogram's counts only grow, so equal lines at both ends mean the engine did not change in between. A difference can then not come from the engines | Two more page reads per reading |
 | (b) As built | Nothing to change | The hole above |
 
-Recommendation: (a).
+Recommendation: (a). Chosen on 2026-12-10: (a).
 
 **V1-F. Two additions in the code that this section did not ask for.**
 
@@ -2590,7 +2593,7 @@ Recommendation: (a).
 | (a) Keep both | The first closes a way to pass wrongly. The second keeps every call on the one cluster, whatever the current `kubectl` context is | A rule more than the list of a valid state above; it is added there |
 | (b) Remove them | The code is what this section said | Both gaps stay |
 
-Recommendation: (a).
+Recommendation: (a). Chosen on 2026-12-10: (a).
 
 ## 6. Risks
 
