@@ -1,0 +1,195 @@
+== 13:52:59Z redis
+== 13:52:59Z export 20865462
+== 13:53:00Z build
+== 13:54:26Z fake engine, 64 ports
+== 13:54:27Z probe v1: TestRFRouteProbe at CPUQuota=100%
+== 13:54:27Z probe v2: TestRFRouteProbe at CPUQuota=200%
+== 13:54:27Z probe v4a: TestRFRouteSpin at CPUQuota=100%
+== 13:54:30Z probe v4b: TestRFRouteSpin at CPUQuota=200%
+== 13:54:34Z window selfcheck-r1-c1-p4-w1: arm off, seed 211004, 4 pods, CPUQuota=100%, 5 s
+== 13:54:46Z window selfcheck-r1-c1-p4-w1: ok (no reason); sender lag p99 78862 ns, decision p99 601097 ns
+== 13:54:46Z window selfcheck-r1-c1-p4-w2: arm on, seed 211004, 4 pods, CPUQuota=100%, 5 s
+== 13:54:59Z window selfcheck-r1-c1-p4-w2: ok (no reason); sender lag p99 74148 ns, decision p99 7407269 ns
+== 13:54:59Z window selfcheck-r1-c1-p4-w3: arm off, seed 211004, 4 pods, CPUQuota=100%, 5 s
+== 13:55:12Z window selfcheck-r1-c1-p4-w3: ok (no reason); sender lag p99 79750 ns, decision p99 589695 ns
+== 13:55:12Z cell selfcheck-r1-c1-p4: ok
+== clean-up: no rf-m3-* unit left (C4 holds)
+== 13:55:12Z waiting up to 600s for an idle machine
+== 13:56:12Z window p1-r1-c1-p16-w1: arm off, seed 111016, 16 pods, CPUQuota=100%, 40 s
+== 13:57:00Z window p1-r1-c1-p16-w1: ok (no reason); sender lag p99 69253 ns, decision p99 726351 ns
+== 13:57:00Z window p1-r1-c1-p16-w2: arm off, seed 111016, 16 pods, CPUQuota=100%, 40 s
+== 13:57:48Z window p1-r1-c1-p16-w2: ok (no reason); sender lag p99 73247 ns, decision p99 741529 ns
+== 13:57:48Z window p1-r1-c1-p16-w3: arm p1, seed 111016, 16 pods, CPUQuota=100%, 40 s
+== 13:58:36Z window p1-r1-c1-p16-w3: ok (no reason); sender lag p99 64741 ns, decision p99 5436614 ns
+== 13:58:36Z cell p1-r1-c1-p16: ok
+== 13:58:36Z P1's gate p1-r1-c1-p16: 2 d_1 = 9405348 ns, pass
+== 13:58:36Z window main-r1-c1-p16-w1: arm off, seed 11016, 16 pods, CPUQuota=100%, 40 s
+== 13:59:24Z window main-r1-c1-p16-w1: ok (no reason); sender lag p99 67430 ns, decision p99 700009 ns
+== 13:59:24Z window main-r1-c1-p16-w2: arm on, seed 11016, 16 pods, CPUQuota=100%, 40 s
+== 14:00:12Z window main-r1-c1-p16-w2: ok (no reason); sender lag p99 65857 ns, decision p99 68426821 ns
+== 14:00:12Z window main-r1-c1-p16-w3: arm off, seed 11016, 16 pods, CPUQuota=100%, 40 s
+== 14:01:00Z window main-r1-c1-p16-w3: ok (no reason); sender lag p99 67547 ns, decision p99 669437 ns
+== 14:01:00Z cell main-r1-c1-p16: ok
+== 14:01:00Z window main-r1-c1-p32-w1: arm off, seed 11032, 32 pods, CPUQuota=100%, 40 s
+== 14:01:48Z window main-r1-c1-p32-w1: ok (no reason); sender lag p99 59639 ns, decision p99 1261894 ns
+== 14:01:48Z window main-r1-c1-p32-w2: arm on, seed 11032, 32 pods, CPUQuota=100%, 40 s
+== 14:02:37Z window main-r1-c1-p32-w2: ok (no reason); sender lag p99 56283 ns, decision p99 217080875 ns
+== 14:02:37Z window main-r1-c1-p32-w3: arm off, seed 11032, 32 pods, CPUQuota=100%, 40 s
+== 14:03:25Z window main-r1-c1-p32-w3: ok (no reason); sender lag p99 59876 ns, decision p99 1190153 ns
+== 14:03:25Z cell main-r1-c1-p32: ok
+== 14:03:25Z window main-r1-c2-p32-w1: arm off, seed 12032, 32 pods, CPUQuota=200%, 40 s
+== 14:04:13Z window main-r1-c2-p32-w1: ok (no reason); sender lag p99 57830 ns, decision p99 769816 ns
+== 14:04:13Z window main-r1-c2-p32-w2: arm off, seed 12032, 32 pods, CPUQuota=200%, 40 s
+== 14:05:01Z window main-r1-c2-p32-w2: ok (no reason); sender lag p99 57196 ns, decision p99 826171 ns
+== 14:05:01Z window main-r1-c2-p32-w3: arm on, seed 12032, 32 pods, CPUQuota=200%, 40 s
+== 14:05:49Z window main-r1-c2-p32-w3: ok (no reason); sender lag p99 59289 ns, decision p99 38441314 ns
+== 14:05:49Z cell main-r1-c2-p32: ok
+== 14:05:49Z window main-r1-c2-p64-w1: arm off, seed 12064, 64 pods, CPUQuota=200%, 40 s
+== 14:06:37Z window main-r1-c2-p64-w1: ok (no reason); sender lag p99 49537 ns, decision p99 1585674 ns
+== 14:06:37Z window main-r1-c2-p64-w2: arm off, seed 12064, 64 pods, CPUQuota=200%, 40 s
+== 14:07:25Z window main-r1-c2-p64-w2: ok (no reason); sender lag p99 47665 ns, decision p99 1486967 ns
+== 14:07:25Z window main-r1-c2-p64-w3: arm on, seed 12064, 64 pods, CPUQuota=200%, 40 s
+== 14:08:14Z window main-r1-c2-p64-w3: ok (no reason); sender lag p99 49828 ns, decision p99 70553165 ns
+== 14:08:14Z cell main-r1-c2-p64: ok
+== 14:08:14Z window main-r2-c1-p16-w1: arm off, seed 21016, 16 pods, CPUQuota=100%, 40 s
+== 14:09:02Z window main-r2-c1-p16-w1: ok (no reason); sender lag p99 64337 ns, decision p99 657741 ns
+== 14:09:02Z window main-r2-c1-p16-w2: arm on, seed 21016, 16 pods, CPUQuota=100%, 40 s
+== 14:09:50Z window main-r2-c1-p16-w2: ok (no reason); sender lag p99 61740 ns, decision p99 65775966 ns
+== 14:09:50Z window main-r2-c1-p16-w3: arm off, seed 21016, 16 pods, CPUQuota=100%, 40 s
+== 14:10:38Z window main-r2-c1-p16-w3: ok (no reason); sender lag p99 64106 ns, decision p99 657400 ns
+== 14:10:38Z cell main-r2-c1-p16: ok
+== 14:10:38Z window main-r2-c1-p32-w1: arm off, seed 21032, 32 pods, CPUQuota=100%, 40 s
+== 14:11:26Z window main-r2-c1-p32-w1: ok (no reason); sender lag p99 52786 ns, decision p99 1284720 ns
+== 14:11:26Z window main-r2-c1-p32-w2: arm off, seed 21032, 32 pods, CPUQuota=100%, 40 s
+== 14:12:14Z window main-r2-c1-p32-w2: ok (no reason); sender lag p99 68190 ns, decision p99 1395796 ns
+== 14:12:14Z window main-r2-c1-p32-w3: arm on, seed 21032, 32 pods, CPUQuota=100%, 40 s
+== 14:13:02Z window main-r2-c1-p32-w3: ok (no reason); sender lag p99 52163 ns, decision p99 214548720 ns
+== 14:13:02Z cell main-r2-c1-p32: ok
+== 14:13:02Z window main-r2-c2-p32-w1: arm off, seed 22032, 32 pods, CPUQuota=200%, 40 s
+== 14:13:50Z window main-r2-c2-p32-w1: ok (no reason); sender lag p99 51397 ns, decision p99 733374 ns
+== 14:13:50Z window main-r2-c2-p32-w2: arm off, seed 22032, 32 pods, CPUQuota=200%, 40 s
+== 14:14:38Z window main-r2-c2-p32-w2: ok (no reason); sender lag p99 52908 ns, decision p99 739890 ns
+== 14:14:38Z window main-r2-c2-p32-w3: arm on, seed 22032, 32 pods, CPUQuota=200%, 40 s
+== 14:15:26Z window main-r2-c2-p32-w3: ok (no reason); sender lag p99 49639 ns, decision p99 38028272 ns
+== 14:15:26Z cell main-r2-c2-p32: ok
+== 14:15:26Z window main-r2-c2-p64-w1: arm off, seed 22064, 64 pods, CPUQuota=200%, 40 s
+== 14:16:14Z window main-r2-c2-p64-w1: ok (no reason); sender lag p99 48134 ns, decision p99 1457903 ns
+== 14:16:14Z window main-r2-c2-p64-w2: arm off, seed 22064, 64 pods, CPUQuota=200%, 40 s
+== 14:17:03Z window main-r2-c2-p64-w2: ok (no reason); sender lag p99 52642 ns, decision p99 1588619 ns
+== 14:17:03Z window main-r2-c2-p64-w3: arm on, seed 22064, 64 pods, CPUQuota=200%, 40 s
+== 14:17:51Z window main-r2-c2-p64-w3: ok (no reason); sender lag p99 49538 ns, decision p99 67979539 ns
+== 14:17:51Z cell main-r2-c2-p64: ok
+== 14:17:51Z window main-r3-c1-p16-w1: arm off, seed 31016, 16 pods, CPUQuota=100%, 40 s
+== 14:18:39Z window main-r3-c1-p16-w1: ok (no reason); sender lag p99 80188 ns, decision p99 843223 ns
+== 14:18:39Z window main-r3-c1-p16-w2: arm on, seed 31016, 16 pods, CPUQuota=100%, 40 s
+== 14:19:27Z window main-r3-c1-p16-w2: ok (no reason); sender lag p99 61193 ns, decision p99 61278950 ns
+== 14:19:27Z window main-r3-c1-p16-w3: arm off, seed 31016, 16 pods, CPUQuota=100%, 40 s
+== 14:20:15Z window main-r3-c1-p16-w3: ok (no reason); sender lag p99 61778 ns, decision p99 643535 ns
+== 14:20:15Z cell main-r3-c1-p16: ok
+== 14:20:15Z window main-r3-c1-p32-w1: arm off, seed 31032, 32 pods, CPUQuota=100%, 40 s
+== 14:21:03Z window main-r3-c1-p32-w1: ok (no reason); sender lag p99 50549 ns, decision p99 1155764 ns
+== 14:21:03Z window main-r3-c1-p32-w2: arm off, seed 31032, 32 pods, CPUQuota=100%, 40 s
+== 14:21:51Z window main-r3-c1-p32-w2: ok (no reason); sender lag p99 52261 ns, decision p99 1335058 ns
+== 14:21:51Z window main-r3-c1-p32-w3: arm on, seed 31032, 32 pods, CPUQuota=100%, 40 s
+== 14:22:39Z window main-r3-c1-p32-w3: ok (no reason); sender lag p99 55959 ns, decision p99 222816274 ns
+== 14:22:39Z cell main-r3-c1-p32: ok
+== 14:22:39Z window main-r3-c2-p32-w1: arm on, seed 32032, 32 pods, CPUQuota=200%, 40 s
+== 14:23:27Z window main-r3-c2-p32-w1: ok (no reason); sender lag p99 52681 ns, decision p99 40327293 ns
+== 14:23:28Z window main-r3-c2-p32-w2: arm off, seed 32032, 32 pods, CPUQuota=200%, 40 s
+== 14:24:16Z window main-r3-c2-p32-w2: ok (no reason); sender lag p99 53093 ns, decision p99 735232 ns
+== 14:24:16Z window main-r3-c2-p32-w3: arm off, seed 32032, 32 pods, CPUQuota=200%, 40 s
+== 14:25:04Z window main-r3-c2-p32-w3: ok (no reason); sender lag p99 54453 ns, decision p99 759538 ns
+== 14:25:04Z cell main-r3-c2-p32: ok
+== 14:25:04Z window main-r3-c2-p64-w1: arm on, seed 32064, 64 pods, CPUQuota=200%, 40 s
+== 14:25:52Z window main-r3-c2-p64-w1: ok (no reason); sender lag p99 50606 ns, decision p99 74599082 ns
+== 14:25:52Z window main-r3-c2-p64-w2: arm off, seed 32064, 64 pods, CPUQuota=200%, 40 s
+== 14:26:40Z window main-r3-c2-p64-w2: ok (no reason); sender lag p99 51142 ns, decision p99 1617439 ns
+== 14:26:40Z window main-r3-c2-p64-w3: arm off, seed 32064, 64 pods, CPUQuota=200%, 40 s
+== 14:27:29Z window main-r3-c2-p64-w3: ok (no reason); sender lag p99 50790 ns, decision p99 1611960 ns
+== 14:27:29Z cell main-r3-c2-p64: ok
+== 14:27:29Z window main-r4-c1-p16-w1: arm off, seed 41016, 16 pods, CPUQuota=100%, 40 s
+== 14:28:16Z window main-r4-c1-p16-w1: ok (no reason); sender lag p99 66339 ns, decision p99 651057 ns
+== 14:28:17Z window main-r4-c1-p16-w2: arm off, seed 41016, 16 pods, CPUQuota=100%, 40 s
+== 14:29:04Z window main-r4-c1-p16-w2: ok (no reason); sender lag p99 67902 ns, decision p99 666680 ns
+== 14:29:04Z window main-r4-c1-p16-w3: arm on, seed 41016, 16 pods, CPUQuota=100%, 40 s
+== 14:29:53Z window main-r4-c1-p16-w3: ok (no reason); sender lag p99 62630 ns, decision p99 62974773 ns
+== 14:29:53Z cell main-r4-c1-p16: ok
+== 14:29:53Z window main-r4-c1-p32-w1: arm on, seed 41032, 32 pods, CPUQuota=100%, 40 s
+== 14:30:41Z window main-r4-c1-p32-w1: ok (no reason); sender lag p99 58785 ns, decision p99 216461985 ns
+== 14:30:41Z window main-r4-c1-p32-w2: arm off, seed 41032, 32 pods, CPUQuota=100%, 40 s
+== 14:31:29Z window main-r4-c1-p32-w2: ok (no reason); sender lag p99 54957 ns, decision p99 1139882 ns
+== 14:31:29Z window main-r4-c1-p32-w3: arm off, seed 41032, 32 pods, CPUQuota=100%, 40 s
+== 14:32:17Z window main-r4-c1-p32-w3: ok (no reason); sender lag p99 54441 ns, decision p99 1133960 ns
+== 14:32:17Z cell main-r4-c1-p32: ok
+== 14:32:17Z window main-r4-c2-p32-w1: arm off, seed 42032, 32 pods, CPUQuota=200%, 40 s
+== 14:33:05Z window main-r4-c2-p32-w1: ok (no reason); sender lag p99 52696 ns, decision p99 725179 ns
+== 14:33:05Z window main-r4-c2-p32-w2: arm off, seed 42032, 32 pods, CPUQuota=200%, 40 s
+== 14:33:53Z window main-r4-c2-p32-w2: ok (no reason); sender lag p99 54050 ns, decision p99 712386 ns
+== 14:33:53Z window main-r4-c2-p32-w3: arm on, seed 42032, 32 pods, CPUQuota=200%, 40 s
+== 14:34:41Z window main-r4-c2-p32-w3: ok (no reason); sender lag p99 48355 ns, decision p99 37787272 ns
+== 14:34:41Z cell main-r4-c2-p32: ok
+== 14:34:41Z window main-r4-c2-p64-w1: arm on, seed 42064, 64 pods, CPUQuota=200%, 40 s
+== 14:35:30Z window main-r4-c2-p64-w1: ok (no reason); sender lag p99 45706 ns, decision p99 70803849 ns
+== 14:35:30Z window main-r4-c2-p64-w2: arm off, seed 42064, 64 pods, CPUQuota=200%, 40 s
+== 14:36:18Z window main-r4-c2-p64-w2: ok (no reason); sender lag p99 49162 ns, decision p99 1535545 ns
+== 14:36:18Z window main-r4-c2-p64-w3: arm off, seed 42064, 64 pods, CPUQuota=200%, 40 s
+== 14:37:06Z window main-r4-c2-p64-w3: ok (no reason); sender lag p99 48585 ns, decision p99 1541754 ns
+== 14:37:06Z cell main-r4-c2-p64: ok
+== 14:37:06Z window main-r5-c1-p16-w1: arm on, seed 51016, 16 pods, CPUQuota=100%, 40 s
+== 14:37:54Z window main-r5-c1-p16-w1: ok (no reason); sender lag p99 62229 ns, decision p99 71137571 ns
+== 14:37:54Z window main-r5-c1-p16-w2: arm off, seed 51016, 16 pods, CPUQuota=100%, 40 s
+== 14:38:42Z window main-r5-c1-p16-w2: ok (no reason); sender lag p99 63714 ns, decision p99 673758 ns
+== 14:38:42Z window main-r5-c1-p16-w3: arm off, seed 51016, 16 pods, CPUQuota=100%, 40 s
+== 14:39:30Z window main-r5-c1-p16-w3: ok (no reason); sender lag p99 72508 ns, decision p99 739586 ns
+== 14:39:30Z cell main-r5-c1-p16: ok
+== 14:39:30Z window main-r5-c1-p32-w1: arm on, seed 51032, 32 pods, CPUQuota=100%, 40 s
+== 14:40:18Z window main-r5-c1-p32-w1: ok (no reason); sender lag p99 54107 ns, decision p99 222307036 ns
+== 14:40:18Z window main-r5-c1-p32-w2: arm off, seed 51032, 32 pods, CPUQuota=100%, 40 s
+== 14:41:06Z window main-r5-c1-p32-w2: ok (no reason); sender lag p99 54054 ns, decision p99 1197588 ns
+== 14:41:06Z window main-r5-c1-p32-w3: arm off, seed 51032, 32 pods, CPUQuota=100%, 40 s
+== 14:41:54Z window main-r5-c1-p32-w3: ok (no reason); sender lag p99 54781 ns, decision p99 1358588 ns
+== 14:41:54Z cell main-r5-c1-p32: ok
+== 14:41:55Z window main-r5-c2-p32-w1: arm on, seed 52032, 32 pods, CPUQuota=200%, 40 s
+== 14:42:43Z window main-r5-c2-p32-w1: ok (no reason); sender lag p99 53756 ns, decision p99 38336166 ns
+== 14:42:43Z window main-r5-c2-p32-w2: arm off, seed 52032, 32 pods, CPUQuota=200%, 40 s
+== 14:43:31Z window main-r5-c2-p32-w2: ok (no reason); sender lag p99 56182 ns, decision p99 815686 ns
+== 14:43:31Z window main-r5-c2-p32-w3: arm off, seed 52032, 32 pods, CPUQuota=200%, 40 s
+== 14:44:19Z window main-r5-c2-p32-w3: ok (no reason); sender lag p99 54006 ns, decision p99 706840 ns
+== 14:44:19Z cell main-r5-c2-p32: ok
+== 14:44:19Z window main-r5-c2-p64-w1: arm off, seed 52064, 64 pods, CPUQuota=200%, 40 s
+== 14:45:07Z window main-r5-c2-p64-w1: ok (no reason); sender lag p99 50768 ns, decision p99 1567704 ns
+== 14:45:07Z window main-r5-c2-p64-w2: arm on, seed 52064, 64 pods, CPUQuota=200%, 40 s
+== 14:45:55Z window main-r5-c2-p64-w2: ok (no reason); sender lag p99 52009 ns, decision p99 71531876 ns
+== 14:45:55Z window main-r5-c2-p64-w3: arm off, seed 52064, 64 pods, CPUQuota=200%, 40 s
+== 14:46:44Z window main-r5-c2-p64-w3: ok (no reason); sender lag p99 46156 ns, decision p99 1413401 ns
+== 14:46:44Z cell main-r5-c2-p64: ok
+== 14:46:44Z window p1-r2-c1-p16-w1: arm p1, seed 121016, 16 pods, CPUQuota=100%, 40 s
+== 14:47:32Z window p1-r2-c1-p16-w1: ok (no reason); sender lag p99 68936 ns, decision p99 5469744 ns
+== 14:47:32Z window p1-r2-c1-p16-w2: arm off, seed 121016, 16 pods, CPUQuota=100%, 40 s
+== 14:48:20Z window p1-r2-c1-p16-w2: ok (no reason); sender lag p99 64706 ns, decision p99 660546 ns
+== 14:48:20Z window p1-r2-c1-p16-w3: arm off, seed 121016, 16 pods, CPUQuota=100%, 40 s
+== 14:49:08Z window p1-r2-c1-p16-w3: ok (no reason); sender lag p99 65698 ns, decision p99 665620 ns
+== 14:49:08Z cell p1-r2-c1-p16: ok
+== 14:49:08Z window p1-r3-c1-p16-w1: arm off, seed 131016, 16 pods, CPUQuota=100%, 40 s
+== 14:49:56Z window p1-r3-c1-p16-w1: ok (no reason); sender lag p99 69932 ns, decision p99 763277 ns
+== 14:49:56Z window p1-r3-c1-p16-w2: arm off, seed 131016, 16 pods, CPUQuota=100%, 40 s
+== 14:50:43Z window p1-r3-c1-p16-w2: ok (no reason); sender lag p99 66403 ns, decision p99 676204 ns
+== 14:50:44Z window p1-r3-c1-p16-w3: arm p1, seed 131016, 16 pods, CPUQuota=100%, 40 s
+== 14:51:31Z window p1-r3-c1-p16-w3: ok (no reason); sender lag p99 63854 ns, decision p99 5455912 ns
+== 14:51:31Z cell p1-r3-c1-p16: ok
+== 14:51:31Z window p1-r4-c1-p16-w1: arm off, seed 141016, 16 pods, CPUQuota=100%, 40 s
+== 14:52:19Z window p1-r4-c1-p16-w1: ok (no reason); sender lag p99 65872 ns, decision p99 664727 ns
+== 14:52:19Z window p1-r4-c1-p16-w2: arm p1, seed 141016, 16 pods, CPUQuota=100%, 40 s
+== 14:53:07Z window p1-r4-c1-p16-w2: ok (no reason); sender lag p99 67267 ns, decision p99 5485991 ns
+== 14:53:07Z window p1-r4-c1-p16-w3: arm off, seed 141016, 16 pods, CPUQuota=100%, 40 s
+== 14:53:55Z window p1-r4-c1-p16-w3: ok (no reason); sender lag p99 63927 ns, decision p99 651724 ns
+== 14:53:55Z cell p1-r4-c1-p16: ok
+== 14:53:55Z window p1-r5-c1-p16-w1: arm off, seed 151016, 16 pods, CPUQuota=100%, 40 s
+== 14:54:43Z window p1-r5-c1-p16-w1: ok (no reason); sender lag p99 64324 ns, decision p99 681401 ns
+== 14:54:43Z window p1-r5-c1-p16-w2: arm off, seed 151016, 16 pods, CPUQuota=100%, 40 s
+== 14:55:31Z window p1-r5-c1-p16-w2: ok (no reason); sender lag p99 63305 ns, decision p99 631133 ns
+== 14:55:31Z window p1-r5-c1-p16-w3: arm p1, seed 151016, 16 pods, CPUQuota=100%, 40 s
+== 14:56:19Z window p1-r5-c1-p16-w3: ok (no reason); sender lag p99 64493 ns, decision p99 5441940 ns
+== 14:56:19Z cell p1-r5-c1-p16: ok
+== 14:56:19Z done
+== clean-up: no rf-m3-* unit left (C4 holds)

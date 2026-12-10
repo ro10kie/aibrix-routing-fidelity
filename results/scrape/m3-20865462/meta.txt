@@ -1,0 +1,33 @@
+measurement: M3, docs/design.md 5.18
+aibrix: 20865462417ca930ba112fea19ce46ed590b743e, fetched from https://github.com/vllm-project/aibrix.git (depth 1), exported with git archive; added pkg/plugins/gateway/zz_rf_route_loop_test.go (sha256 eebd0e0310e01c6d523cf3a1c149367a6596169aab70afc86fdebf549cf293bb), rf-route-sender/clock_linux.go (sha256 8da4377f5b3838d75efa16b170c16d8e6c3a1eccc39a99325bef4542529b317f), rf-route-sender/clock_other.go (sha256 cd56ae2a3b94ada8038747c67d1a39a7f6b210baff4c6fec3d5d589cafda5828), rf-route-sender/main.go (sha256 d45369fb7c3691f733e4f573b1a17c480efd64a3102d47fba14653f3a6d7469d), rf-route-sender/main_test.go (sha256 f3b20b7a0a4f2e1b3d219a8536d1a8904db3d6c02051639727814fc5a5c86516), rf-route-engine/main.go (sha256 df5a1c99cc064dd54e0680e44748b0c73d551fc1bf6b224e1acaf26777ac1845), rf-route-engine/main_test.go (sha256 2d284cabde91252e776a8e5c1422d954a5f8b9c98039f790a4597e6693cb9e72)
+harness: b0e73fb3c91ef2dd90e67922483f93c5bb446a9b
+verdict script: harness/routeloop.py d62f78d39cdeacc3be93277a2134493bf919199c68473e72329039627d0aa0b2 at b0e73fb3c91ef2dd90e67922483f93c5bb446a9b
+payload: upstream sample pkg/metrics/testdata/vllm_metrics.txt, 62725 bytes, 657 lines, sha256 b6120c7923c6d6cba6116b0c49f2bd28e42812e3a5fc44ce3e352a28c2baf9d5
+go: go version go1.22.6 linux/amd64; GOTOOLCHAIN=go1.22.6, GOFLAGS=-modcacherw, CGO_ENABLED=0, -trimpath
+binary: 20865462 gateway.test go1.22.6, sha256 acffc281a421a6df69c23caa42e9e06eaa7ee676fc350619e1533cfa7b0ff046; route-sender go1.22.6, sha256 40c5aad5a03e6fe983a96b647951369ee77addc14118a41f46e4270ab8624805; route-engine go1.22.6, sha256 0fc4c119e00ea5433032a324791f65ecbc9f5f256eb3a764890361d43b0e91d2
+machine: Intel(R) Xeon(R) CPU @ 2.60GHz (family 6, model 106, stepping 6), 4 CPUs online, 1 thread(s) per core, 31.4 GiB
+os: Debian GNU/Linux 12 (bookworm)
+kernel: Linux 6.1.0-57-cloud-amd64 x86_64
+gce: n2-standard-8, us-central1-a, cpu platform Intel Ice Lake, image debian-cloud/debian-12-bookworm-v20261202
+apt units: stopped for this boot (apt-daily.timer stop exit 0, now inactive; apt-daily-upgrade.timer stop exit 0, now inactive; apt-daily.service stop exit 0, now inactive; apt-daily-upgrade.service stop exit 0, now inactive; unattended-upgrades.service stop exit 0, now inactive)
+unset variables: none
+engine encoding: plain (the payload is never compressed, although the gateway's client asks for gzip)
+served: the payload as one engine's /metrics on 64 ports, pod i on port 18000+i; a window's pods are the first <pods> ports; no delay; in the off and p1 arms the engine closes the window's ports at t0+5 s (POST /close) and the runner reopens them in the drain
+cpuidle: driver none, governor menu, cpu1 states: none
+clock source: tsc
+layout: the test on CPUs 1-3 (taskset -c 1-3) inside a transient scope rf-m3-<window> (systemd-run --scope) with CPUQuota=100% or 200% and CPUQuotaPeriodSec=100ms, as the user (uid 1000, not 0); GOMAXPROCS from automaxprocs; the sender at SCHED_FIFO 50 (sudo -n chrt -f -a -p 50), the fake engine, Redis and this runner on CPU 0
+cfs bandwidth slice us: 5000
+redis: Redis server v=7.0.15 sha=00000000:0 malloc=jemalloc-5.3.0 bits=64 build=ae4d7c971a948f0; arguments --port 6379 --bind 127.0.0.1 --save '' --appendonly no --daemonize no --dir <tmpfs> --logfile ''; on CPU 0 as the user; Debian's redis-server.service stopped; FLUSHALL before every window
+settings: every arm: REDIS_HOST=127.0.0.1 REDIS_PORT=6379 AIBRIX_POD_METRIC_REFRESH_INTERVAL_MS=50 AIBRIX_PREFIX_CACHE_TOKENIZER_TYPE=character AIBRIX_PREFIX_CACHE_BLOCK_SIZE=128 AIBRIX_LOAD_BALANCE_IMBALANCE_MIN_GAP=16 AIBRIX_PREFIX_CACHE_STANDARD_DEVIATION_FACTOR=2 AIBRIX_PREFILL_REQUEST_TIMEOUT=60 AIBRIX_STATESYNC_ENABLED=false AIBRIX_PREFIX_CACHE_KV_EVENT_SYNC_ENABLED=false AIBRIX_PREFIX_CACHE_USE_REMOTE_TOKENIZER=false AIBRIX_LOAD_BALANCE_CAPACITY_WARMUP=0; off and p1 add AIBRIX_ROUTING_METRIC_STALE_THRESHOLD_MS=600000; no other AIBRIX_* variable; not set: GOMAXPROCS, GOGC, GODEBUG, GOMEMLIMIT, POD_NAME; strategy prefix-cache (auto-blended prefix-cache:5,load-balance:4); blacklist off (blacklist.Enabled = false)
+rate: open-loop Poisson, decisions at 16 a second per pod (256, 512, 1024 at 16, 32, 64 pods) and no-op messages at half that, one schedule per cell-round seed; judged t_ack - t_send
+timeline: t0 = the test's ready signal; warm-up to t0+5 s (off and p1: ports closed at t0+5 s); P1's spinner from t0+7.0 s; guard reads at t0+7.05 s and t0+(7.2+C+0.05) s; counted interval [t0+7.2, t0+7.2+C) s, C = 40 s (self-check 5 s); guard band to t0+(7.2+C+0.2) s; drain up to t0+(7.2+C+5.2) s, then sync; one more sync in the warm-up after the K1 checks (warmup_sync_ns)
+seeds: 100000 x case code (main 0, p1 1, selfcheck 2) + round x 10000 + CPUs x 1000 + pods; the three windows of a cell-round and its re-run share one
+order: seed 20261209, order.txt sha256 dbe1f296e9229f238c4d253457c839842b6f1d2453e85077d91bcf86cdcb68da (bench/scrape/route-order.txt)
+klog: stderr to /dev/shm/rf-m3-<window>.log on tmpfs, no reader; start-up lines kept, file removed after each window
+prompt pool: seed 20261209, 4096 prompts, sha256 6128ad432becafc7c28b7b4f0126c355e78ffcc03b8963e8ee261857e62cf205
+journal: /var/log/journal exists: journald writes to disk; sudo, systemd-run and the scope starts write journal entries before t0, whose pages show only in Dirty and Writeback
+kv critical free: the sample's vllm:kv_cache_usage_perc 0.9655 is above 1 - 0.10, so loadBalanceScore is +Inf for every pod and normalizes to 0 in the blend (load_balance.go:215-235): load-balance reads every record but never changes the choice, and a stale record routes as a fresh one
+clock ticks: 100 a second (getconf CLK_TCK)
+idle: ok
+last sync ns: 9296000
+done: 2026-12-10T14:56:19Z

@@ -1,0 +1,105 @@
+window selfcheck-r1-c1-p4-w1 arm=off K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+window selfcheck-r1-c1-p4-w2 arm=on K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+window selfcheck-r1-c1-p4-w3 arm=off K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+cell selfcheck-r1-c1-p4 K12x=ok result=ok reason=windows: ok ok ok
+window p1-r1-c1-p16-w1 arm=off K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+window p1-r1-c1-p16-w2 arm=off K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+window p1-r1-c1-p16-w3 arm=p1 K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+cell p1-r1-c1-p16 K12x=ok result=ok reason=windows: ok ok ok; the cross-window K12 is not applied to P1
+gate p1-r1-c1-p16 d1_ns=9405348 result=pass
+window main-r1-c1-p16-w1 arm=off K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+window main-r1-c1-p16-w2 arm=on K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+window main-r1-c1-p16-w3 arm=off K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+cell main-r1-c1-p16 K12x=ok result=ok reason=windows: ok ok ok
+window main-r1-c1-p32-w1 arm=off K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+window main-r1-c1-p32-w2 arm=on K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+window main-r1-c1-p32-w3 arm=off K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+cell main-r1-c1-p32 K12x=ok result=ok reason=windows: ok ok ok
+window main-r1-c2-p32-w1 arm=off K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+window main-r1-c2-p32-w2 arm=off K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+window main-r1-c2-p32-w3 arm=on K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+cell main-r1-c2-p32 K12x=ok result=ok reason=windows: ok ok ok
+window main-r1-c2-p64-w1 arm=off K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+window main-r1-c2-p64-w2 arm=off K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+window main-r1-c2-p64-w3 arm=on K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+cell main-r1-c2-p64 K12x=ok result=ok reason=windows: ok ok ok
+window main-r2-c1-p16-w1 arm=off K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+window main-r2-c1-p16-w2 arm=on K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+window main-r2-c1-p16-w3 arm=off K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+cell main-r2-c1-p16 K12x=ok result=ok reason=windows: ok ok ok
+window main-r2-c1-p32-w1 arm=off K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+window main-r2-c1-p32-w2 arm=off K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+window main-r2-c1-p32-w3 arm=on K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+cell main-r2-c1-p32 K12x=ok result=ok reason=windows: ok ok ok
+window main-r2-c2-p32-w1 arm=off K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+window main-r2-c2-p32-w2 arm=off K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+window main-r2-c2-p32-w3 arm=on K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+cell main-r2-c2-p32 K12x=ok result=ok reason=windows: ok ok ok
+window main-r2-c2-p64-w1 arm=off K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+window main-r2-c2-p64-w2 arm=off K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+window main-r2-c2-p64-w3 arm=on K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+cell main-r2-c2-p64 K12x=ok result=ok reason=windows: ok ok ok
+window main-r3-c1-p16-w1 arm=off K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+window main-r3-c1-p16-w2 arm=on K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+window main-r3-c1-p16-w3 arm=off K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+cell main-r3-c1-p16 K12x=ok result=ok reason=windows: ok ok ok
+window main-r3-c1-p32-w1 arm=off K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+window main-r3-c1-p32-w2 arm=off K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+window main-r3-c1-p32-w3 arm=on K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+cell main-r3-c1-p32 K12x=ok result=ok reason=windows: ok ok ok
+window main-r3-c2-p32-w1 arm=on K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+window main-r3-c2-p32-w2 arm=off K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+window main-r3-c2-p32-w3 arm=off K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+cell main-r3-c2-p32 K12x=ok result=ok reason=windows: ok ok ok
+window main-r3-c2-p64-w1 arm=on K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+window main-r3-c2-p64-w2 arm=off K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+window main-r3-c2-p64-w3 arm=off K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+cell main-r3-c2-p64 K12x=ok result=ok reason=windows: ok ok ok
+window main-r4-c1-p16-w1 arm=off K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+window main-r4-c1-p16-w2 arm=off K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+window main-r4-c1-p16-w3 arm=on K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+cell main-r4-c1-p16 K12x=ok result=ok reason=windows: ok ok ok
+window main-r4-c1-p32-w1 arm=on K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+window main-r4-c1-p32-w2 arm=off K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+window main-r4-c1-p32-w3 arm=off K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+cell main-r4-c1-p32 K12x=ok result=ok reason=windows: ok ok ok
+window main-r4-c2-p32-w1 arm=off K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+window main-r4-c2-p32-w2 arm=off K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+window main-r4-c2-p32-w3 arm=on K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+cell main-r4-c2-p32 K12x=ok result=ok reason=windows: ok ok ok
+window main-r4-c2-p64-w1 arm=on K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+window main-r4-c2-p64-w2 arm=off K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+window main-r4-c2-p64-w3 arm=off K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+cell main-r4-c2-p64 K12x=ok result=ok reason=windows: ok ok ok
+window main-r5-c1-p16-w1 arm=on K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+window main-r5-c1-p16-w2 arm=off K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+window main-r5-c1-p16-w3 arm=off K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+cell main-r5-c1-p16 K12x=ok result=ok reason=windows: ok ok ok
+window main-r5-c1-p32-w1 arm=on K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+window main-r5-c1-p32-w2 arm=off K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+window main-r5-c1-p32-w3 arm=off K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+cell main-r5-c1-p32 K12x=ok result=ok reason=windows: ok ok ok
+window main-r5-c2-p32-w1 arm=on K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+window main-r5-c2-p32-w2 arm=off K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+window main-r5-c2-p32-w3 arm=off K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+cell main-r5-c2-p32 K12x=ok result=ok reason=windows: ok ok ok
+window main-r5-c2-p64-w1 arm=off K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+window main-r5-c2-p64-w2 arm=on K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+window main-r5-c2-p64-w3 arm=off K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+cell main-r5-c2-p64 K12x=ok result=ok reason=windows: ok ok ok
+window p1-r2-c1-p16-w1 arm=p1 K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+window p1-r2-c1-p16-w2 arm=off K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+window p1-r2-c1-p16-w3 arm=off K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+cell p1-r2-c1-p16 K12x=ok result=ok reason=windows: ok ok ok; the cross-window K12 is not applied to P1
+window p1-r3-c1-p16-w1 arm=off K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+window p1-r3-c1-p16-w2 arm=off K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+window p1-r3-c1-p16-w3 arm=p1 K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+cell p1-r3-c1-p16 K12x=ok result=ok reason=windows: ok ok ok; the cross-window K12 is not applied to P1
+window p1-r4-c1-p16-w1 arm=off K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+window p1-r4-c1-p16-w2 arm=p1 K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+window p1-r4-c1-p16-w3 arm=off K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+cell p1-r4-c1-p16 K12x=ok result=ok reason=windows: ok ok ok; the cross-window K12 is not applied to P1
+window p1-r5-c1-p16-w1 arm=off K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+window p1-r5-c1-p16-w2 arm=off K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+window p1-r5-c1-p16-w3 arm=p1 K1=ok K2=ok K3=ok K4=ok K5=ok K6=ok K7=ok K9=ok K10=ok K11=ok K12=ok result=ok reason=none
+cell p1-r5-c1-p16 K12x=ok result=ok reason=windows: ok ok ok; the cross-window K12 is not applied to P1

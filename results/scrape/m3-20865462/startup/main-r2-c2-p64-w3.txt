@@ -1,0 +1,136 @@
+2026/12/10 14:17:03 maxprocs: Updating GOMAXPROCS=2: determined from CPU quota
+W1210 14:17:03.332808    7973 util.go:102] environment variable AIBRIX_POD_DEPLOYMENT_LABEL is not set, using default value: app.kubernetes.io/name
+W1210 14:17:03.332824    7973 util.go:102] environment variable AIBRIX_POD_RAYCLUSTERFLEET_LABEL is not set, using default value: orchestration.aibrix.ai/raycluster-fleet-name
+I1210 14:17:03.432722    7973 util.go:181] set AIBRIX_PREFIX_CACHE_INCLUDE_TOOLS: true, using default value
+I1210 14:17:03.432752    7973 util.go:119] set AIBRIX_PREFIX_CACHE_BLOCK_NUMBER: 200000, using default value
+I1210 14:17:03.432757    7973 util.go:115] set AIBRIX_PREFIX_CACHE_BLOCK_SIZE: 128
+I1210 14:17:03.432760    7973 util.go:119] set AIBRIX_PREFIX_CACHE_EVICTION_INTERVAL_SECONDS: 1, using default value
+I1210 14:17:03.432763    7973 util.go:119] set AIBRIX_PREFIX_CACHE_EVICTION_DURATION_MINS: 20, using default value
+I1210 14:17:03.432858    7973 util.go:119] set AIBRIX_SYNC_MAX_CONTEXTS: 1000, using default value
+I1210 14:17:03.432864    7973 util.go:119] set AIBRIX_SYNC_MAX_PREFIXES_PER_CONTEXT: 10000, using default value
+I1210 14:17:03.432866    7973 util.go:119] set AIBRIX_SYNC_EVICTION_INTERVAL_SECONDS: 60, using default value
+I1210 14:17:03.432870    7973 util.go:119] set AIBRIX_SYNC_EVICTION_DURATION_MINUTES: 20, using default value
+I1210 14:17:03.432873    7973 util.go:115] set AIBRIX_PREFIX_CACHE_BLOCK_SIZE: 128
+I1210 14:17:03.432881    7973 util.go:115] set AIBRIX_POD_METRIC_REFRESH_INTERVAL_MS: 50
+I1210 14:17:03.432883    7973 util.go:119] set AIBRIX_POD_METRICS_FETCH_TIMEOUT_MS: 5000, using default value
+I1210 14:17:03.432886    7973 util.go:119] set AIBRIX_PROMETHEUS_QUERY_INTERVAL_MS: 200, using default value
+I1210 14:17:03.432888    7973 util.go:119] set AIBRIX_PROMETHEUS_QUERY_TIMEOUT_MS: 2000, using default value
+I1210 14:17:03.432891    7973 util.go:148] set AIBRIX_OUTPUT_RATE_MIN_SAMPLES: 8, using default value
+I1210 14:17:03.432910    7973 util.go:119] set AIBRIX_ROUTING_METRIC_STALE_THRESHOLD_MS: 5050, using default value
+I1210 14:17:03.432923    7973 metric_record.go:70] KV routing freshness threshold=5.05s source=default refresh=50ms fetch_timeout=5s
+W1210 14:17:03.432944    7973 util.go:102] environment variable AIBRIX_MODEL_GPU_PROFILE_CACHING_FLAG is not set, using default value: true
+W1210 14:17:03.432950    7973 util.go:102] environment variable AIBRIX_GPU_OPTIMIZER_TRACING_FLAG is not set, using default value: false
+I1210 14:17:03.433231    7973 util.go:119] set AIBRIX_ROUTING_LEAST_REQUEST_TOP_K: 5, using default value
+I1210 14:17:03.433235    7973 util.go:119] set AIBRIX_ROUTING_LEAST_REQUEST_TOP_K_EPSILON: 4, using default value
+I1210 14:17:03.433239    7973 util.go:200] set AIBRIX_ROUTING_LEAST_REQUEST_TOP_K_RAMP_WINDOW: 5m0s, using default value
+I1210 14:17:03.433247    7973 util.go:165] set AIBRIX_DECODE_LB_WEIGHT_RUNNING: 1, using default value
+I1210 14:17:03.433251    7973 util.go:165] set AIBRIX_DECODE_LB_WEIGHT_THROUGHPUT: 1, using default value
+I1210 14:17:03.433258    7973 util.go:148] set AIBRIX_TOKEN_LOAD_IMAGE_TOKENS: 1024, using default value
+I1210 14:17:03.433260    7973 util.go:148] set AIBRIX_TOKEN_LOAD_AUDIO_TOKENS: 1024, using default value
+I1210 14:17:03.433263    7973 util.go:148] set AIBRIX_TOKEN_LOAD_VIDEO_TOKENS: 2048, using default value
+I1210 14:17:03.433265    7973 util.go:148] set AIBRIX_TOKEN_LOAD_FILE_TOKENS: 2048, using default value
+I1210 14:17:03.433273    7973 util.go:119] set AIBRIX_TRT_MACHINE_ID: 0, using default value
+W1210 14:17:03.433280    7973 util.go:102] environment variable AIBRIX_ROUTER_PREBLE_TARGET_GPU is not set, using default value: V100
+I1210 14:17:03.433282    7973 util.go:119] set AIBRIX_ROUTER_PREBLE_DECODING_LENGTH: 45, using default value
+I1210 14:17:03.433284    7973 util.go:119] set AIBRIX_ROUTER_PREBLE_SLIDING_WINDOW_PERIOD: 3, using default value
+I1210 14:17:03.433287    7973 util.go:119] set AIBRIX_ROUTER_PREBLE_EVICTION_LOOP_INTERVAL: 1000, using default value
+I1210 14:17:03.433290    7973 util.go:115] set AIBRIX_PREFIX_CACHE_STANDARD_DEVIATION_FACTOR: 2
+I1210 14:17:03.433298    7973 util.go:165] set AIBRIX_PREFIX_CACHE_LOAD_CAP_FACTOR: 1.5, using default value
+I1210 14:17:03.433308    7973 util.go:115] set AIBRIX_PREFILL_REQUEST_TIMEOUT: 60
+I1210 14:17:03.433311    7973 util.go:119] set AIBRIX_PREFILL_LOAD_IMBALANCE_MIN_SPREAD: 16, using default value
+I1210 14:17:03.433313    7973 util.go:165] set AIBRIX_PREFILL_LOAD_CAP_FACTOR: 1.5, using default value
+I1210 14:17:03.433316    7973 util.go:165] set AIBRIX_DECODE_LOAD_IMBALANCE_MIN_SPREAD: 16, using default value
+I1210 14:17:03.433318    7973 util.go:165] set AIBRIX_DECODE_THROUGHPUT_IMBALANCE_MIN_SPREAD: 2048, using default value
+I1210 14:17:03.433320    7973 util.go:165] set AIBRIX_DECODE_SCORE_RATIO_THRESHOLD: 1.5, using default value
+I1210 14:17:03.433323    7973 util.go:181] set AIBRIX_PROMPT_LENGTH_BUCKETING: false, using default value
+I1210 14:17:03.433326    7973 util.go:181] set AIBRIX_DECODE_TOKEN_LOAD_OUTPUT_GROWTH: true, using default value
+I1210 14:17:03.433328    7973 util.go:181] set AIBRIX_TOKEN_LOAD_SHARED_LEDGER: true, using default value
+I1210 14:17:03.433332    7973 util.go:181] set AIBRIX_DECODE_TOKEN_LOAD_CAPACITY_AWARE: true, using default value
+W1210 14:17:03.433334    7973 util.go:102] environment variable AIBRIX_KV_CONNECTOR_TYPE is not set, using default value: shfs
+W1210 14:17:03.433337    7973 util.go:102] environment variable AIBRIX_PREFILL_SCORE_POLICY is not set, using default value: prefix_cache
+W1210 14:17:03.433339    7973 util.go:102] environment variable AIBRIX_DECODE_SCORE_POLICY is not set, using default value: load_balance
+I1210 14:17:03.433346    7973 util.go:119] set AIBRIX_ROUTER_VTC_TOKEN_TRACKER_WINDOW_SIZE: 5, using default value
+I1210 14:17:03.433349    7973 util.go:165] set AIBRIX_ROUTER_VTC_TOKEN_TRACKER_MIN_TOKENS: 1000, using default value
+I1210 14:17:03.433351    7973 util.go:165] set AIBRIX_ROUTER_VTC_TOKEN_TRACKER_MAX_TOKENS: 8000, using default value
+W1210 14:17:03.433354    7973 util.go:102] environment variable AIBRIX_ROUTER_VTC_TOKEN_TRACKER_TIME_UNIT is not set, using default value: minutes
+I1210 14:17:03.433358    7973 util.go:165] set AIBRIX_ROUTER_VTC_BASIC_MAX_POD_LOAD: 100, using default value
+I1210 14:17:03.433360    7973 util.go:165] set AIBRIX_ROUTER_VTC_BASIC_INPUT_TOKEN_WEIGHT: 1, using default value
+I1210 14:17:03.433362    7973 util.go:165] set AIBRIX_ROUTER_VTC_BASIC_OUTPUT_TOKEN_WEIGHT: 2, using default value
+I1210 14:17:03.433364    7973 util.go:165] set AIBRIX_ROUTER_VTC_BASIC_FAIRNESS_WEIGHT: 1, using default value
+I1210 14:17:03.433367    7973 util.go:165] set AIBRIX_ROUTER_VTC_BASIC_UTILIZATION_WEIGHT: 1, using default value
+I1210 14:17:03.433375    7973 util.go:181] set AIBRIX_POD_BLACKLIST_ENABLED: false, using default value
+I1210 14:17:03.433377    7973 util.go:148] set AIBRIX_POD_BLACKLIST_MAX_EXCLUDED_PERCENT: 50, using default value
+I1210 14:17:03.433380    7973 util.go:148] set AIBRIX_POD_BLACKLIST_REQUEST_FAILURE_THRESHOLD: 0, using default value
+I1210 14:17:03.433382    7973 util.go:119] set AIBRIX_LOAD_OUTLIER_MIN_GAP: 16, using default value
+I1210 14:17:03.433387    7973 util.go:148] set AIBRIX_ROUTING_CANDIDATE_K: 64, using default value
+I1210 14:17:03.433391    7973 util.go:165] set AIBRIX_LOAD_BALANCE_IMBALANCE_FACTOR: 2, using default value
+I1210 14:17:03.433394    7973 util.go:115] set AIBRIX_LOAD_BALANCE_IMBALANCE_MIN_GAP: 16
+I1210 14:17:03.433397    7973 util.go:165] set AIBRIX_LOAD_BALANCE_QUEUED_WEIGHT: 0, using default value
+I1210 14:17:03.433399    7973 util.go:165] set AIBRIX_LOAD_BALANCE_KV_PRESSURE_ALPHA: 2, using default value
+I1210 14:17:03.433401    7973 util.go:165] set AIBRIX_LOAD_BALANCE_KV_CRITICAL_FREE: 0.1, using default value
+I1210 14:17:03.433406    7973 util.go:165] set AIBRIX_LOAD_BALANCE_CAPACITY_EXPONENT: 2, using default value
+I1210 14:17:03.433412    7973 load_balance.go:498] set AIBRIX_LOAD_BALANCE_CAPACITY_WARMUP: 0, load-balance capacity warm-up disabled
+I1210 14:17:03.433423    7973 util.go:148] set AIBRIX_ROUTING_AUTO_BLEND_LOAD_BALANCE_WEIGHT: 1, using default value
+I1210 14:17:03.433425    7973 util.go:148] set AIBRIX_ROUTING_AUTO_BLEND_LEAST_REQUEST_WEIGHT: 1, using default value
+I1210 14:17:03.433429    7973 util.go:119] set AIBRIX_ROUTING_AUTO_BLEND_PREFIX_CACHE_WEIGHT: 5, using default value
+I1210 14:17:03.433431    7973 util.go:148] set AIBRIX_ROUTING_AUTO_BLEND_PREFIX_CACHE_LOAD_BALANCE_WEIGHT: 4, using default value
+I1210 14:17:03.433433    7973 util.go:119] set AIBRIX_ROUTER_MAX_CACHED_ALGORITHM_STRINGS: 4096, using default value
+I1210 14:17:03.433436    7973 util.go:119] set AIBRIX_SESSION_AFFINITY_MAX_LOCAL_KEYS: 100000, using default value
+I1210 14:17:03.433452    7973 util.go:165] set AIBRIX_TOKEN_LOAD_KV_WEIGHT: 0.3, using default value
+I1210 14:17:03.433455    7973 util.go:165] set AIBRIX_TOKEN_LOAD_REQUEST_COST: 3500, using default value
+I1210 14:17:03.433458    7973 util.go:119] set AIBRIX_TOKEN_LOAD_TTL_SECONDS: 3600, using default value
+I1210 14:17:03.433461    7973 util.go:119] set AIBRIX_TOKEN_LOAD_SESSION_TTL_SECONDS: 1800, using default value
+I1210 14:17:03.433463    7973 util.go:119] set AIBRIX_TOKEN_LOAD_MAX_SESSIONS: 100000, using default value
+I1210 14:17:03.433469    7973 prefill_scorer.go:715] set AIBRIX_HYBRID_CACHE_LOAD_FACTOR: 0.5, using default value
+I1210 14:17:03.433472    7973 prefill_scorer.go:715] set AIBRIX_MIN_MATCH_PCT: 0, using default value
+I1210 14:17:03.433475    7973 util.go:181] set AIBRIX_BUCKET_SERVE: false, using default value
+W1210 14:17:03.433477    7973 util.go:102] environment variable AIBRIX_BUCKET_SERVE_MODE is not set, using default value: throughput
+I1210 14:17:03.433480    7973 util.go:148] set AIBRIX_DECODE_ABORT_TIMEOUT: 3, using default value
+I1210 14:17:03.433482    7973 util.go:148] set AIBRIX_DECODE_ABORT_RETRY_DELAY: 2, using default value
+I1210 14:17:03.433485    7973 util.go:148] set AIBRIX_DECODE_FIRST_RESPONSE_TIMEOUT: 60, using default value
+I1210 14:17:03.433487    7973 util.go:148] set AIBRIX_DECODE_RESPONSE_TIMEOUT: 0, using default value
+I1210 14:17:03.433489    7973 util.go:148] set AIBRIX_DECODE_STREAM_IDLE_TIMEOUT: 120, using default value
+I1210 14:17:03.433899    7973 util.go:119] set AIBRIX_TTFT_THRESHOLD_S: 1, using default value
+I1210 14:17:03.433903    7973 util.go:148] set AIBRIX_GATEWAY_MAX_RESPONSE_BODY_BYTES: 16777216, using default value
+W1210 14:17:03.435144    7973 util.go:102] environment variable REDIS_PASSWORD is not set, using default value: 
+I1210 14:17:03.435414    7973 redis.go:95] Connected to Redis: PONG
+I1210 14:17:03.435436    7973 cache_init.go:474] "initialize cache" service="gateway" enableKVSync=false hasRedisClient=true hasModelRouterProvider=true enableModelGPUProfileCaching=true enableGPUOptimizerTracing=false
+W1210 14:17:03.435446    7973 util.go:102] environment variable PROMETHEUS_ENDPOINT is not set, using default value: 
+W1210 14:17:03.435450    7973 util.go:102] environment variable PROMETHEUS_BASIC_AUTH_SECRET_NAME is not set, using default value: 
+W1210 14:17:03.435452    7973 util.go:102] environment variable PROMETHEUS_BASIC_AUTH_USERNAME is not set, using default value: 
+W1210 14:17:03.435454    7973 util.go:102] environment variable PROMETHEUS_BASIC_AUTH_PASSWORD is not set, using default value: 
+I1210 14:17:03.435457    7973 util.go:119] set AIBRIX_POD_METRICS_WORKER_COUNT: 10, using default value
+I1210 14:17:03.435460    7973 util.go:119] set AIBRIX_POD_METRICS_JOB_QUEUE_SIZE: 100, using default value
+I1210 14:17:03.436239    7973 cache_init.go:517] "Using discovery provider" type="static"
+I1210 14:17:03.436250    7973 cache_init.go:621] "Discovery check disabled: discovery does not use the Kubernetes API server" provider="static"
+I1210 14:17:03.436302    7973 cache_init.go:935] "Prometheus API is nil, skip initializing PromQL worker"
+I1210 14:17:03.436309    7973 cache_remote_running_reader.go:118] set AIBRIX_REMOTE_RUNNING_READER_ENABLED: true, using default value
+I1210 14:17:03.436314    7973 util.go:200] set AIBRIX_REMOTE_RUNNING_READER_INTERVAL: 1s, using default value
+I1210 14:17:03.436327    7973 cache_remote_running_reader.go:141] "Initializing remote running reader" interval="1s" maxAge="3s"
+I1210 14:17:03.436336    7973 cache_init.go:547] Initializing gateway snapshot sync
+I1210 14:17:03.436345    7973 cache_init.go:554] Initializing running-requests liveness heartbeat
+I1210 14:17:03.436475    7973 util.go:177] set AIBRIX_STATESYNC_ENABLED: false
+I1210 14:17:03.436491    7973 util.go:177] set AIBRIX_STATESYNC_ENABLED: false
+I1210 14:17:03.436507    7973 hash.go:109] "prefix_cache_hash_table_configurations" prefix_cache_hash_seed=12177117439190116650 statesync_enabled=false prefix_cache_block_number=200000 prefix_cache_block_size=128 prefix_cache_block_eviction_interval_seconds="1s" prefix_cache_block_eviction_duration_minutes="20m0s"
+I1210 14:17:03.436514    7973 util.go:165] set AIBRIX_TOKEN_LOAD_KV_WEIGHT: 0.3, using default value
+I1210 14:17:03.436519    7973 util.go:165] set AIBRIX_TOKEN_LOAD_REQUEST_COST: 3500, using default value
+I1210 14:17:03.436522    7973 util.go:119] set AIBRIX_TOKEN_LOAD_TTL_SECONDS: 3600, using default value
+I1210 14:17:03.436525    7973 util.go:119] set AIBRIX_TOKEN_LOAD_SESSION_TTL_SECONDS: 1800, using default value
+I1210 14:17:03.436527    7973 util.go:119] set AIBRIX_TOKEN_LOAD_MAX_SESSIONS: 100000, using default value
+I1210 14:17:03.436538    7973 token_load_tracker.go:304] "token_load_tracker created" kv_weight=0.3 request_cost=3500 ttl_seconds=3600 session_ttl_seconds=1800 max_sessions=100000 janitor_enabled=true
+I1210 14:17:03.436552    7973 router.go:439] "pd_router prefill score policy" policy="prefix_cache"
+I1210 14:17:03.436565    7973 router.go:446] "pd_router decode score policy" policy="load_balance" describe="load_balance: (wRun*normRun + wThru*normThru) / normFreeGPU; wRun=1 wThru=1 (AIBRIX_DECODE_LB_WEIGHT_*)"
+W1210 14:17:03.436578    7973 util.go:102] environment variable AIBRIX_TRT_SCHEDULE_STYLE is not set, using default value: context_first
+W1210 14:17:03.436593    7973 util.go:102] environment variable AIBRIX_ENCODE_SELECTION_POLICY is not set, using default value: round_robin
+I1210 14:17:03.436603    7973 router.go:2344] "pd_router token_load decode ledger is shared across gateway replicas"
+I1210 14:17:03.436660    7973 router.go:187] Prefix cache metrics registered successfully
+I1210 14:17:03.436665    7973 util.go:177] set AIBRIX_PREFIX_CACHE_USE_REMOTE_TOKENIZER: false
+I1210 14:17:03.436667    7973 util.go:177] set AIBRIX_PREFIX_CACHE_KV_EVENT_SYNC_ENABLED: false
+I1210 14:17:03.436675    7973 router.go:320] "prefix cache router configuration" remote_tokenizer_requested=false kv_sync_requested=false
+I1210 14:17:03.436680    7973 router.go:355] "prefix_cache_configurations" tokenizer_type="character" remote_tokenizer_enabled=false kv_sync_enabled=false matched_pods_running_requests_standard_deviation_factor=2
+W1210 14:17:03.436696    7973 util.go:102] environment variable AIBRIX_GATEWAY_NAMESPACE is not set, using default value: aibrix-system
+W1210 14:17:03.436704    7973 util.go:102] environment variable AIBRIX_ENCODE_SELECTION_POLICY is not set, using default value: round_robin
+I1210 14:17:03.436715    7973 gateway.go:422] "HTTPRoute lookup namespace configured" namespace="aibrix-system"
+I1210 14:17:03.436719    7973 util.go:200] set AIBRIX_ASYNC_JOB_DEFAULT_TTL: 168h0m0s, using default value
+I1210 14:17:03.436729    7973 gateway_blacklist.go:45] "pod blacklist disabled; set AIBRIX_POD_BLACKLIST_ENABLED=true to enable" env="AIBRIX_POD_BLACKLIST_ENABLED"
+RF_SETUP window=main-r2-c2-p64-w3 case=main round=2 cpus=2 pods=64 arm=on position=3 seed=22064 hello_seed=22064 count_s=40 cgroup=/system.slice/rf-m3-main-r2-c2-p64-w3.scope cpu_max=200000_100000 cpu_max_burst=0 gomaxprocs=2 num_cpu=3 cpus_allowed=1-3 uid=1000 euid=1000 aibrix_env=AIBRIX_LOAD_BALANCE_CAPACITY_WARMUP=0,AIBRIX_LOAD_BALANCE_IMBALANCE_MIN_GAP=16,AIBRIX_POD_METRIC_REFRESH_INTERVAL_MS=50,AIBRIX_PREFILL_REQUEST_TIMEOUT=60,AIBRIX_PREFIX_CACHE_BLOCK_SIZE=128,AIBRIX_PREFIX_CACHE_KV_EVENT_SYNC_ENABLED=false,AIBRIX_PREFIX_CACHE_STANDARD_DEVIATION_FACTOR=2,AIBRIX_PREFIX_CACHE_TOKENIZER_TYPE=character,AIBRIX_PREFIX_CACHE_USE_REMOTE_TOKENIZER=false,AIBRIX_STATESYNC_ENABLED=false strategy=prefix-cache stale_threshold_ms=5050 payload_sha256=b6120c7923c6d6cba6116b0c49f2bd28e42812e3a5fc44ce3e352a28c2baf9d5 payload_encoding=plain payload_model=meta-llama/Llama-3.1-8B-Instruct prompt_pool_sha256=6128ad432becafc7c28b7b4f0126c355e78ffcc03b8963e8ee261857e62cf205 prompts=4096 redis=127.0.0.1:6379 blacklist_enabled=false klog=stderr-file-tmpfs-no-reader stderr_path=/dev/shm/rf-m3-main-r2-c2-p64-w3.log clock_pair_gap_ns=239 go=go1.22.6 listen=127.0.0.1:17990

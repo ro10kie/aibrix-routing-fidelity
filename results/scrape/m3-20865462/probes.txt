@@ -1,0 +1,17 @@
+v1: rf-m3-v1, CPUQuota=100%, CPUQuotaPeriodSec=100ms, exit 0
+RF_PROBE cgroup=/system.slice/rf-m3-v1.scope cpu_max=100000_100000 cpu_max_burst=0 gomaxprocs=1 num_cpu=3 cpus_allowed=1-3 uid=1000 euid=1000
+2026/12/10 13:54:27 maxprocs: Updating GOMAXPROCS=1: determined from CPU quota
+V1: ok (cgroup, cpu.max, cpu.max.burst, GOMAXPROCS 1 by automaxprocs, CPUs 1-3, uid; C6 over the ancestors)
+v2: rf-m3-v2, CPUQuota=200%, CPUQuotaPeriodSec=100ms, exit 0
+RF_PROBE cgroup=/system.slice/rf-m3-v2.scope cpu_max=200000_100000 cpu_max_burst=0 gomaxprocs=2 num_cpu=3 cpus_allowed=1-3 uid=1000 euid=1000
+2026/12/10 13:54:27 maxprocs: Updating GOMAXPROCS=2: determined from CPU quota
+V2: ok (cgroup, cpu.max, cpu.max.burst, GOMAXPROCS 2 by automaxprocs, CPUs 1-3, uid; C6 over the ancestors)
+v4a: rf-m3-v4a, CPUQuota=100%, CPUQuotaPeriodSec=100ms, exit 0
+RF_SPIN seconds=3.000 cores=1.0223 nr_periods=30 nr_throttled=30 throttled_usec=5931240 run_delay_ns=7992852564
+2026/12/10 13:54:27 maxprocs: Honoring GOMAXPROCS="3" as set in environment
+V4 (v4a): ok (1.0223 cores, throttled in 30 of 30 periods)
+V5 (v4a): run delay grew 7992852564 ns, at least 1 s (recorded only)
+v4b: rf-m3-v4b, CPUQuota=200%, CPUQuotaPeriodSec=100ms, exit 0
+RF_SPIN seconds=3.005 cores=2.0052 nr_periods=31 nr_throttled=30 throttled_usec=2987135 run_delay_ns=3888354305
+2026/12/10 13:54:30 maxprocs: Honoring GOMAXPROCS="3" as set in environment
+V4 (v4b): ok (2.0052 cores, throttled in 30 of 31 periods)
