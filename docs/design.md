@@ -1413,7 +1413,7 @@ A run that fails is kept, and the scenario is repeated with seed 3, then 4, at m
 
 Recommendation: (a).
 
-**On GPU engines** (section 5.12, V-A (a)). The same scenarios, in a second, short Modal session after these runs. There the rules go into the stand-in pod's namespace, in front of socat. Its own protocol details, such as whether socat closes the tunnel when the gateway's connection is reset, are checked in that session's smoke run, and the run needs its own go-ahead. *Decided on 2026-12-08:* still to run; the session also reads each engine's async-scheduling setting from `/server_info` (section 5.12).
+**On GPU engines** (section 5.12, V-A (a)). The same scenarios, in a second, short Modal session after these runs. There the rules go into the stand-in pod's namespace, in front of socat. Its own protocol details, such as whether socat closes the tunnel when the gateway's connection is reset, are checked in that session's smoke run, and the run needs its own go-ahead. *Decided on 2026-12-08:* still to run; the session also reads each engine's async-scheduling setting from `/server_info` (section 5.12). *Decided on 2026-12-10:* deferred, to be done later. The scenarios cannot run against the Modal engines as the code stands; what is missing, the session's protocol details as proposed (not confirmed), and the comparison with a rented GPU machine are in `WORKLOG.md` (2026-12-10).
 
 **Order.**
 

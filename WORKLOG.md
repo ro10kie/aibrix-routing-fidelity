@@ -2,6 +2,38 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-10 — The lost-event session on GPU engines: scoped and deferred
+
+The second GPU session of `docs/design.md` 5.12, V-A (a), which runs the lost-event scenarios of 5.13 on GPU engines, has not run. It was scoped by reading the design, the entries of 2026-12-08 and the code. Nothing was started: the kind cluster's node container was stopped, and `uv run modal app list` showed no app. The session is deferred, to be done later.
+
+**What the code lacks.** The scenarios cannot run against the Modal engines as the code stands.
+
+- `harness/modal_validate.py` runs `restart`, `evict` and `evict-reset` only (`SCENARIOS`), and its one runner for the Modal engines is `ModalEvictRunner`.
+- `harness/lost.py`'s runner works on the local engine pods and puts its rules into the victim engine pod's network namespace (`Netns(victim, "default")`). On GPU engines the rules go into the stand-in pod's namespace, in front of socat (5.13). `Netns` (`harness/blackout.py`) takes any pod, so the tool itself needs no change.
+- Nothing reads the engines' async-scheduling setting. `/server_info` is read only by `harness/ttft.py`, for the TTFT runs, and the allow-list proxy refuses the path (`ALLOWED_PATHS`, `harness/allowproxy.py`). The engines' `serve` loop (`harness/modal_engines.py`) would need a command that reads it inside the container and returns it, as `reset` does. The setting's key in vLLM 0.34.0's reply was not checked.
+- `harness.lost table` does not read the `modal_check` rows, and `harness.modal_validate table` knows no `lost_result` rows.
+- Nothing records the stand-in's connections on its tunnel side.
+
+**What it would take.** Estimates: two to four hours for the code, its tests and a review, then a session of about 75 minutes with two L4 engines, about $2.
+
+**Protocol details proposed for the session, not confirmed.**
+
+1. The four scenarios with seeds 0, 1 and 2; an invalid run is repeated with seed 3, then 4, as on the laptop.
+2. The rules in the stand-in pod's namespace, matching the gateway pod's IP (5.13).
+3. After the lift, a fixed wait of 5 s before the reveal, in the scenarios that have one. The gateway's new connection ends at socat, and the subscription reaches the engine only after socat's tunnel leg and the ZMQ handshake have crossed the internet; a reveal published before that would be lost, and the run invalid under A4. The 5 s is an inference, not a measurement. The alternative keeps the laptop's timing and relies on the spare seeds.
+4. The async-scheduling setting read once per session from each engine and written into each run's check row and the table. It is reported, not a validity condition. A session whose smoke run cannot read it stops there.
+5. A smoke run of one run per scenario, not a result. It also records the stand-in's connections on both sides before the blackout, at the end of the fill and after the lift (recorded only).
+6. A script-made table with the GPU counts beside the laptop's per scenario. A different classification is reported as a difference.
+
+**Modal against a rented GPU machine** (5.9, P4a).
+
+- On a GPU machine with its own cluster the engines would be pods, and the rules would go where they go on the laptop.
+- On Modal the cut is made at the stand-in, a hop no deployment has, and the reconnection and the gap replay cross the internet. The engine is the same vLLM on a GPU either way, so what a GPU changes inside the engine (async scheduling, 5.12) is covered.
+- A GPU machine would first need a quota. The requests of 2026-12-07 were refused; Google's refusal allowed a new one after 48 hours. It would also need a cluster with GPU access and images built for amd64: one to two days, an estimate.
+- Modal stays the choice for this session.
+
+**A smaller step that would close one gap.** The first GPU session did not read the async-scheduling setting (entry of 2026-12-08). Reading it needs no lost-event scenario and no cluster: the engines started on Modal, the setting read once, the engines stopped, about 15 minutes. It would read engines started now with the image digest and flags of 2026-12-08, not that day's engines. Not run.
+
 ## 2026-12-10 — #3818: separate pull requests agreed; the live-cluster check of M3 deferred
 
 **#3818.** A maintainer answered the claim on 2026-12-10T03:20:08Z (read through `gh api repos/vllm-project/aibrix/issues/3818/comments`): separate pull requests are fine, in the order proposed.
