@@ -2,6 +2,16 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-10 — The README's results and the blog post: what they hold
+
+`docs/design.md`, section 5.21. The README's results table gets one row for each part of the measured answer of section 5.5: restart, eviction, lost events, the cost of a wrong route, the validation on GPU engines, routing cost against fleet size, and the optimisation. A script writes it between two markers, and a test fails when the README and the script disagree.
+
+The fault experiments' numbers are in this log and their run files under `runs/`, which is not committed. For each experiment a script writes a small summary under `results/` from its run files, with their names and sha256; the run files stay uncommitted. Where the run files no longer give a number this log reports, the row says so and takes no number.
+
+The blog post is one post in the order of the question, with the existing figures and no new experiment; its draft goes to `docs/blog.md`.
+
+Nothing of it is built yet.
+
 ## 2026-12-10 — #3818: the first pull request is open, vllm-project/aibrix#3828
 
 Opened on 2026-12-11 at 03:04Z, ready for review: `[Misc] Parse histogram bucket bounds once per export`, one signed-off commit, `90497457`, 3 files, +693 −18, "Part of #3818".
