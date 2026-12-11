@@ -7,56 +7,58 @@
     {
       "method": "harness.kvevents.EngineRecord rebuilt from the victim's subscriber batches up to run.blackout.seq_at_lift; held_blocks(probe token_ids, block_size) compared with run.shared_blocks[prefix_id] (harness.wrapup.lost.cascade)",
       "text": "Of the 12 halfopen over-estimates, 6 were on prefixes the victim had lost blocks of by the lift; the other 6 (seed 1: probes 37, 40, 42; seed 2: probes 39, 40, 41) were still held in full then",
-      "worklog": "WORKLOG.md@5638e6d:1422-1423"
+      "worklog": "WORKLOG.md@45a5a84:1542-1543"
     },
     {
       "method": "the probe's request sent_utc minus the utc of the 'delete' step of the first rule in run.blackout.log, for the last probe classified over by harness.lostcheck.result",
       "text": "The last over-estimate of each halfopen run came 48.6, 55.5, 54.9 s after the lift; seeds 1 and 2 ended there, and in seed 0 three probes followed, all matches",
-      "worklog": "WORKLOG.md@5638e6d:1426"
+      "worklog": "WORKLOG.md@45a5a84:1546"
     }
   ],
   "differences": [
-    "WORKLOG.md@5638e6d:1422-1423 does not say what a prefix held in full is measured against. With the prefix's shared blocks (run.shared_blocks) the split is 6 and 6; with the probe's full blocks of its whole prompt (B) it is 7 and 5. No harness command prints this split.",
-    "WORKLOG.md@5638e6d:1426 reports 49, 56 and 55 s after the lift with no time origin; from the rule's delete to the probe's send the run files give 48.6, 55.5, 54.9 s, which round to those.",
-    "The gateway image's tag (nightly) names no commit. In the lost-event runs the AIBrix commit is the run row's pinned_commit, which each run's own check (harness.evict.gateway_image_problems, empty in 12 of 12 runs) tied to the running gateway's image ID; WORKLOG.md@5638e6d:1368 names the same commit. The repro.sh outputs record only that image ID and no AIBrix commit; theirs is the same image ID as the lost-event runs'.",
-    "The repro.sh outputs record no harness or script commit. The partition runs' script commit baaa57c comes from WORKLOG.md@5638e6d:1200 only; the counted REJECT runs (05:18Z to 05:37Z) ran before repro.sh was first committed (2bd3ceb, 05:37:45Z), and WORKLOG names no script commit for them.",
-    "The hardware is not recorded in the run files; it is quoted from WORKLOG.md@5638e6d:1367-1369, and from WORKLOG.md@5638e6d:1216 and WORKLOG.md@5638e6d:1287-1288 for the reproduction and partition runs."
+    "WORKLOG.md@45a5a84:1521 says the gateway 'connected again within 0.04 to 0.62 s'. These are the times at which the harness's poll first saw the new connection: 0.04 to 0.05 s in 6 runs (the first poll, which ends before the first 0.5 s sleep) and 0.6 to 0.62 s in 3 (the first or second poll), counted from after the rule's deletion and the listing that follows it; the connection may have been open earlier. They bound the reconnect from above; they do not measure it.",
+    "The halfopen runs also record run.blackout.reconnect_s (0.04, 0.05, 0.04 s). It is not a reconnect: the gateway's side still had the connection from before the blackout, on the same local port, at the end of its 30 s wait (WORKLOG.md@45a5a84:1526).",
+    "WORKLOG.md@45a5a84:1542-1543 does not say what a prefix held in full is measured against. With the prefix's shared blocks (run.shared_blocks) the split is 6 and 6; with the probe's full blocks of its whole prompt (B) it is 7 and 5. No harness command prints this split.",
+    "WORKLOG.md@45a5a84:1546 reports 49, 56 and 55 s after the lift with no time origin; from the rule's delete to the probe's send the run files give 48.6, 55.5, 54.9 s, which round to those.",
+    "The gateway image's tag (nightly) names no commit. In the lost-event runs the AIBrix commit is the run row's pinned_commit, which each run's own check (harness.evict.gateway_image_problems, empty in 12 of 12 runs) tied to the running gateway's image ID; WORKLOG.md@45a5a84:1488 names the same commit. The repro.sh outputs record only that image ID and no AIBrix commit; theirs is the same image ID as the lost-event runs'.",
+    "The repro.sh outputs record no harness or script commit. The partition runs' script commit baaa57c comes from WORKLOG.md@45a5a84:1320 only; the counted REJECT runs (05:18Z to 05:37Z) ran before repro.sh was first committed (2bd3ceb, 05:37:45Z), and WORKLOG names no script commit for them.",
+    "The hardware is not recorded in the run files; it is quoted from WORKLOG.md@45a5a84:1487-1489, and from WORKLOG.md@45a5a84:1336 and WORKLOG.md@45a5a84:1407-1408 for the reproduction and partition runs."
   ],
   "experiment": "lost-events",
   "finding": "Blackouts that the gateway's connection notices are repaired from the engine's buffer once the engine publishes again, or end in a cleared view when the replay fails; a half-open KV-event subscription is never noticed, and the gateway keeps routing on its stale view",
   "hardware": "kind cluster, one node, Kubernetes v1.32.0 in Docker Desktop's VM (node kernel 7.0.14-linuxkit); two vLLM 0.34.0 CPU engines (vllm/vllm-openai-cpu:v0.34.0-arm64) serving SmolLM2-135M-Instruct, 64 KV blocks of 128 tokens in the lost-event runs; no GPU",
-  "hardware_source": "WORKLOG.md@5638e6d:1367-1369 (the lost-event runs; WORKLOG.md@5638e6d:1287-1288 and WORKLOG.md@5638e6d:1216 give the same cluster and engines, without the block override, for the reproduction and partition runs); not recorded in the run files",
+  "hardware_source": "WORKLOG.md@45a5a84:1487-1489 (the lost-event runs; WORKLOG.md@45a5a84:1407-1408 and WORKLOG.md@45a5a84:1336 give the same cluster and engines, without the block override, for the reproduction and partition runs); not recorded in the run files",
   "harness": [
     "4e7a0e8659a9b3497b20930d7a8f9f8d32e5d0cb"
   ],
   "headline": [
     {
       "runs": 9,
-      "source": "run.blackout.reconnect_s (harness.lost.Runner.wait_connection) of the 9 reset runs in runs/lost; the stream_lines, probes[].kind and counts.misroute of harness.lostcheck.result(...) on each",
-      "text": "to reconnect after a blackout the connection notices (a reset), 9 of 9 runs. With the replay reachable the gap was replayed once the engine published again (6 runs; 0, 1, 1 over-estimates before that in blackout-idle); with it blocked the victim's view was cleared (3 runs: under-estimates 1, 2, 3, mis-routes 2, 2, 3, no over-estimate)",
-      "value": "0.04 to 0.62 s",
-      "worklog": "WORKLOG.md@5638e6d:1401-1418"
+      "source": "run.blackout.reconnect_s (harness.lost.Runner.wait_connection, a reading every 0.5 s) and the gateway's local ports in run.blackout.conn.before and .after of the 9 reset runs in runs/lost; the stream_lines, probes[].kind and counts.misroute of harness.lostcheck.result(...) on each",
+      "text": "blackouts the connection notices (a reset) after which the gateway's connection to the engine was open again on a new local port, in 9 of 9 runs: at the harness's first or second poll, at most 0.62 s after polling began, which is after the rule's removal and a listing of the rules; the harness polls every 0.5 s, so 0.62 s is an upper bound, not a reconnect time. With the replay reachable the gap was replayed once the engine published again (6 runs; 0, 1, 1 over-estimates before that in blackout-idle); with it blocked the victim's view was cleared (3 runs: under-estimates 1, 2, 3, mis-routes 2, 2, 3, no over-estimate)",
+      "value": "9 of 9",
+      "worklog": "WORKLOG.md@45a5a84:1521-1538"
     },
     {
       "runs": 3,
       "source": "harness.lostcheck.result(...)['counts']['type'] and ['stream_lines'] on runs/lost/*-halfopen.jsonl and their gateway logs",
       "text": "probes over-estimated under a half-open subscription (2, 5, 5 of 8 per run), which the gateway never noticed: no Missed, reconnect or replay line after subscribing",
       "value": "12 of 24",
-      "worklog": "WORKLOG.md@5638e6d:1420-1421"
+      "worklog": "WORKLOG.md@45a5a84:1540-1541"
     },
     {
       "runs": 6,
       "source": "the score, processed-count and RESULT lines of repro/halfopen-subscriber/repro.sh (MODE=halfopen|control), read by harness.wrapup.lost.parse_repro",
       "text": "minimal reproductions with a REJECT rule where the gateway processed 0 batches from the engine and scored 0 for prompts it held; 3 of 3 controls recovered",
       "value": "3 of 3",
-      "worklog": "WORKLOG.md@5638e6d:1296-1297"
+      "worklog": "WORKLOG.md@45a5a84:1416-1417"
     },
     {
       "runs": 6,
       "source": "the score, processed-count, lift and RESULT lines of repro/halfopen-subscriber/repro.sh (MODE=partition|partition-control), read by harness.wrapup.lost.parse_repro",
       "text": "partitions that outlast the engine's TCP retransmission timeout (tcp_retries2 5, 60 s) and leave the same state: the engine's end gone at the lift, no events received; 3 of 3 controls (at 15) received events",
       "value": "3 of 3",
-      "worklog": "WORKLOG.md@5638e6d:1227-1228"
+      "worklog": "WORKLOG.md@45a5a84:1347-1348"
     }
   ],
   "run_files": [

@@ -8,30 +8,30 @@ Written by `uv run python -m harness.wrapup summary restart` from the run files 
 
 ## Headline numbers
 
-- over-estimate after each in-place restart (AIBrix `5eb34877ee63`, sequential requests, blend off); 15 match, 0 under, in every run (value: 1; runs: 3; source: `harness.summarize.sequential_row(harness.summarize.load(f)) for the 3 restart_container run files of 2026-12-01 (harness.compare.compare_run)`; WORKLOG.md@5638e6d:2908)
-- requests for a prefix the restarted engine held were over-estimated on it, in a concurrent burst after an in-place restart (AIBrix `5eb34877ee63`, K = 12, blend off), in every run (value: 6 of 6; runs: 3; source: `harness.compare.compare_run, harness.scenario.publisher_resets and harness.scenario.window_summary on the 3 burst run files of 2026-12-01`; WORKLOG.md@5638e6d:2951-2953)
-- runs that restart an engine with a request routed on stale entries, base `1ec8682d404d` against the fix `c0aa8a82577b` (48 runs valid; in 9 of the fix's runs a restarted pod got no request, and its zero stale scores are the evidence) (value: 18 of 18 vs 0 of 18; runs: 36; source: `the verification rows of runs/arm-b2 and runs/arm-h2 (harness.verify.verification, written at run time), read by harness.summarize.load and tabled by harness.summarize.verify_row; the table equals WORKLOG.md@5638e6d:2104-2153`; WORKLOG.md@5638e6d:2158-2161)
-- stale-score readings of restarted pods were 0 under the fix (value: 83 of 83; runs: 18; source: `stale_scores of the verification rows of runs/arm-h2 (harness.verify.verification), read by harness.summarize.load`; WORKLOG.md@5638e6d:2006)
+- over-estimate after each in-place restart (AIBrix `5eb34877ee63`, sequential requests, blend off); 15 match, 0 under, in every run (value: 1; runs: 3; source: `harness.summarize.sequential_row(harness.summarize.load(f)) for the 3 restart_container run files of 2026-12-01 (harness.compare.compare_run)`; WORKLOG.md@45a5a84:3028)
+- requests for a prefix the restarted engine held were over-estimated on it, in a concurrent burst after an in-place restart (AIBrix `5eb34877ee63`, K = 12, blend off), in every run. These 3 runs predate the fresh-prefix check (harness.scenario.fresh_check): their checks rows hold no stale_prefixes. In them the first warm request of 4, 12 and 12 of the 12 prefixes already reused cached blocks (cached_tokens not 0), left in the engines' caches before the run, so the warm phase did not place those prefixes by itself, and today's burst rule, which counts a run only if no prefix is stale, would count none of them. The counts are as the stored rows give them (value: 6 of 6; runs: 3; source: `harness.compare.compare_run, harness.scenario.publisher_resets and harness.scenario.window_summary on the 3 burst run files of 2026-12-01; harness.scenario.fresh_check on their warm records`; WORKLOG.md@45a5a84:3071-3073)
+- runs that restart an engine with a request routed on stale entries, base `1ec8682d404d` against the fix `c0aa8a82577b` (48 runs valid. Under the fix, no request reached a restarted pod in 6 of the 18 runs, so their 0 is 0 of 0; in 9 runs a restarted pod got no request, and there the evidence is the log pattern and the stale scores, except for 1 such pod with no stale-score reading, where it is the log pattern alone) (value: 18 of 18 vs 0 of 18; runs: 36; source: `the verification rows of runs/arm-b2 and runs/arm-h2 (harness.verify.verification, written at run time), read by harness.summarize.load and tabled by harness.summarize.verify_row; the table equals WORKLOG.md@45a5a84:2224-2273`; WORKLOG.md@45a5a84:2278-2281)
+- stale-score readings of restarted pods were 0 under the fix (value: 83 of 83; runs: 18; source: `stale_scores of the verification rows of runs/arm-h2 (harness.verify.verification), read by harness.summarize.load`; WORKLOG.md@45a5a84:2126)
 
 ## Derived numbers
 
-- In the 3 burst runs the gateway's publisher reset came 1.7, 1.8 and 2.8 s after the burst was sent (seeds 0, 1, 2) (method: the first 'KV event publisher ... restarted' time after fault.injected_utc in fault.gateway_log (harness.scenario.publisher_resets; the gateway's clock) minus the earliest sent_utc of the burst requests (the laptop's clock), rounded to 0.1 s; these files record no clock skew; WORKLOG.md@5638e6d:2951-2953)
+- In the 3 burst runs the gateway's publisher reset came 1.7, 1.8 and 2.8 s after the burst was sent (seeds 0, 1, 2) (method: the first 'KV event publisher ... restarted' time after fault.injected_utc in fault.gateway_log (harness.scenario.publisher_resets; the gateway's clock) minus the earliest sent_utc of the burst requests (the laptop's clock), rounded to 0.1 s; these files record no clock skew; WORKLOG.md@45a5a84:3071-3073)
 
 ## Where the run files differ from WORKLOG.md
 
 - The 2026-12-01 burst files have no summary row, so harness.summarize prints 'failed checks: ok=True' with empty cells for them. Their numbers here come from harness.compare.compare_run, harness.scenario.publisher_resets and harness.scenario.window_summary, called on the stored rows as harness.scenario calls them.
-- WORKLOG.md@5638e6d:2918 gives 15:50:12.588 as the time the first request after the restart (seed 0) was routed; the run file does not hold it, because its gateway records carry no time.
-- The 2026-12-01 run rows record no gateway image. The AIBrix listed for them, 5eb34877ee63, is their aibrix_commit (the HEAD of the local AIBrix checkout), which WORKLOG.md@5638e6d:2904 names as the AIBrix of these runs.
+- WORKLOG.md@45a5a84:3038 gives 15:50:12.588 as the time the first request after the restart (seed 0) was routed; the run file does not hold it, because its gateway records carry no time.
+- The 2026-12-01 run rows record no gateway image. The AIBrix listed for them, 5eb34877ee63, is their aibrix_commit (the HEAD of the local AIBrix checkout), which WORKLOG.md@45a5a84:3024 names as the AIBrix of these runs.
 - In runs/arm-b2, 24 of 24 run rows record aibrix_commit c0aa8a82577b (the HEAD of the local AIBrix checkout) while their gateway image is 1ec8682d404d; the commit listed is the gateway image's.
 - Only the arm-b2 and arm-h2 run rows record a harness commit; the 2026-12-01 rows record none.
-- No run file records the hardware; it is taken from WORKLOG.md@5638e6d:2904 (the 2026-12-01 runs, and the VM's size) and WORKLOG.md@5638e6d:2089 (the arms: the same kind cluster; that entry does not restate the VM's size).
+- No run file records the hardware; it is taken from WORKLOG.md@45a5a84:3024 (the 2026-12-01 runs, and the VM's size) and WORKLOG.md@45a5a84:2209 (the arms: the same kind cluster; that entry does not restate the VM's size).
 
 ## Provenance
 
 - Runs: 54
 - AIBrix (the gateway that ran): `5eb34877ee6330bd781ac02773ae0f1341e25cad`, `1ec8682d404deaf47f2b4b336824fcbc775cf619`, `c0aa8a82577beba12ca0d7031c883a85d8244ccf`
 - Harness: `6528736eb91d15102cd202de6e895dcd73427d32`
-- Hardware: local kind cluster, one node, in a Docker Desktop VM with 9.7 GiB and 10 CPUs; two vLLM 0.34.0 CPU engines serving SmolLM2-135M-Instruct; no GPU (source: WORKLOG.md@5638e6d:2904 (the 2026-12-01 runs, and the VM's size) and WORKLOG.md@5638e6d:2089 (the arms: the same kind cluster; that entry does not restate the VM's size); not in the run files)
+- Hardware: local kind cluster, one node, in a Docker Desktop VM with 9.7 GiB and 10 CPUs; two vLLM 0.34.0 CPU engines serving SmolLM2-135M-Instruct; no GPU (source: WORKLOG.md@45a5a84:3024 (the 2026-12-01 runs, and the VM's size) and WORKLOG.md@45a5a84:2209 (the arms: the same kind cluster; that entry does not restate the VM's size); not in the run files)
 
 ## Run files
 

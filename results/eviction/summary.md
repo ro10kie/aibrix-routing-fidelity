@@ -8,25 +8,25 @@ Written by `uv run python -m harness.wrapup summary eviction` from the run files
 
 ## Headline numbers
 
-- eviction probes where the gateway's score on the routed pod equalled the engine's hit; 0 mis-routes, 0 probes routed before the gateway had the engines' events (value: 24 of 24; runs: 3; source: `harness.evictcheck.result(run, records, subs, gateway_log_lines, block_size, pods) counts.type, summed over the evict runs; counts.misroute and counts.lag, summed likewise`; WORKLOG.md@5638e6d:1783)
-- runs where a reset of an awake, idle engine's prefix cache left exactly 1 over-estimate, at the first probe routed to the reset pod (value: 3 of 3; runs: 3; source: `harness.evictcheck.result(run, records, subs, gateway_log_lines, block_size, pods) probes[].kind and target_pod, with first_probe_to_victim as in harness.evict.Runner.checks`; WORKLOG.md@5638e6d:1784)
-- probes of those runs matched; the rest are those over-estimates (value: 21 of 24; runs: 3; source: `harness.evictcheck.result(run, records, subs, gateway_log_lines, block_size, pods) counts.type, summed over the evict-reset runs`; WORKLOG.md@5638e6d:1784)
+- eviction probes where the gateway's score on the routed pod equalled the engine's hit; 0 mis-routes, 0 probes routed before the gateway had the engines' events (value: 24 of 24; runs: 3; source: `harness.evictcheck.result(run, records, subs, gateway_log_lines, block_size, pods) counts.type, summed over the evict runs; counts.misroute and counts.lag, summed likewise`; WORKLOG.md@45a5a84:1903)
+- runs where a reset of an awake, idle engine's prefix cache left exactly 1 over-estimate, at the first probe routed to the reset pod (value: 3 of 3; runs: 3; source: `harness.evictcheck.result(run, records, subs, gateway_log_lines, block_size, pods) probes[].kind and target_pod, with first_probe_to_victim as in harness.evict.Runner.checks`; WORKLOG.md@45a5a84:1904)
+- probes of those runs matched; the rest are those over-estimates (value: 21 of 24; runs: 3; source: `harness.evictcheck.result(run, records, subs, gateway_log_lines, block_size, pods) counts.type, summed over the evict-reset runs`; WORKLOG.md@45a5a84:1904)
 
 ## Derived numbers
 
-- After the reset the view stayed stale for 11.62, 10.14, 10.23 s (10.1 to 11.6 s), until the first probe routed to the reset pod, with no request to that pod in between (method: per evict-reset run: sent_utc of the first probe record with served_by == run.victim minus run.reset_utc, from the run rows; no harness function prints it; WORKLOG.md@5638e6d:1791)
+- After the reset the view stayed stale for 11.62, 10.14, 10.23 s (10.1 to 11.6 s), until the first probe routed to the reset pod, with no request to that pod in between (method: per evict-reset run: sent_utc of the first probe record with served_by == run.victim minus run.reset_utc, from the run rows; no harness function prints it; WORKLOG.md@45a5a84:1911)
 
 ## Where the run files differ from WORKLOG.md
 
-- The run rows do not record the gateway's commit in its image: the tag is aibrix/gateway-plugins:nightly. The AIBrix commit here is the run rows' pinned_commit; at run time harness.evict.gateway_image_problems compared the running image with the local build of that commit and found no problem in any run (gateway_problems empty). Image digest 1e0e4450bb2a, as WORKLOG.md@5638e6d:1767 names it.
-- The run files do not record the hardware (WORKLOG.md@5638e6d:1769 says so); it is taken from WORKLOG.md@5638e6d:1768-1769.
+- The run rows do not record the gateway's commit in its image: the tag is aibrix/gateway-plugins:nightly. The AIBrix commit here is the run rows' pinned_commit; at run time harness.evict.gateway_image_problems compared the running image with the local build of that commit and found no problem in any run (gateway_problems empty). Image digest 1e0e4450bb2a, as WORKLOG.md@45a5a84:1887 names it.
+- The run files do not record the hardware (WORKLOG.md@45a5a84:1889 says so); it is taken from WORKLOG.md@45a5a84:1888-1889.
 
 ## Provenance
 
 - Runs: 6
 - AIBrix (the gateway that ran): `1d3b1b005a06f3c548f672aee8a400a1054dbc0d`
 - Harness: `040a76f79b49a95fa2828f93554864a761f28bba`
-- Hardware: Local kind v1.32.0 cluster, one node, in a Docker Desktop VM (9.7 GiB, 10 CPUs); two vLLM 0.34.0 CPU engines (SmolLM2-135M-Instruct, 64 KV blocks of 128 tokens); no GPU (source: WORKLOG.md@5638e6d:1768-1769)
+- Hardware: Local kind v1.32.0 cluster, one node, in a Docker Desktop VM (9.7 GiB, 10 CPUs); two vLLM 0.34.0 CPU engines (SmolLM2-135M-Instruct, 64 KV blocks of 128 tokens); no GPU (source: WORKLOG.md@45a5a84:1888-1889)
 
 ## Run files
 
