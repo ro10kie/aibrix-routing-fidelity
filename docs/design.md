@@ -2704,7 +2704,7 @@ What this does not show is under "Not covered" above.
 
 ### 5.21 The README's results and the blog post
 
-Status: **chosen on 2026-12-10: RD-A (a), RD-B (a), RD-C (a). Nothing of it is built yet.**
+Status: **chosen on 2026-12-10: RD-A (a), RD-B (a), RD-C (a). Built and committed on 2026-12-11 (`e8aa16e` to `b2df7e9`): the five summaries, the README's table and sections, and the draft `docs/blog.md`, which stays a draft until it is revised.**
 
 **Where things stand.** The README's results section says "No table here yet" and describes only the #3728 work. `results/` holds the tables of routing cost against fleet size, of the two profiles, of the scrape path (M1 to M4), and of #3818's first pull request (measurement and cluster evidence). The fault experiments of the harness (restart, eviction, lost events), the cost of a wrong route and the validation on GPU engines have their numbers in `WORKLOG.md` and their run files under `runs/`, which is not committed (1.4 GB). `docs/figures/` has the two figures of the cost of a wrong route, and `results/fleet-bench/` the figure of routing cost against fleet size. There is no blog draft.
 

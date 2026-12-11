@@ -2,6 +2,16 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-11 — The README's results table, the summaries and the blog draft are committed
+
+Five commits: `e8aa16e` (`harness/wrapup/` and its tests), `0389456` (CI), `6175355` (`README.md`), `eb76143` (`docs/blog.md`), `b2df7e9` (the five summaries under `results/`).
+
+- The table's rows are shortened to one or two headline numbers each, 519 to 916 characters where they were 784 to 1,425; a test fails when a finding passes 150 characters or a headline cell 250. Every number is still read from a committed file.
+- The tests that recompute from the run files are skipped while `WORKLOG.md` has uncommitted changes.
+- CI checked out one commit only, and two tests of the pull-request tooling (`c99995f`) read a file at a parent commit: in a depth-1 clone 12 tests fail. CI now checks out the full history. The failure had not shown because nothing was pushed since; the check of `c99995f` had run in a full clone. The fix was tried in clones, not on GitHub.
+- The summaries were committed last, after the scripts and the README that read them, so the four commits before `b2df7e9` do not pass the README's check on their own. The head does: in a fresh clone of it, 1,399 passed and 6 skipped, and the README's block matches the script.
+- Row 7 of the table reads `results/scrape/pr1/` and `results/gateway-export/pr1/`, the pull request's present head. If the pull request takes the variant, it is regenerated from the new measurement.
+
 ## 2026-12-11 — #3828: the answer to the first review is posted
 
 Posted on the pull request at 14:39Z. It gives the two `benchstat` comparisons as placed (`results/scrape/pr11/`, `results/scrape/pr12/`), says that the variant allocates the same and takes about 1 % longer per scrape, and leans to the variant with the capacity: about 1 % of a scrape against a second path that has to stay equivalent to `Set`. It offers to push the two commits, run the cluster check again at the new head and bring the description up to date. It also answers the two questions: the copies of `SetHistogramMetric` and `Set` go with the variant and the copy of `GetPercentile` in the series' last pull request; and with the percentile gauges off by default no gain in time is left from this change.
