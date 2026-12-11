@@ -2,6 +2,36 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-10 — #3818: the live-cluster evidence ran and passed
+
+**The code** is `harness/gatewayexport.py` at `cdc9303`. After the smoke it gained what a reading records about the code and the cluster: the harness commit, the node's versions and the engines' image, with two lines of the table for them and no change to a rule. Against the version checked before, the reduction, the comparison and every rule are the same text (28 functions), and the full suite passed in a clean clone (1,270 passed, 1 skipped).
+
+**The run**, on 2026-12-11 from 02:08Z to 02:12Z, in one session (`runs/gwexport-1`), with no repeat and every command at exit 0:
+
+1. The engines were recreated: new pods, restart count 0.
+2. S0 under the base's image, then under the head's: 235 histogram lines for each engine pod and no percentile line, both times.
+3. 20 requests with `random`: all 200, 10 served by each engine. The engines' histogram lines stayed unchanged for 10 s after 10.5 s.
+4. S1 under the head's image, then under the base's: 241 histogram lines and 36 percentile lines for each engine pod, both times.
+5. The gateway was set back to the pinned commit's image.
+
+**The result** (`results/gateway-export/pr1/`, `4b501a5`). Both states are valid and neither has a difference. The two reductions of S0 are byte-identical: 470 lines in 11 families, every value 0. So are the two of S1: 554 lines in 12 families, 72 of them percentile lines, 502 with a value other than 0.
+
+**Checked on the result.**
+
+- A reduction of the four accepted pages made a second way, by line prefix and regular expressions, gives the four placed files byte for byte.
+- The table made again from the session equals the placed one.
+- Three gateway pods served the four readings: one under the base for S0, one under the head for S0 and S1, one under the base for S1. Their image IDs were the local ones of the two tags.
+- No placed file holds a user name, a home path, a login or an address.
+
+**Found.**
+
+- The gateway of `5303a54b` starts on the manifests of `1d3b1b00` (V1-A (a)).
+- At the base the gateway exports 11 histogram families for a vLLM 0.34.0 engine without observations, and 12 once it has served a request: the twelfth is `http_request_duration_seconds`, whose only handler there is `/v1/chat/completions`.
+
+**Not covered**, as 5.20 lists: engines on GPUs, SGLang, pods with several engines, the ModelClaim path, `linux/amd64`, and a gateway that routes while it is read.
+
+**Next.** The pull request's text, then the pull request.
+
 ## 2026-12-10 — #3818: the smoke of the cluster evidence (5.20, step 1); not a result
 
 The kind node container was started again after 28 hours, and with it every container on it; the gateway and the two engines were Ready within two minutes. The smoke ran at 2026-12-11T01:25Z on the image the cluster ran, the pinned commit's (`runs/gwexport-smoke-1/`).

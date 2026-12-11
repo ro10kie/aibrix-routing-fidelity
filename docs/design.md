@@ -2301,7 +2301,7 @@ What is recorded and how values are computed:
 
 ### 5.19 The pull requests for #3818: how each is prepared, and the first one
 
-Status: **confirmed on 2026-12-10: P1-A (a), P1-B (a), P1-C (a), P1-D (a), P1-E (a), and the particulars of P1-F. The first change and its tests are built on an export of `5303a54b` and checked there (`WORKLOG.md`, 2026-12-10). They are one commit in the fork, `90497457`, on `5303a54b`, pushed to the fork. P1-D ran on 2026-12-10 and its result is placed (`results/scrape/pr1/`, under P1-D below). P1-E has not run (section 5.20), and the pull request is not opened.** The implementation of section 5.17's item, in the four pull requests agreed on vllm-project/aibrix#3818 (`WORKLOG.md`, 2026-12-10). This section sets how each pull request is prepared and holds the options for the first one, P1-A to P1-E, with the particulars of P1-F. Each later pull request gets its options here when its turn comes.
+Status: **confirmed on 2026-12-10: P1-A (a), P1-B (a), P1-C (a), P1-D (a), P1-E (a), and the particulars of P1-F. The first change and its tests are built on an export of `5303a54b` and checked there (`WORKLOG.md`, 2026-12-10). They are one commit in the fork, `90497457`, on `5303a54b`, pushed to the fork. P1-D ran on 2026-12-10 and its result is placed (`results/scrape/pr1/`, under P1-D below). P1-E ran on 2026-12-11 and passed: both states valid, no difference (`results/gateway-export/pr1/`, section 5.20). The pull request is not opened.** The implementation of section 5.17's item, in the four pull requests agreed on vllm-project/aibrix#3818 (`WORKLOG.md`, 2026-12-10). This section sets how each pull request is prepared and holds the options for the first one, P1-A to P1-E, with the particulars of P1-F. Each later pull request gets its options here when its turn comes.
 
 **What was read first.** On 2026-12-10: upstream through `gh api`, the code with `git show` at `20865462` in the fork.
 
@@ -2464,7 +2464,7 @@ Recommendation: (a). The M3 check stays deferred; it can follow once this pull r
 
 ### 5.20 The live-cluster evidence for #3818's first pull request: the protocol
 
-Status: **confirmed on 2026-12-10: V1-A (a), V1-B (b), V1-C (a), with the rules for a valid state, the requests, the images and the steps as written. Chosen on 2026-12-10, after the code was built: V1-D (a), V1-E (a) and V1-F (a), at the end of this section, with the three rules they add to a valid state. Chosen on 2026-12-10: V1-G (a), with the four rules it adds or changes, and what the code compares, as built. The code is built and checked, not committed. Step 1, the smoke, has run (at the end of this section), and the two images are built (step 2); no reading has run.** P1-E (a) of section 5.19. The head is `90497457395ef514bed06d8055111b3731be59b7`, one commit on the base `5303a54b`, committed in the fork and pushed to it on 2026-12-10.
+Status: **confirmed on 2026-12-10: V1-A (a), V1-B (b), V1-C (a), with the rules for a valid state, the requests, the images and the steps as written. Chosen on 2026-12-10, after the code was built: V1-D (a), V1-E (a) and V1-F (a), at the end of this section, with the three rules they add to a valid state. Chosen on 2026-12-10: V1-G (a), with the four rules it adds or changes, and what the code compares, as built. The code is committed (`cdc9303`). Every step ran: the smoke, and on 2026-12-11 the readings, in one session with no repeat. Both states are valid and neither has a difference (`results/gateway-export/pr1/`; at the end of this section).** P1-E (a) of section 5.19. The head is `90497457395ef514bed06d8055111b3731be59b7`, one commit on the base `5303a54b`, committed in the fork and pushed to it on 2026-12-10.
 
 **What is asked.** Upstream's pull-request template asks an external contributor to verify a change that affects runtime behaviour on a live cluster: deploy the changed code from the head, exercise the affected behaviour, and report the commit and image, the cluster, the steps with what was expected and observed, and the evidence. The behaviour this change touches is the gateway's export of each engine histogram and of its three percentile gauges.
 
@@ -2631,6 +2631,19 @@ Recommendation: (a). Chosen on 2026-12-10: (a), together with what the code comp
 - The `target-pod` header of a response holds the pod's name (`pkg/plugins/gateway/gateway_rsp_headers.go:47`), so the table's line on the requests names pods, not addresses.
 
 Not seen yet: the gateway of `5303a54b` on this cluster's manifests (V1-A (a)), the families it adds, and a page after requests to the two engines.
+
+*Steps 3 to 6 and the table, on 2026-12-11 from 02:08Z to 02:12Z, in one session (`runs/gwexport-1`) with no repeat.* The result is `results/gateway-export/pr1/`, placed with `4b501a5`. The code is `harness/gatewayexport.py` at `cdc9303`; since the smoke it also records, for the table and for no rule, the harness commit, the node's versions and the engines' image.
+
+- The gateways of `5303a54b` and of the head started on this cluster's manifests (V1-A (a)).
+- S0, the engines just recreated: valid. Each image's reduction has 470 lines in 11 families, every value 0, and no percentile line. The two are byte-identical.
+- The 20 requests all returned 200, 10 served by each engine, and the engines' histogram lines stayed unchanged for 10 s after 10.5 s.
+- S1: valid. Each image's reduction has 554 lines in 12 families: 482 histogram lines and 72 percentile lines, 502 of the values other than 0. The two are byte-identical. The twelfth family is `http_request_duration_seconds`, which an engine has only after its first request; its only handler is `/v1/chat/completions`.
+- The running image IDs were the local ones of the two tags, `sha256:55062669…` for the base and `sha256:13e388ff…` for the head.
+- A reduction of the four accepted pages made a second way, by line prefix and regular expressions, gives the four placed files byte for byte.
+- The gateway is back on the pinned commit's image.
+- The cluster: kind v0.33.0, node image `kindest/node:v1.32.0`, installed from `1d3b1b00`; the table names the node's versions and the engines' image.
+
+What this does not show is under "Not covered" above.
 
 ## 6. Risks
 
