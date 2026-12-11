@@ -2464,7 +2464,7 @@ Recommendation: (a). The M3 check stays deferred; it can follow once this pull r
 
 ### 5.20 The live-cluster evidence for #3818's first pull request: the protocol
 
-Status: **confirmed on 2026-12-10: V1-A (a), V1-B (b), V1-C (a), with the rules for a valid state, the requests, the images and the steps as written. Chosen on 2026-12-10, after the code was built: V1-D (a), V1-E (a) and V1-F (a), at the end of this section, with the three rules they add to a valid state. Proposed on 2026-12-10, not chosen yet: V1-G. The code is built and checked, not committed. Nothing has run.** P1-E (a) of section 5.19. The head is `90497457395ef514bed06d8055111b3731be59b7`, one commit on the base `5303a54b`, committed in the fork and pushed to it on 2026-12-10.
+Status: **confirmed on 2026-12-10: V1-A (a), V1-B (b), V1-C (a), with the rules for a valid state, the requests, the images and the steps as written. Chosen on 2026-12-10, after the code was built: V1-D (a), V1-E (a) and V1-F (a), at the end of this section, with the three rules they add to a valid state. Proposed on 2026-12-10, not chosen yet: V1-G. The code is built and checked, not committed. Step 1, the smoke, has run (at the end of this section); no reading has.** P1-E (a) of section 5.19. The head is `90497457395ef514bed06d8055111b3731be59b7`, one commit on the base `5303a54b`, committed in the fork and pushed to it on 2026-12-10.
 
 **What is asked.** Upstream's pull-request template asks an external contributor to verify a change that affects runtime behaviour on a live cluster: deploy the changed code from the head, exercise the affected behaviour, and report the commit and image, the cluster, the steps with what was expected and observed, and the evidence. The behaviour this change touches is the gateway's export of each engine histogram and of its three percentile gauges.
 
@@ -2614,6 +2614,19 @@ Recommendation: (a). Chosen on 2026-12-10: (a).
 Recommendation: (a).
 
 *As built on 2026-12-10, not committed and not run on a cluster.* The module is `harness/gatewayexport.py`, with the commands `smoke`, `read`, `requests` and `table`. `read` also exits with status 3 when the reading cannot count on its own; that is a signal at the keyboard and no rule. No page of the gateway has been captured yet: the tests' gateway pages are made for the purpose, from what `promhttp.Handler()` writes, and the smoke of step 1 is the first real one.
+
+*Step 1, the smoke, on 2026-12-11 at 01:25Z, on the image the cluster ran (the pinned commit's), right after the kind node and with it every container had been started again. Not a result.* The pages are under `runs/gwexport-smoke-1/`.
+
+- The proxy path works for the gateway's page and for the engines'.
+- The gateway's page had 430,957 bytes and 1,569 sample lines, with 12 histogram families. All of it parsed.
+- An engine that has just started exports its histograms with no observation: 317 histogram lines in 17 families on each engine's page, every count 0. The gateway exports them the same way: the reduction kept 213 histogram lines for each engine pod, in 10 families, every value 0, and no percentile line. So S0 is as this section assumed.
+- Percentile gauges are on the page for the three pods of the mock app, which have observations: `<family>_p50`, `_p90` and `_p99`, each declared a gauge, with the histogram's labels without `le`. That is the form the reduction looks for.
+- A kept line carries the labels `engine_type`, `gateway_pod`, `lora_adapter`, `model`, `model_name`, `namespace`, `pod`, `role`, `role_replica_index` and `roleset`, and `le` on a bucket. `pod` is the engine pod's name. None holds an address.
+- The mock app's pods have histogram lines with a `pod` label too. They are not the two engines, so the reduction leaves them out.
+- At rest the reduction did not change: three more reads 3 s apart gave the same 426 lines, and the engines' histogram lines stayed as they were. Of the whole page, 985 lines differed between two reads 6 s apart, which is why the whole page cannot be compared (V1-C (b)).
+- The `target-pod` header of a response holds the pod's name (`pkg/plugins/gateway/gateway_rsp_headers.go:47`), so the table's line on the requests names pods, not addresses.
+
+Not seen yet: the gateway of `5303a54b` on this cluster's manifests (V1-A (a)), the families it adds, and a page after requests to the two engines.
 
 ## 6. Risks
 

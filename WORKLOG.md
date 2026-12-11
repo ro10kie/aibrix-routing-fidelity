@@ -2,6 +2,21 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-10 — #3818: the smoke of the cluster evidence (5.20, step 1); not a result
+
+The kind node container was started again after 28 hours, and with it every container on it; the gateway and the two engines were Ready within two minutes. The smoke ran at 2026-12-11T01:25Z on the image the cluster ran, the pinned commit's (`runs/gwexport-smoke-1/`).
+
+- The proxy path works for the gateway's page and for the engines'. The gateway's page: 430,957 bytes, 1,569 sample lines, 12 histogram families; all of it parsed.
+- A just-started engine exports its histograms with no observation (317 lines in 17 families on each page, every count 0), and the gateway exports them the same way: 213 kept histogram lines for each engine pod, in 10 families, every value 0, and no percentile line. S0 is as 5.20 assumed.
+- Percentile gauges exist on the page for the mock app's three pods, in the form the reduction looks for: `<family>_p50`, `_p90`, `_p99`, declared gauges, with the histogram's labels without `le`.
+- The mock app's pods carry a `pod` label too; the reduction leaves them out, because they are not the two engines.
+- At rest, three more reads 3 s apart gave the same 426 kept lines, and the engines' histogram lines did not change. Of the whole page, 985 lines differed between two reads 6 s apart.
+- A correction to the entry below: a response's `target-pod` header holds the pod's name, not its address (`pkg/plugins/gateway/gateway_rsp_headers.go:47`; the address is in `target-pod-ip`). The table's line on the requests names pods, and nothing has to change.
+
+**Not seen yet.** The gateway of `5303a54b` on this cluster's manifests, the families it adds, and a page after requests to the two engines.
+
+**Next.** The two images, then the readings.
+
 ## 2026-12-10 — #3818: the code of the cluster evidence, built and checked; nothing run on a cluster
 
 `harness/gatewayexport.py` holds `docs/design.md`, section 5.20, with V1-D, V1-E and V1-F: the commands `smoke`, `read`, `requests` and `table`, the reduction and the comparison as functions, and every rule of a valid state as a function. `send_chat` in `harness/replay.py` takes the routing strategy as an optional argument. Not committed.
