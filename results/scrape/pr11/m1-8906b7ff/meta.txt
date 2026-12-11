@@ -1,0 +1,29 @@
+measurement: M1, docs/design.md 5.17
+aibrix: 8906b7ffc64d925f7a0f3e6867525855ec9d5a4e, fetched from the pull request's fork (head url in bundle/BUNDLE) (depth 1), exported with git archive
+role: head
+harness: 6534ee06c0cf5ddb3e599d6665234de802f9d8e6
+payload: upstream sample pkg/metrics/testdata/vllm_metrics.txt, 62725 bytes, 657 lines, sha256 b6120c7923c6d6cba6116b0c49f2bd28e42812e3a5fc44ce3e352a28c2baf9d5
+go: go version go1.22.6 linux/amd64; GOTOOLCHAIN=go1.22.6, GOFLAGS=-modcacherw, CGO_ENABLED=0, -trimpath
+binary: 8906b7ff go1.22.6, sha256 6d398ad91731c7d67b342aa3012511228469f89adaf20610a0dd4d4c38cc5f92
+machine: Intel(R) Xeon(R) CPU @ 2.60GHz (family 6, model 106, stepping 6), 4 CPUs online, 1 thread(s) per core, 31.4 GiB
+os: Debian GNU/Linux 12 (bookworm)
+kernel: Linux 6.1.0-57-cloud-amd64 x86_64
+gce: n2-standard-8, us-central1-a, cpu platform Intel Ice Lake, image debian-cloud/debian-12-bookworm-v20261202
+apt units: stopped for this boot (apt-daily.timer stop exit 0, now inactive; apt-daily-upgrade.timer stop exit 0, now inactive; apt-daily.service stop exit 0, now inactive; apt-daily-upgrade.service stop exit 0, now inactive; unattended-upgrades.service stop exit 0, now inactive)
+unset variables: none
+rounds: 10; each: -test.count 1 -test.cpu 1,2,4 -test.benchmem, default -test.benchtime (1s); order interleaved (M1_ORDER=interleaved): every round runs every commit, odd rounds 90497457 8906b7ff, even rounds 8906b7ff 90497457
+profile: -test.cpu 1 -test.benchtime 60s, -test.cpuprofile, -test.memprofile at the default rate (524288 B), after all rounds, in the order 90497457 8906b7ff; focus /pkg/cache\.\(\*Store\)\.worker$, -relative_percentages; floor 2000
+idle: ok
+round 1: 13:48:44Z, load 0.49 0.53 0.24, steal_ticks 0, apt/dpkg processes 0; order 90497457 8906b7ff
+round 2: 13:48:48Z, load 0.53 0.54 0.24, steal_ticks 0, apt/dpkg processes 0; order 8906b7ff 90497457
+round 3: 13:49:01Z, load 0.71 0.58 0.26, steal_ticks 0, apt/dpkg processes 0; order 90497457 8906b7ff
+round 4: 13:49:05Z, load 0.66 0.57 0.26, steal_ticks 0, apt/dpkg processes 0; order 8906b7ff 90497457
+round 5: 13:49:18Z, load 0.71 0.58 0.27, steal_ticks 0, apt/dpkg processes 0; order 90497457 8906b7ff
+round 6: 13:49:22Z, load 0.73 0.59 0.27, steal_ticks 0, apt/dpkg processes 0; order 8906b7ff 90497457
+round 7: 13:49:35Z, load 0.94 0.64 0.29, steal_ticks 0, apt/dpkg processes 0; order 90497457 8906b7ff
+round 8: 13:49:39Z, load 0.94 0.64 0.29, steal_ticks 0, apt/dpkg processes 0; order 8906b7ff 90497457
+round 9: 13:49:52Z, load 0.95 0.66 0.31, steal_ticks 0, apt/dpkg processes 0; order 90497457 8906b7ff
+round 10: 13:49:56Z, load 0.96 0.67 0.31, steal_ticks 0, apt/dpkg processes 0; order 8906b7ff 90497457
+profile 8906b7ff: 13:51:37Z, load 0.99 0.77 0.38, steal_ticks 0, apt/dpkg processes 0
+profile focus samples (pprof): 7523
+done: 2026-12-11T13:53:08Z
