@@ -22,7 +22,7 @@ uv run pytest -q tests/test_compare.py            # one file; add -k <name> for 
 git ls-files -z '*.sh' | xargs -0 -n1 bash -n     # shell syntax (CI)
 uv run python -m harness.wrapup readme --check    # exits 1 when the README's results block is stale
 uv run python -m harness.wrapup readme            # regenerate that block from committed files
-uv run python -m harness.wrapup summary <experiment>   # rewrite results/<experiment>/summary.*
+uv run python -m harness.wrapup summary <experiment>   # write results/<experiment>/summary.* from runs/; --force to overwrite
 ```
 
 Everything else needs more than Python:
@@ -74,10 +74,11 @@ docstring lists its own subcommands and what they need.
   `<!-- results-table:end -->` and is generated (`harness.wrapup readme`). The summaries are
   generated too (`harness.wrapup summary`). Neither is typed or edited by hand;
   `tests/test_wrapup_readme.py` fails when the block is stale.
-- Files under `results/` are written by the commands in the README's "Reproducing" section. They
-  are never edited by hand, moved or deleted. The commands that place them refuse a file in which
-  their privacy scan finds a path or an identity string of the machine that ran; raw run files
-  stay in `runs/`.
+- Files under `results/` are written by harness and bench commands: the README's "Reproducing"
+  section gives those of its table, and each module's docstring or script header gives its own.
+  They are never edited by hand, moved or deleted. The commands that place them refuse a file in
+  which their privacy scan finds a path or an identity string of the machine that ran; raw run
+  files stay in `runs/`.
 - A run counts only if its validity checks pass (`harness.verify`, `harness.evictcheck`,
   `harness.lostcheck`, `harness.ttft`). What the harness compares and what counts as a divergence
   is defined in `docs/design.md`; a change to either is recorded there first.
@@ -94,8 +95,9 @@ docstring lists its own subcommands and what they need.
 - Before a change is reported done: `uv run pytest`, and `bash -n` on every changed shell script.
 - Changed anything the README table or a summary reads: regenerate it and check that the diff is
   the one intended; `readme --check` must exit 0.
-- With `runs/` present, five tests recompute the summaries from their run files. Without it they
-  are skipped: say so when a change to a comparison was not checked against run files.
+- With `runs/` present and `WORKLOG.md` committed, five tests recompute the summaries from their
+  run files. Otherwise they are skipped: say so when a change to a comparison was not checked
+  against run files.
 - Say what ran, what passed and what was not verified.
 
 ## Conventions
