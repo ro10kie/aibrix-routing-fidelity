@@ -37,12 +37,20 @@ from harness.workload import build_sessions, interleaved_order
 REPO = Path(__file__).resolve().parent.parent
 
 
-def send_chat(port: int, model: str, messages: list[dict], max_tokens: int, timeout: float = 120.0) -> dict:
+def send_chat(port: int, model: str, messages: list[dict], max_tokens: int, timeout: float = 120.0,
+              routing_strategy: str = "prefix-cache") -> dict:
+    # routing_strategy is the gateway's routing-strategy header. Every experiment so far
+    # measures the prefix-cache router, hence the default. harness/gatewayexport.py sends
+    # "random" (docs/design.md, 5.20, V1-D): with the remote tokenizer on, as on this
+    # cluster, the gateway under prefix-cache makes a remote tokenizer that posts each
+    # routed prompt, and a health probe every 30 s, to the /tokenize of one ready pod of
+    # the model picked at random (with no tokenizer endpoint configured;
+    # prefixcache/tokenizer_pool.go, findEndpointForModel); a random request makes none.
     body = json.dumps({"model": model, "messages": messages, "max_tokens": max_tokens, "temperature": 0}).encode()
     req = urllib.request.Request(
         f"http://127.0.0.1:{port}/v1/chat/completions",
         data=body,
-        headers={"Content-Type": "application/json", "routing-strategy": "prefix-cache"},
+        headers={"Content-Type": "application/json", "routing-strategy": routing_strategy},
     )
     start = time.monotonic()
     try:
