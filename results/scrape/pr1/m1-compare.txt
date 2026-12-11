@@ -1,0 +1,24 @@
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/cache
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+                   │    base     │                head                │
+                   │   sec/op    │   sec/op     vs base               │
+PodMetricsScrape     1.917m ± 1%   1.812m ± 1%  -5.46% (p=0.000 n=10)
+PodMetricsScrape-2   1.732m ± 1%   1.633m ± 1%  -5.71% (p=0.000 n=10)
+PodMetricsScrape-4   1.674m ± 1%   1.579m ± 1%  -5.66% (p=0.000 n=10)
+geomean              1.771m        1.672m       -5.61%
+
+                   │     base     │                head                 │
+                   │     B/op     │     B/op      vs base               │
+PodMetricsScrape     610.3Ki ± 0%   579.8Ki ± 0%  -5.01% (p=0.000 n=10)
+PodMetricsScrape-2   611.9Ki ± 0%   581.6Ki ± 0%  -4.95% (p=0.000 n=10)
+PodMetricsScrape-4   617.2Ki ± 0%   587.0Ki ± 0%  -4.89% (p=0.000 n=10)
+geomean              613.2Ki        582.8Ki       -4.95%
+
+                   │    base     │                head                │
+                   │  allocs/op  │  allocs/op   vs base               │
+PodMetricsScrape     13.53k ± 0%   13.33k ± 0%  -1.51% (p=0.000 n=10)
+PodMetricsScrape-2   13.53k ± 0%   13.33k ± 0%  -1.51% (p=0.000 n=10)
+PodMetricsScrape-4   13.53k ± 0%   13.33k ± 0%  -1.51% (p=0.000 n=10)
+geomean              13.53k        13.33k       -1.51%
