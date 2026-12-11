@@ -332,7 +332,10 @@ def rule_engine_pods(readings: list[dict]) -> list[str]:
 
 def rule_engines_unchanged(readings: list[dict]) -> list[str]:
     """Each engine's histogram sample lines, read just before each gateway reading,
-    are byte-identical between the two readings of the state."""
+    are byte-identical between the two readings of the state, and each of those
+    pages has at least one: two pages without any would compare equal and show
+    nothing. The pages read at the end of a reading must equal these
+    (rule_engines_during_reading), so they have histogram lines too."""
     if len(readings) != 2:
         return [f"engines unchanged: {len(readings)} readings, expected 2"]
     a, b = readings
@@ -350,6 +353,9 @@ def rule_engines_unchanged(readings: list[dict]) -> list[str]:
                 lines.append(engine_histogram_lines(p[pod]))
             except ValueError as e:
                 problems.append(f"engines unchanged: {pod}: the page in {_name(r)} does not parse: {e}")
+            else:
+                if not lines[-1]:
+                    problems.append(f"engines unchanged: {pod}: the page in {_name(r)} has no histogram line")
         if len(lines) != 2:
             continue
         only_a, only_b = differences(*lines)

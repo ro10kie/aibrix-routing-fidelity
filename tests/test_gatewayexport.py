@@ -643,6 +643,40 @@ def test_an_engine_page_that_does_not_parse_is_a_problem_not_a_traceback():
         "not a sample line: '<html>oops</html>'"]
 
 
+NO_HISTOGRAM = "# HELP up a gauge\n# TYPE up gauge\nup 1\n"
+
+
+def test_an_engine_page_without_a_histogram_line_is_a_problem():
+    # Two pages without any histogram line would compare equal and show nothing.
+    assert gx.engine_histogram_lines(NO_HISTOGRAM) == []
+    a, b = s0()
+    a["engine_pages"], b["engine_pages"] = {A: IDLE0, B: NO_HISTOGRAM}, {A: IDLE1, B: NO_HISTOGRAM}
+    assert gx.rule_engines_unchanged([a, b]) == [
+        f"engines unchanged: {B}: the page in S0-base has no histogram line",
+        f"engines unchanged: {B}: the page in S0-head has no histogram line"]
+    # One page without: the problem of that page, and the difference.
+    a["engine_pages"] = {A: IDLE0, B: IDLE0}
+    assert gx.rule_engines_unchanged([a, b]) == [
+        f"engines unchanged: {B}: the page in S0-head has no histogram line",
+        f"engines unchanged: {B}: 317 histogram lines only in S0-base, 0 only in S0-head"]
+
+
+def test_a_state_whose_engine_pages_have_no_histogram_line_is_invalid():
+    # Every engine page of S0, at the start and at the end of both readings, without a histogram line.
+    empty = {A: NO_HISTOGRAM, B: NO_HISTOGRAM}
+    pair = [reading("S0", "base", engine_pages=empty), reading("S0", "head", engine_pages=empty)]
+    assert all(gx.rule_engines_during_reading(r) == [] for r in pair)
+    valid, problems = gx.state_valid(pair, pair + s1())
+    assert not valid and problems == [f"engines unchanged: {pod}: the page in {name} has no histogram line"
+                                      for pod in (A, B) for name in ("S0-base", "S0-head")]
+    # Only a page read at the end without one: the end differs from the start, and the state is invalid.
+    a, b = s0()
+    b["engine_pages_end"] = {A: IDLE1, B: NO_HISTOGRAM}
+    valid, problems = gx.state_valid([a, b], s0() + s1())
+    assert not valid and problems == [
+        f"engines during reading: S0-head: {B}: 317 histogram lines only at the start, 0 only at the end"]
+
+
 def test_a_session_whose_arm_changes_its_tag_between_the_states_is_invalid_in_both():
     # S0 alone is good; S1-base runs another tag, with its own local image ID, so rule_image passes it.
     other = "d" * 40
