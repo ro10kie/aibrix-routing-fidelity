@@ -2511,6 +2511,14 @@ Recommendation: (a). Chosen on 2026-12-11: (a).
 
 *Steps.* V1 and V2 are built on an export of the head, with the tests kept as the reference. They are committed in the fork on two branches of their own, outside the pull request, and pushed, so that the machine can fetch them. Two runs of M1: the head against V1, and the base against V2. The reply carries the `benchstat` output. If the pull request takes V2, its branch gets the commits, the cluster evidence of section 5.20 is run again for the new head, and the description is brought up to date.
 
+*The two runs, 2026-12-11* (`results/scrape/pr11/`, `results/scrape/pr12/`, placed with `29b93c9`; the same machine and method as P1-D, n = 10 for each commit and `GOMAXPROCS`).
+
+- `pr11`, the pull request's head `90497457` against V1 `8906b7ff`: V1 takes 1.13 %, 1.25 % and 0.74 % more time per scrape at `GOMAXPROCS` 1, 2 and 4 (p = 0.001, 0.003 and 0.029). Bytes and allocations cannot be told apart (p from 0.25 to 1.0).
+- `pr12`, the base `5303a54b` against V2 `4d8f5a26`: time −5.36 %, −5.22 % and −5.29 %, bytes −6.41 %, −6.48 % and −6.31 %, allocations −1.91 % at each, every p = 0.000.
+- For comparison, P1-D measured the head against the base at −5.46 %, −5.71 % and −5.66 % in time, about −5.0 % in bytes and −1.51 % in allocations. That was another run: the same base took 1.917 ms per scrape then and 1.960 ms now, so only the percentages within a run are compared, and V2 was not measured against the head directly.
+
+So the second path is worth about 1 % of a scrape in time and nothing in allocations, and the capacity saves about 1.4 points of bytes and 0.4 of allocations. By P1-G (a) the head is measurably faster than the variant, so the numbers are posted and the choice is the reviewer's. Nothing is answered upstream yet, and the pull request's head is unchanged.
+
 ### 5.20 The live-cluster evidence for #3818's first pull request: the protocol
 
 Status: **confirmed on 2026-12-10: V1-A (a), V1-B (b), V1-C (a), with the rules for a valid state, the requests, the images and the steps as written. Chosen on 2026-12-10, after the code was built: V1-D (a), V1-E (a) and V1-F (a), at the end of this section, with the three rules they add to a valid state. Chosen on 2026-12-10: V1-G (a), with the four rules it adds or changes, and what the code compares, as built. The code is committed (`cdc9303`). Every step ran: the smoke, and on 2026-12-11 the readings, in one session with no repeat. Both states are valid and neither has a difference (`results/gateway-export/pr1/`; at the end of this section).** P1-E (a) of section 5.19. The head is `90497457395ef514bed06d8055111b3731be59b7`, one commit on the base `5303a54b`, committed in the fork and pushed to it on 2026-12-10.

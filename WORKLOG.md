@@ -2,6 +2,24 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-11 — #3828: the variant measured; the second path is worth about 1 % of a scrape
+
+V1 and V2 are two commits in the fork on branches of their own, outside the pull request: `8906b7ff` on the head `90497457`, and `4d8f5a26` on it. Two runs of M1 on the rented machine, one after the other, each finished ok in one boot (13:45Z to 13:53Z, 13:54Z to 13:59Z); the imports ran in a clean clone at `6534ee0`.
+
+| Run | Compared | Time per scrape at `GOMAXPROCS` 1, 2, 4 | Bytes | Allocations |
+|---|---|---|---|---|
+| `pr11` | the head `90497457` to V1 `8906b7ff` | +1.13 %, +1.25 %, +0.74 % (p = 0.001, 0.003, 0.029) | no difference (p 0.25 to 0.63) | no difference (p = 1.0) |
+| `pr12` | the base `5303a54b` to V2 `4d8f5a26` | −5.36 %, −5.22 %, −5.29 % | −6.41 %, −6.48 %, −6.31 % | −1.91 % |
+
+The table is `results/scrape/pr11/m1-compare.txt` and `results/scrape/pr12/m1-compare.txt`, n = 10, every p of `pr12` 0.000.
+
+- The variant allocates the same as the head and takes about 1 % longer: that is what the second path buys.
+- With the capacity, the variant is within about 0.3 points of the head's time against the base (−5.5 to −5.7 % in `pr1`), with fewer bytes and allocations. This compares two runs: the same base took 1.917 ms per scrape on 2026-12-10 and 1.960 ms now, so only percentages within a run are compared, and V2 against the head was not measured.
+- The machine fetched `90497457` as a base from upstream by its hash; it is reachable there through `refs/pull/3828/head`.
+- 7,494 to 7,561 samples under the focus in each profile; each run's `pr-table` command reproduces its table; no placed file holds a user name, a home path, a login or an address.
+
+**Next.** The numbers go to the reviewer, whose choice it is (5.19, P1-G (a)).
+
 ## 2026-12-11 — #3828: the reviewer's variant built and checked on an export; not committed anywhere
 
 Two versions on an export of the head `90497457` (`runs/pr3818-1b/`, not committed): V1, the reviewer's variant, and V2, V1 with the capacity for the slice in `parseHistogramBuckets`.
