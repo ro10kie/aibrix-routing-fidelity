@@ -2517,7 +2517,7 @@ Recommendation: (a). Chosen on 2026-12-11: (a).
 - `pr12`, the base `5303a54b` against V2 `4d8f5a26`: time −5.36 %, −5.22 % and −5.29 %, bytes −6.41 %, −6.48 % and −6.31 %, allocations −1.91 % at each, every p = 0.000.
 - For comparison, P1-D measured the head against the base at −5.46 %, −5.71 % and −5.66 % in time, about −5.0 % in bytes and −1.51 % in allocations. That was another run: the same base took 1.917 ms per scrape then and 1.960 ms now, so only the percentages within a run are compared, and V2 was not measured against the head directly.
 
-So the second path is worth about 1 % of a scrape in time and nothing in allocations, and the capacity saves about 1.4 points of bytes and 0.4 of allocations. By P1-G (a) the head is measurably faster than the variant, so the numbers are posted and the choice is the reviewer's. Nothing is answered upstream yet, and the pull request's head is unchanged.
+So the second path is worth about 1 % of a scrape in time and nothing in allocations, and the capacity saves about 1.4 points of bytes and 0.4 of allocations. By P1-G (a) the head is measurably faster than the variant, so the numbers are posted and the choice is the reviewer's. The answer was posted on 2026-12-11 at 14:39Z: the two comparisons, a lean to the variant with the capacity, and the answers to the two questions. The pull request's head is unchanged until the reviewer answers.
 
 ### 5.20 The live-cluster evidence for #3818's first pull request: the protocol
 

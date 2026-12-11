@@ -2,6 +2,14 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-11 — #3828: the answer to the first review is posted
+
+Posted on the pull request at 14:39Z. It gives the two `benchstat` comparisons as placed (`results/scrape/pr11/`, `results/scrape/pr12/`), says that the variant allocates the same and takes about 1 % longer per scrape, and leans to the variant with the capacity: about 1 % of a scrape against a second path that has to stay equivalent to `Set`. It offers to push the two commits, run the cluster check again at the new head and bring the description up to date. It also answers the two questions: the copies of `SetHistogramMetric` and `Set` go with the variant and the copy of `GetPercentile` in the series' last pull request; and with the percentile gauges off by default no gain in time is left from this change.
+
+For that last point: #2569's part on the percentile gauges has no pull request, and the issue's last comment is of 2026-11-08, on its second part.
+
+The pull request's head is unchanged, `90497457`. V1 and V2 stay on their own branches in the fork until the reviewer answers.
+
 ## 2026-12-11 — #3828: the variant measured; the second path is worth about 1 % of a scrape
 
 V1 and V2 are two commits in the fork on branches of their own, outside the pull request: `8906b7ff` on the head `90497457`, and `4d8f5a26` on it. Two runs of M1 on the rented machine, one after the other, each finished ok in one boot (13:45Z to 13:53Z, 13:54Z to 13:59Z); the imports ran in a clean clone at `6534ee0`.
