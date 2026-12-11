@@ -2,6 +2,26 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-10 — #3818: the code of the cluster evidence, built and checked; nothing run on a cluster
+
+`harness/gatewayexport.py` holds `docs/design.md`, section 5.20, with V1-D, V1-E and V1-F: the commands `smoke`, `read`, `requests` and `table`, the reduction and the comparison as functions, and every rule of a valid state as a function. `send_chat` in `harness/replay.py` takes the routing strategy as an optional argument. Not committed.
+
+**Checked**, in a clean clone that held only these files on top of `1e7270c`:
+
+- The module's two test files: 232 passed. The full suite: 1,252 passed, 1 skipped.
+- On the 4,795 engine pages captured from this cluster (`bench/testdata`), the histogram sample lines the module selects are the ones a selection by line prefix gives, on every page. They hold 19 histogram families. Between consecutive scrapes of an idle engine the histogram lines never differed (2,397 pairs, with the scrapes themselves and the kubelet's probes reaching the engine); under load they differed in 1,502 of 2,394 pairs.
+- On gateway-like pages made from a captured engine page: 798 kept lines for two engines (342 histogram lines and 57 percentile gauges each); another gateway pod name gives no difference; a missing percentile line gives one; a changed value gives one each way.
+- 52 deliberate bugs, one at a time: 49 failed a test. The three that passed cannot change a verdict: one left the rule reporting through its second branch, one removed a condition that the accepted page's file already implies, and one removed a guard over names the code never produces.
+
+**Found.**
+
+- The review of the code added four checks that 5.20's list does not name (the order of the readings and of the requests, a reading that ran to its end, distinct prompts with a count equal to the rows, a percentile line in each arm). Proposed as V1-G, not chosen.
+- The table's line on the requests prints each target as the gateway's `target-pod` header gives it. On this cluster that is expected to be a pod address. No committed result holds one so far. What the line prints is decided after the smoke.
+
+**Not verified.** Nothing ran against a cluster. No page of the gateway has been captured; the smoke of step 1 is the first.
+
+**Next.** The smoke.
+
 ## 2026-12-10 — #3818, first change: the import without shares; the measurement placed
 
 **The import of a pull request's archive** (`da2bc28`; `docs/design.md`, 5.19, P1-D).
