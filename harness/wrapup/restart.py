@@ -31,7 +31,7 @@ from pathlib import Path
 
 from harness import summarize as hsum
 from harness.compare import compare_run
-from harness.scenario import publisher_resets, window_summary
+from harness.scenario import fresh_check, publisher_resets, window_summary
 from harness.wrapup import common
 from harness.wrapup.common import Stop, Worklog
 
@@ -101,6 +101,7 @@ def burst_numbers(d: dict) -> dict:
     victim, held = fault["pod"], fault["victim_prefixes"]
     s = window_summary(results, records, "burst", victim, victim, held, resets[0] if resets else None)
     burst = [r for r in records if r["phase"] == "burst"]
+    warm = [r for r in records if r["phase"] == "warm"]
     sent = min((r["sent_utc"] for r in burst), key=datetime.fromisoformat)
     reset_after_sent = None
     if resets:
@@ -108,6 +109,11 @@ def burst_numbers(d: dict) -> dict:
     return {
         "seed": run["args"]["seed"],
         "checks_ok": (d.get("checks") or {}).get("ok"),
+        # The fresh-prefix check of today's burst rule (harness.scenario: checks.ok needs no stale
+        # prefix), applied to the stored warm records; the stored checks row may predate it.
+        "fresh_checked": "stale_prefixes" in (d.get("checks") or {}),
+        "stale_prefixes": len(fresh_check(warm)),
+        "prefixes": len({r["prefix_id"] for r in warm}),
         "has_summary_row": d.get("summary") is not None,
         "summarize_cell": hsum.window_row(d)[hsum.WINDOW_HEAD.index("victim held")],
         "numbers": (len(held), s["counts"].get("match", 0), s["counts"].get("over", 0), s["over_on_victim"]),
@@ -142,6 +148,14 @@ def arm_numbers(runs: list[dict], arm_rows: list[dict]) -> dict:
         # its restart: harness.summarize marks its log pattern "(no request routed to it)".
         "no_request_runs": sum(1 for d in runs if (d.get("verification") or {}).get("stale")
                                and "no request routed to it" in hsum.verify_row(d)[-1]),
+        # Runs where no request reached any restarted pod after its restart: their count is 0 of 0.
+        "no_routed_runs": sum(1 for v in restarted if v["stale"]["routed"] == 0),
+        # Restarted pods that got no request and have no stale-score reading either: for them
+        # the log pattern is the only evidence.
+        "unscored_no_request_pods": sum(
+            1 for v in restarted for pod, pat in (v.get("patterns") or {}).items()
+            if "no request routed to it" in hsum._pattern(pat)
+            and not any(x.get("pod") == pod for x in v.get("stale_scores") or [])),
     }
 
 
@@ -193,12 +207,29 @@ def build(seq: list[dict], bursts: list[dict], arms: dict[str, tuple[list[dict],
     got = {x["seed"]: x["numbers"] for x in b}
     want = {seed: numbers for seed, (numbers, _) in EXPECTED_BURST.items()}
     if got == want and all(x["checks_ok"] for x in b):
+        unchecked = [x for x in b if not x["fresh_checked"]]
+        stale = [x for x in unchecked if x["stale_prefixes"]]
+        fresh = ""
+        if stale:
+            counts = [str(x["stale_prefixes"]) for x in stale]
+            counts = counts[0] if len(counts) == 1 else ", ".join(counts[:-1]) + " and " + counts[-1]
+            prefixes = " or ".join(str(n) for n in sorted({x["prefixes"] for x in stale}))
+            runs = f"These {len(b)} runs" if len(unchecked) == len(b) else f"{len(unchecked)} of these runs"
+            within = "In them" if len(stale) == len(unchecked) else f"In {len(stale)} of them"
+            those = "them" if len(stale) == len(unchecked) else f"those {len(stale)}"
+            fresh = (f". {runs} predate the fresh-prefix check (harness.scenario.fresh_check): their checks rows "
+                     f"hold no stale_prefixes. {within} the first warm request of {counts} of the {prefixes} "
+                     "prefixes already reused cached blocks (cached_tokens not 0), left in the engines' caches before "
+                     "the run, so the warm phase did not place those prefixes by itself, and today's burst rule, "
+                     f"which counts a run only if no prefix is stale, would count none of {those}. The counts are as "
+                     "the stored rows give them")
         headline.append({
             "text": f"requests for a prefix the restarted engine held were over-estimated on it, in a concurrent "
-                    f"burst after an in-place restart ({at}K = 12, blend off), in every run",
+                    f"burst after an in-place restart ({at}K = 12, blend off), in every run{fresh}",
             "value": "6 of 6", "runs": len(b),
             "source": "harness.compare.compare_run, harness.scenario.publisher_resets and "
-                      "harness.scenario.window_summary on the 3 burst run files of 2026-12-01",
+                      "harness.scenario.window_summary on the 3 burst run files of 2026-12-01"
+                      + ("; harness.scenario.fresh_check on their warm records" if fresh else ""),
             "worklog": ref})
     else:
         differences.append(f"Concurrent burst ({ref}): WORKLOG.md reports (victim held, match, over, over on "
@@ -257,13 +288,19 @@ def build(seq: list[dict], bursts: list[dict], arms: dict[str, tuple[list[dict],
     if table_ref is None:
         differences.append("The verification table harness.summarize prints over runs/arm-b2 and runs/arm-h2 is "
                            "not in WORKLOG.md as printed.")
-    # The fix's runs where a restarted pod got no request: there the stale scores are the evidence.
+    # The fix's runs where a restarted pod got no request: there the evidence is the
+    # log pattern and the stale scores, as WL_NO_REQUEST says.
     no_request = a["H"]["no_request_runs"]
     ref_no_request = worklog.cite(WL_NO_REQUEST)
     caveat = ""
     if no_request == EXPECTED_NO_REQUEST:
-        caveat = (f"; in {no_request} of the fix's runs a restarted pod got no request, and its zero stale scores "
-                  "are the evidence")
+        h = a["H"]
+        caveat = (f". Under the fix, no request reached a restarted pod in {h['no_routed_runs']} of the "
+                  f"{h['restarted_runs']} runs, so their 0 is 0 of 0; in {no_request} runs a restarted pod got no "
+                  "request, and there the evidence is the log pattern and the stale scores")
+        if n := h["unscored_no_request_pods"]:
+            caveat += (f", except for {n} such pod{'s' if n != 1 else ''} with no stale-score reading, where it "
+                       "is the log pattern alone")
     else:
         differences.append(f"Runs of the fix where a restarted pod got no request ({ref_no_request}): WORKLOG.md "
                            f"reports {EXPECTED_NO_REQUEST}; harness.summarize.verify_row marks {no_request}. "

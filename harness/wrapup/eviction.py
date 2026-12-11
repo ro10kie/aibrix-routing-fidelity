@@ -159,16 +159,24 @@ def _sum(counters: list[dict]) -> dict:
     return out
 
 
+def _valid(r: dict) -> bool:
+    """The run's stored verification row says valid, with no problem, and harness.evictcheck.validity finds none now."""
+    return bool(r["valid_stored"]) and not r["problems_stored"] and not r["problems_now"]
+
+
 def build(runs: list[dict], run_files: list[dict], table_in_worklog: bool, other: list[str],
           worklog: Worklog) -> dict:
     """The summary from the per-run facts (run_facts), the run-file entries,
     whether harness.evict.table's output is in WORKLOG.md verbatim, other
     check problems, and WORKLOG.md (the lines it cites). A headline number
     that differs from WORKLOG goes to `differences` instead."""
-    evicts = [r for r in runs if r["kind"] == "evict"]
-    resets = [r for r in runs if r["kind"] == "evict-reset"]
     headline: list[dict] = []
     differences: list[str] = []
+    # A run counts only if it is valid, stored and now: an invalid run is left out of every
+    # count below and named in `differences`.
+    counted = [r for r in runs if _valid(r)]
+    evicts = [r for r in counted if r["kind"] == "evict"]
+    resets = [r for r in counted if r["kind"] == "evict-reset"]
 
     def cite(*anchors: str) -> str:
         return worklog.cite(*anchors, entry=ENTRY)
@@ -253,10 +261,10 @@ def build(runs: list[dict], run_files: list[dict], table_in_worklog: bool, other
     # Checks that hold when the run files give what WORKLOG reports; each failure is a difference.
     for r in runs:
         name = r["file"]
-        if not r["valid_stored"] or r["problems_stored"] or r["problems_now"]:
+        if not _valid(r):
             differences.append(f"{name}: not valid (stored valid {r['valid_stored']}, {r['problems_stored']} stored "
-                               f"problems, {r['problems_now']} from harness.evictcheck.validity now); "
-                               f"{cite(A_VM)} says all six are valid")
+                               f"problems, {r['problems_now']} from harness.evictcheck.validity now), so left out of "
+                               f"every count; {cite(A_VM)} says all six are valid")
         if not r["result_equal"]:
             differences.append(f"{name}: harness.evictcheck.result now differs from the stored evict_result row")
         if r["oracle_mismatches"]:

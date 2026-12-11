@@ -89,11 +89,48 @@ def test_burst_numbers_count_victim_overs_and_reset_delay(tmp_path):
             request(3, "burst", "pod-o", {}, 0, prefix_id=3)]
     b = restart.burst_numbers(hsum.load(write_run(tmp_path / "burst.jsonl", rows)))
     assert b["seed"] == 1 and b["checks_ok"] is True and b["has_summary_row"] is False
+    # a checks row without stale_prefixes predates the fresh-prefix check; prefix 1's first warm request reused nothing
+    assert (b["fresh_checked"], b["stale_prefixes"], b["prefixes"]) == (False, 0, 1)
     # victim held, match, over, over on the victim
     assert b["numbers"] == (2, 1, 2, 2)
     # the reset before the injection is not counted; earliest send 22:35:50
     assert b["reset_after_sent_s"] == pytest.approx(2.4)
     assert b["summarize_cell"] == "failed checks: ok=True"
+
+
+def test_burst_numbers_apply_the_fresh_prefix_check(tmp_path):
+    """harness.scenario.fresh_check on the warm records: a prefix whose first warm request
+    already reused cached blocks is stale; a later warm request of the same prefix is not looked at."""
+    rows = [{"type": "run", "block_size": 128, "started_utc": "2026-12-01T22:34:15+00:00",
+             "args": {"fault": "burst", "seed": 0}},
+            {"type": "fault", "pod": "pod-v", "victim_prefixes": [1], "injected_utc": "2026-12-01T22:35:00+00:00",
+             "gateway_log": []},
+            {"type": "checks", "ok": True, "stale_prefixes": []},
+            request(0, "warm", "pod-v", {"default/pod-v": 0}, 128, prefix_id=1),
+            request(1, "warm", "pod-v", {"default/pod-v": 0}, 0, prefix_id=2),
+            request(2, "warm", "pod-v", {"default/pod-v": 100}, 256, prefix_id=2),
+            request(3, "burst", "pod-v", {"default/pod-v": 100}, 0, prefix_id=1)]
+    b = restart.burst_numbers(hsum.load(write_run(tmp_path / "burst.jsonl", rows)))
+    assert (b["fresh_checked"], b["stale_prefixes"], b["prefixes"]) == (True, 1, 2)
+
+
+def test_arm_numbers_count_runs_and_pods_without_a_request(monkeypatch):
+    """no_routed_runs: restarted runs where no request reached a restarted pod (0 of 0);
+    unscored_no_request_pods: pods that got no request and have no stale-score reading."""
+    monkeypatch.setattr(hsum, "verify_row", lambda d: ["x"])
+    pat = {"pattern": "H", "first_routed_index": None}
+
+    def run(routed, scored_pods, pods=("a",), routed_pods=()):
+        return {"file": f"f{routed}{len(pods)}.jsonl", "run": {"harness": HARNESS},
+                "verification": {"valid": True, "stale": {"stale": 0, "routed": routed},
+                                 "stale_scores": [{"pod": q, "score": 0.0} for q in scored_pods],
+                                 "patterns": {q: dict(pat, first_routed_index=3 if q in routed_pods else None)
+                                              for q in pods}}}
+    runs = [run(0, ["a"]),                                             # no request at all; its pod has a reading
+            run(4, ["b"], pods=("a", "b", "c"), routed_pods=("b",)),   # pods a, c: no request and no reading
+            run(2, ["a"], routed_pods=("a",))]
+    a = restart.arm_numbers(runs, [])
+    assert (a["restarted_runs"], a["no_routed_runs"], a["unscored_no_request_pods"]) == (3, 1, 2)
 
 
 def test_summarize_stops_on_missing_run_files(tmp_path):
@@ -120,7 +157,8 @@ def arm(tag, stale_runs, zero=83, readings=83, valid=24, no_request=None):
             "aibrix_commits": [H_TAG], "harness": [json.dumps(HARNESS, sort_keys=True)],
             "restarted_runs": 18, "stale_runs": stale_runs, "scored_runs": 18,
             "score_readings": readings, "zero_scores": zero,
-            "no_request_runs": (0 if tag == B_TAG else 9) if no_request is None else no_request}
+            "no_request_runs": (0 if tag == B_TAG else 9) if no_request is None else no_request,
+            "no_routed_runs": 0 if tag == B_TAG else 6, "unscored_no_request_pods": 0 if tag == B_TAG else 1}
 
 
 @pytest.fixture
@@ -129,7 +167,9 @@ def parts(monkeypatch):
     state = {
         "seq": [restart.EXPECTED_SEQUENTIAL] * 3,
         "burst": [{"seed": s, "checks_ok": True, "has_summary_row": False, "summarize_cell": "failed checks: ok=True",
-                   "numbers": n, "reset_after_sent_s": t + 0.01} for s, (n, t) in restart.EXPECTED_BURST.items()],
+                   "numbers": n, "reset_after_sent_s": t + 0.01, "fresh_checked": False,
+                   "stale_prefixes": [4, 12, 12][s], "prefixes": 12}
+                  for s, (n, t) in restart.EXPECTED_BURST.items()],
         "arms": {"B": arm(B_TAG, 18), "H": arm(H_TAG, 0)},
     }
     monkeypatch.setattr(restart, "sequential_counts", lambda runs: state["seq"])
@@ -154,8 +194,18 @@ def test_build_matching_values_give_four_headlines(parts, tmp_path):
     assert data["headline"][2]["source"].endswith("the table equals WORKLOG.md@abc1234:12-14")
     # the window's headlines name the AIBrix they ran at
     assert all("AIBrix `5eb34877ee63`" in h["text"] for h in data["headline"][:2])
+    # the burst runs predate the fresh-prefix check, which would not count them
+    burst = data["headline"][1]["text"]
+    assert ("These 3 runs predate the fresh-prefix check (harness.scenario.fresh_check): their checks rows hold no "
+            "stale_prefixes. In them the first warm request of 4, 12 and 12 of the 12 prefixes already reused") in burst
+    assert "which counts a run only if no prefix is stale, would count none of them" in burst
+    assert "harness.scenario.fresh_check" in data["headline"][1]["source"]
     # the fix's runs without a request to the restarted pod are named, with their line
-    assert "in 9 of the fix's runs a restarted pod got no request" in data["headline"][2]["text"]
+    arms = data["headline"][2]["text"]
+    assert "Under the fix, no request reached a restarted pod in 6 of the 18 runs, so their 0 is 0 of 0" in arms
+    assert ("in 9 runs a restarted pod got no request, and there the evidence is the log pattern and the stale "
+            "scores, except for 1 such pod with no stale-score reading, where it is the log pattern alone") in arms
+    assert "are the evidence" not in arms
     assert data["headline"][2]["worklog"] == "WORKLOG.md@abc1234:6-15"
     assert data["aibrix"] == [EARLY, B_TAG, H_TAG]
     assert data["harness"] == [HARNESS["commit"]]
@@ -199,6 +249,26 @@ def test_build_invalid_run_drops_the_arms(parts):
     assert any(d.startswith("Validity of the arms") for d in data["differences"])
 
 
+def test_build_burst_caveat_only_for_runs_the_fresh_check_did_not_see(parts):
+    for x in parts["burst"]:
+        x["stale_prefixes"] = 0
+    assert "predate" not in run_build()["headline"][1]["text"]
+    for x in parts["burst"]:
+        x.update(fresh_checked=True, stale_prefixes=0)
+    data = run_build()
+    assert "predate" not in data["headline"][1]["text"] and "fresh_check" not in data["headline"][1]["source"]
+    parts["burst"][2].update(fresh_checked=False, stale_prefixes=5)
+    text = run_build()["headline"][1]["text"]
+    assert "1 of these runs predate" in text and "In them the first warm request of 5 of the 12" in text
+    assert "would count none of them" in text
+
+
+def test_build_arms_caveat_without_an_unscored_pod(parts):
+    parts["arms"]["H"]["unscored_no_request_pods"] = 0
+    text = run_build()["headline"][2]["text"]
+    assert text.endswith("there the evidence is the log pattern and the stale scores)")
+
+
 def test_build_reset_delay_unlike_worklog_is_not_derived(parts):
     parts["burst"][2]["reset_after_sent_s"] = 3.0
     data = run_build()
@@ -226,7 +296,10 @@ def test_summary_from_the_run_files_matches_worklog(tmp_path):
     assert [h["value"] for h in data["headline"]] == [1, "6 of 6", "18 of 18 vs 0 of 18", "83 of 83"]
     assert not any("Left out" in d or "not in WORKLOG.md" in d for d in data["differences"])
     assert "the table equals WORKLOG.md@" in data["headline"][2]["source"]
-    assert "in 9 of the fix's runs a restarted pod got no request" in data["headline"][2]["text"]
+    assert ("Under the fix, no request reached a restarted pod in 6 of the 18 runs, so their 0 is 0 of 0; in 9 runs "
+            "a restarted pod got no request") in data["headline"][2]["text"]
+    assert "except for 1 such pod with no stale-score reading" in data["headline"][2]["text"]
+    assert "the first warm request of 4, 12 and 12 of the 12 prefixes already reused" in data["headline"][1]["text"]
     assert data["aibrix"] == [EARLY, B_TAG, H_TAG]
     assert data["harness"] == [HARNESS["commit"]]
     assert data["runs"] == 54 and len(data["run_files"]) == 56

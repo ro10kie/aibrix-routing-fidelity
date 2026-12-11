@@ -166,10 +166,12 @@ def _group(experiment: str, pattern: str, text: str) -> tuple[str, ...]:
 def _restart(data: dict) -> list[str]:
     a = _pick("restart", data, 0, "over-estimate after each in-place restart", "in every run")
     b = _pick("restart", data, 2, "runs that restart an engine with a request routed on stale entries",
-              "against the fix")
+              "against the fix", "so their 0 is 0 of 0")
+    none, of = _group("restart", r"Under the fix, no request reached a restarted pod in (\d+) of the (\d+) runs",
+                      b["text"])
     return [f"**{a['value']}**: over-estimate after each in-place restart, in {a['runs']} of {a['runs']} runs",
-            _item(b["value"], "runs with a request routed on stale entries after a restart, base against the fix",
-                  _runs(b["runs"]))]
+            _item(b["value"], f"runs with a request routed on stale entries after a restart, base against the fix; "
+                              f"in {none} of the fix's {of}, no request reached a restarted pod", _runs(b["runs"]))]
 
 
 def _eviction(data: dict) -> list[str]:
@@ -183,12 +185,17 @@ def _eviction(data: dict) -> list[str]:
 
 
 def _lost(data: dict) -> list[str]:
-    a = _pick("lost-events", data, 0, "to reconnect after a blackout the connection notices")
-    _pick("lost-events", data, 0, f"{a['runs']} of {a['runs']} runs")
+    a = _pick("lost-events", data, 0, "blackouts the connection notices (a reset) after which the gateway's "
+                                      "connection to the engine was open again on a new local port",
+              "at the harness's first or second poll", "an upper bound, not a reconnect time")
+    _pick("lost-events", data, 0, f"in {a['runs']} of {a['runs']} runs")
+    (bound,) = _group("lost-events", r"at most ([\d.]+) s after polling began", a["text"])
+    (poll,) = _group("lost-events", r"polls every ([\d.]+) s", a["text"])
     b = _pick("lost-events", data, 1, "probes over-estimated under a half-open subscription",
               "which the gateway never noticed")
-    return [f"**{a['value']}**: to reconnect after a blackout the connection notices, in {a['runs']} of "
-            f"{a['runs']} runs",
+    # "by the second poll": at the first or second, as the summary says; "reopened": on a new local port.
+    return [_item(a["value"], f"noticed blackouts, connection reopened by the second {poll} s poll, ≤ {bound} s "
+                              "after polling began, not a reconnect time", _runs(a["runs"])),
             _item(b["value"], "probes over-estimated under a half-open subscription, which the gateway never "
                               "noticed", _runs(b["runs"]))]
 
@@ -196,11 +203,13 @@ def _lost(data: dict) -> list[str]:
 def _wrong_route(data: dict) -> list[str]:
     out, first = [], None
     for i in (0, 1):
-        h = _pick("wrong-route", data, i, "a cold request (prefix not cached) minus a warm one, median TTFT")
+        h = _pick("wrong-route", data, i, "median of the per-pair differences in TTFT, a cold request (prefix not "
+                                          "cached) minus a warm one")
         (gpu,) = _group("wrong-route", r"^([^:]+): ", h["text"])
         lengths = _group("wrong-route", r"at ([\d,]+) and ([\d,]+) tokens of prefix", h["text"])
         if first is None or lengths != first:
-            text = f"{gpu}: cold minus warm median TTFT at {lengths[0]} and {lengths[1]} tokens of prefix"
+            text = (f"{gpu}: median of per-pair cold-minus-warm TTFT differences at {lengths[0]} and {lengths[1]} "
+                    "tokens of prefix")
         else:
             text = f"{gpu}: likewise"
         first = first or lengths
@@ -244,10 +253,12 @@ SHORT_FINDING = {
                     "extra wait grows a little faster than linearly with length",
                     ("On an idle engine, a request routed to a pod without its prefix waits for the prefix's "
                      "prefill", "grows a little faster than linearly with the prefix length")),
-    "gpu-validation": ("The laptop's restart, eviction and reset results hold on two vLLM engines on NVIDIA L4 "
-                       "GPUs, with the gateway at the pin, which contains the fix",
+    "gpu-validation": ("The laptop's restart, eviction and reset results hold on L4 GPUs; only the fixed gateway "
+                       "ran, the restart was a stand-in's, async scheduling not read",
                        ("The laptop's restart, eviction and reset results hold on two vLLM engines on NVIDIA "
-                        "L4 GPUs", "with the gateway at the pin, which contains the fix")),
+                        "L4 GPUs", "with the gateway at the pin, which contains the fix",
+                        "only that gateway ran, not the base", "the restart was a stand-in's",
+                        "whether async scheduling was on was not read")),
 }
 
 
@@ -336,9 +347,11 @@ def fleet_row(part: str, repo: Path | None = None) -> dict:
         raise Stop(2, f"{FLEET_TABLE}: no row or growth cell for N = {e.args[0]}") from None
     if not all(re.fullmatch(r"[\d,]+\.\d+×", g) for g in growth.values()):
         raise Stop(2, f"{FLEET_TABLE}: a growth cell at {hi:,} pods is not '<n>×': {growth}")
-    # "in proportion to the pods": each growth within 0.8 to 1.5 times the growth of the pods
-    if not all(0.8 <= _number(g.rstrip("×")) / (hi / lo) <= 1.5 for g in growth.values()):
-        raise Stop(2, f"{FLEET_TABLE}: least-request or load-balance does not grow about as the pods do: {growth}")
+    # The time's growth from the smallest to the largest size, as a multiple of the pods' growth:
+    # printed as measured (1.00× would be in proportion to the pods).
+    if hi % lo:
+        raise Stop(2, f"{FLEET_TABLE}: {hi:,} pods is not a whole multiple of {lo}")
+    relative = {name: _number(g.rstrip("×")) / (hi // lo) for name, g in growth.items()}
     if not _number(default_hi) < _number(full_hi):
         raise Stop(2, f"{FLEET_TABLE}: the default path is not below the full path at {hi:,} pods")
     # "nearly flat above <peak> pods": the default path's slowest size, and within 20% above it
@@ -347,8 +360,6 @@ def fleet_row(part: str, repo: Path | None = None) -> dict:
     if not above or max(above) > 1.2 * min(above):
         raise Stop(2, f"{FLEET_TABLE}: the default path is not nearly flat above its slowest size {peak}")
     ratio = _number(full_hi) / _number(default_hi)
-    if hi % lo:
-        raise Stop(2, f"{FLEET_TABLE}: {hi:,} pods is not a whole multiple of {lo}")
     pods = f"{hi // lo:,}"  # the growth of the pods, from the table's N column
     a = re.search(r"^aibrix: ([0-9a-f]{40}), with (\S+)", meta, re.M)
     machine = re.search(r"^machine: (.+)$", meta, re.M)
@@ -357,8 +368,9 @@ def fleet_row(part: str, repo: Path | None = None) -> dict:
         raise Stop(2, f"{FLEET_META}: no aibrix, machine or os line")
     return {
         "part": part,
-        "finding": f"Scoring every pod costs time in proportion to the pods (least-request, load-balance); "
-                   f"above {peak} pods the default least-request path stays nearly flat",
+        "finding": f"Scoring all pods: time grew {relative['least-request']:.2f}× and "
+                   f"{relative['load-balance']:.2f}× the pods' growth (least-request, load-balance); the default "
+                   f"least-request path is nearly flat above {peak}",
         "headline": [
             _item(f"{full_lo} → {full_hi} µs", f"per decision at {lo} and {hi:,} ready pods ({pods}× the pods), "
                   "every pod scored (least-request)", f"n = {n} per size"),
@@ -374,12 +386,19 @@ def fleet_row(part: str, repo: Path | None = None) -> dict:
 
 # --- row 7: the optimisation -------------------------------------------------
 
+# A benchstat row: the change and its p and n, or "~" where benchstat found
+# no significant difference (it prints "~ (p=0.143 n=10)" then), with or
+# without a footnote mark after it ("~ (p=1.000 n=10) ¹").
 COMPARE_LINE = re.compile(
-    r"^PodMetricsScrape(?:-(\d+))?\s+.*?\s([+-]\d+\.\d+%) \(p=(\d\.\d+) n=(\d+)\)$")
+    r"^PodMetricsScrape(?:-(\d+))?\s+.*?\s([+-]\d+\.\d+%|~) \(p=(\d\.\d+) n=(\d+)\)(?: [¹²³⁴⁵⁶⁷⁸⁹⁰]+)?$")
+UNITS = ("sec/op", "B/op", "allocs/op")
 
 
 def compare_changes(text: str, name: str | None = None) -> dict[str, list[tuple[int, str, str, str]]]:
-    """benchstat's comparison (OPTIMISATION.compare): unit -> [(GOMAXPROCS, change, p, n)]."""
+    """benchstat's comparison (OPTIMISATION.compare): unit -> [(GOMAXPROCS, change, p, n)],
+    the change being '~' for a row without a significant difference. A benchmark
+    row that does not read as such, a unit without rows, or a GOMAXPROCS that one
+    unit has and another lacks is Stop(2)."""
     name = name or OPTIMISATION.compare
     out: dict[str, list[tuple[int, str, str, str]]] = {}
     unit = None
@@ -388,13 +407,24 @@ def compare_changes(text: str, name: str | None = None) -> dict[str, list[tuple[
         if u:
             unit = u.group(1)
             continue
+        if not line.startswith("PodMetricsScrape"):
+            continue
         m = COMPARE_LINE.match(line)
-        if m and unit:
-            out.setdefault(unit, []).append((int(m.group(1) or 1), m.group(2), m.group(3), m.group(4)))
-    for unit in ("sec/op", "B/op", "allocs/op"):
+        if not (m and unit):
+            raise Stop(2, f"{name}: a benchmark row that does not read as '<change> (p=… n=…)' or "
+                          f"'~ (p=… n=…)': {line!r}")
+        out.setdefault(unit, []).append((int(m.group(1) or 1), m.group(2), m.group(3), m.group(4)))
+    for unit in UNITS:
         if not out.get(unit):
             raise Stop(2, f"{name}: no comparison lines for {unit}")
+    procs = {unit: sorted(r[0] for r in out[unit]) for unit in UNITS}
+    if len({tuple(v) for v in procs.values()}) != 1 or any(len(v) != len(set(v)) for v in procs.values()):
+        raise Stop(2, f"{name}: the units are not compared at the same GOMAXPROCS, once each: {procs}")
     return out
+
+
+def _significant(rows: list[tuple[int, str, str, str]]) -> list[tuple[int, str, str, str]]:
+    return [r for r in rows if r[1] != "~"]
 
 
 def _span(rows: list[tuple[int, str, str, str]]) -> str:
@@ -403,20 +433,38 @@ def _span(rows: list[tuple[int, str, str, str]]) -> str:
     return changes[0] if changes[0] == changes[-1] else f"{changes[0]} to {changes[-1]}"
 
 
+def _procs(rows: list[tuple[int, str, str, str]]) -> str:
+    return ", ".join(str(x) for x in sorted({r[0] for r in rows}))
+
+
 def _one_or_range(values: list[str]) -> str:
     vals = sorted(set(values), key=float)
     return vals[0] if len(vals) == 1 else f"{vals[0]} to {vals[-1]}"
 
 
+def _unit_text(rows: list[tuple[int, str, str, str]], what: str) -> str:
+    """One unit's significant decreases as a range at their GOMAXPROCS, and the
+    GOMAXPROCS where benchstat found no significant change."""
+    changed, same = _significant(rows), [r for r in rows if r[1] == "~"]
+    if not changed:
+        return f"no significant change in {what} at GOMAXPROCS {_procs(same)}"
+    text = f"**{_span(changed)}** {what} at GOMAXPROCS {_procs(changed)}"
+    return text + (f", no significant change at {_procs(same)}" if same else "")
+
+
 def changes_item(time: list[tuple[int, str, str, str]], size: list[tuple[int, str, str, str]]) -> str:
-    """Time and bytes per scrape, each a range over GOMAXPROCS, with p and n (a range if they differ)."""
+    """Time and bytes per scrape, each a range over GOMAXPROCS, with p and n (a range if they differ).
+    A row without a significant change ('~') is named as such, never counted in a range."""
     procs = sorted({r[0] for r in time})
     if procs != sorted({r[0] for r in size}):
         raise Stop(2, f"{OPTIMISATION.compare}: time and bytes are not compared at the same GOMAXPROCS")
     p = _one_or_range([r[2] for r in time + size])
     n = _one_or_range([r[3] for r in time + size])
-    return (f"**{_span(time)}** time, **{_span(size)}** bytes per scrape at GOMAXPROCS "
-            f"{', '.join(str(x) for x in procs)} (p = {p}, n = {n} each)")
+    if all(r[1] != "~" for r in time + size):
+        return (f"**{_span(time)}** time, **{_span(size)}** bytes per scrape at GOMAXPROCS "
+                f"{', '.join(str(x) for x in procs)} (p = {p}, n = {n} each)")
+    # Longer than the row's usual item: test_every_row_keeps_to_the_limits says when it no longer fits.
+    return f"{_unit_text(time, 'time')}; {_unit_text(size, 'bytes')} (per scrape; p = {p}, n = {n} each)"
 
 
 def export_states(text: str, name: str | None = None) -> list[tuple[str, str, str]]:
@@ -460,8 +508,12 @@ def optimisation_row(part: str, repo: Path | None = None) -> dict:
     m1 = _read(repo, src.table)
     export = _read(repo, src.export)
     for unit, rows in compare.items():
-        if not all(r[1].startswith("-") for r in rows):
-            raise Stop(2, f"{src.compare}: not every {unit} change is a decrease")
+        if not all(r[1].startswith("-") for r in _significant(rows)):
+            raise Stop(2, f"{src.compare}: not every significant {unit} change is a decrease")
+    # The finding says a scrape is cheaper: every time row must be a significant decrease.
+    if same := [r[0] for r in compare["sec/op"] if r[1] == "~"]:
+        raise Stop(2, f"{src.compare}: no significant change in sec/op at GOMAXPROCS {same}; "
+                      "the finding 'makes a scrape cheaper' does not hold there")
     commits = dict(re.findall(r"^### m1-[0-9a-f]+ \((base|head)\)\n\n- aibrix: ([0-9a-f]{40})", m1, re.M))
     if set(commits) != {"base", "head"}:
         raise Stop(2, f"{src.table}: no aibrix line for the base and the head")

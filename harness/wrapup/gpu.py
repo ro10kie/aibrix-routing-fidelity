@@ -127,6 +127,12 @@ def summarize(repo: Path = REPO) -> dict:
 
     # 1. Validity: run_valid on each GPU run file; the session's run list has seeds 0-2 only.
     valid = [mv.run_valid(rows[p])[0] for p in gpu]
+    # A run counts only if it is valid: items 2-4 and the derived timings read the valid runs alone,
+    # and an invalid one is named here.
+    counted = [p for p, ok in zip(gpu, valid) if ok]
+    if invalid := [p.name for p, ok in zip(gpu, valid) if not ok]:
+        differences.append("Not valid (harness.modal_validate.run_valid), so left out of every count below: "
+                           + ", ".join(invalid) + ".")
     seeds = sorted((r["kind"], r["seed"]) for r in session.get("runs", []))
     plan = sorted((k, s) for k in mv.SCENARIOS for s in (0, 1, 2))
     got_valid = f"{sum(valid)} of {len(valid)}" if seeds == plan else f"{sum(valid)} of {len(valid)}, session runs {seeds}"
@@ -139,7 +145,7 @@ def summarize(repo: Path = REPO) -> dict:
          got_valid, WORKLOG_VALID, "Valid GPU runs")
 
     # 2. Restart: stale requests and the gateway's log pattern.
-    restart = kind_runs(gpu, "restart")
+    restart = kind_runs(counted, "restart")
     outs = [mv.outcome(r) for r in restart]
     got = {"stale": [o["stale"] for o in outs], "pattern": [o["pattern"] for o in outs]}
     routed = [o["routed_after"] for o in outs]
@@ -164,7 +170,7 @@ def summarize(repo: Path = REPO) -> dict:
          got, WORKLOG_RESTART, "Restart on L4, stale requests and pattern")
 
     # 3. Eviction: probes whose gateway score equalled the engine's hit.
-    evict = kind_runs(gpu, "evict")
+    evict = kind_runs(counted, "evict")
     outs = [mv.outcome(r) for r in evict]
     match = sum((o["types"] or {}).get("match", 0) for o in outs)
     total = sum(sum((o["types"] or {}).values()) for o in outs)
@@ -177,7 +183,7 @@ def summarize(repo: Path = REPO) -> dict:
          got_evict, WORKLOG_EVICT, "Eviction on L4, matched probes")
 
     # 4. Reset of an idle engine: one over-estimate per run, at the first probe routed to the reset pod.
-    reset = kind_runs(gpu, "evict-reset")
+    reset = kind_runs(counted, "evict-reset")
     outs = [mv.outcome(r) for r in reset]
     over = [(o["types"] or {}).get("over", 0) for o in outs]
     matched = sum((o["types"] or {}).get("match", 0) for o in outs)
@@ -334,7 +340,12 @@ def summarize(repo: Path = REPO) -> dict:
     return {
         "experiment": EXPERIMENT,
         "finding": "The laptop's restart, eviction and reset results hold on two vLLM engines on NVIDIA L4 GPUs "
-                   "(block size 64), with the gateway at the pin, which contains the fix",
+                   "(block size 64), with the gateway at the pin, which contains the fix. Limits: only that gateway "
+                   "ran, not the base without the fix, so the base's stale window after a restart was not "
+                   "reproduced on GPUs; the restart was a stand-in's (docs/design.md 5.9 P4a and 5.12): vLLM's "
+                   "process group on Modal was killed, and the stand-in pod that carries the engine's labels and "
+                   "forwards its ports restarted its container in place once the engine stopped answering, so the "
+                   "engine was not a container of the restarted pod; whether async scheduling was on was not read",
         "headline": headline,
         "runs": len(gpu),
         "aibrix": aibrix,

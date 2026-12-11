@@ -157,6 +157,56 @@ def test_a_stale_restart_is_left_out_of_the_headline_and_recorded(tiny):
     assert any("differs from runs/gpu-validate/table.md" in x for x in d["differences"])
 
 
+def test_an_invalid_run_is_left_out_of_every_count_and_named(tiny):
+    """An invalid GPU evict run does not feed the eviction count: 16 of 16 is not what
+    WORKLOG reports, so the item leaves the headline, and the run is named."""
+    rows = _rows_evict("evict", 0, laptop=False)
+    rows[-1] = {"type": "modal_check", "problems": ["engine restarted"]}
+    _write_rows(tiny / gpu.GPU_RUNS[3], rows)
+    d = gpu.summarize(tiny)
+    assert [h["value"] for h in d["headline"]] == [0, 1]
+    name = Path(gpu.GPU_RUNS[3]).name
+    assert any(x.startswith("Not valid (harness.modal_validate.run_valid), so left out of every count below: "
+                            + name) for x in d["differences"])
+    assert any(x.startswith("Eviction on L4") and "'16 of 16'" in x for x in d["differences"])
+    assert any(x.startswith("Valid GPU runs") and "'8 of 9'" in x for x in d["differences"])
+
+
+def test_an_invalid_restart_run_is_left_out_of_the_restart_count(tiny):
+    rows = _rows_restart(1, laptop=False)
+    rows[2]["valid"] = False
+    _write_rows(tiny / gpu.GPU_RUNS[1], rows)
+    d = gpu.summarize(tiny)
+    assert [h["value"] for h in d["headline"]] == ["24 of 24", 1]
+    assert any(x.startswith("Restart on L4") and "[0, 0]" in x for x in d["differences"])
+    assert len(d["derived"][0]["text"].split("Unsubscribed ")[1].split(" s")[0].split(", ")) == 2
+
+
+def test_an_invalid_reset_run_is_left_out_of_the_reset_count(tiny):
+    """An invalid GPU evict-reset run does not feed the one over-estimate per run: the
+    two valid runs give [1, 1] and 14 other matches, not WORKLOG's 1 and 21."""
+    rows = _rows_evict("evict-reset", 0, laptop=False)
+    rows[-1] = {"type": "modal_check", "problems": ["engine restarted"]}
+    _write_rows(tiny / gpu.GPU_RUNS[6], rows)
+    d = gpu.summarize(tiny)
+    assert [h["value"] for h in d["headline"]] == [0, "24 of 24"]
+    name = Path(gpu.GPU_RUNS[6]).name
+    assert any(x.startswith("Not valid (harness.modal_validate.run_valid), so left out of every count below: "
+                            + name) for x in d["differences"])
+    assert any(x.startswith("Reset on L4") and "'over_per_run': [1, 1]" in x and "'other_matched': 14" in x
+               for x in d["differences"])
+
+
+def test_the_finding_states_the_limits(tiny):
+    """Only the fixed gateway ran, the restart was the stand-in's, async scheduling was not read
+    (docs/design.md 5.12)."""
+    text = gpu.summarize(tiny)["finding"]
+    for want in ("only that gateway ran, not the base",
+                 "the base's stale window after a restart was not reproduced on GPUs", "the restart was a stand-in's",
+                 "the engine was not a container of the restarted pod", "whether async scheduling was on was not read"):
+        assert want in text, want
+
+
 def test_routed_counts_unlike_worklog_drop_the_caveat(tiny):
     _write_rows(tiny / gpu.GPU_RUNS[2], _rows_restart(2, laptop=False, routed=3))
     d = gpu.summarize(tiny)

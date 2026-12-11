@@ -104,7 +104,7 @@ def test_summary_row_prints_the_chosen_items_from_the_summary(tmp_path):
     assert row["headline"] == [
         "**2**: over-estimate after each in-place restart, in 5 of 5 runs",
         "**17 of 18 vs 1 of 18**: runs with a request routed on stale entries after a restart, "
-        "base against the fix (40 runs)"]
+        "base against the fix; in 6 of the fix's 18, no request reached a restarted pod (40 runs)"]
     assert row["finding"] == readme.SHORT_FINDING["restart"][0]
     assert row["aibrix"] == "`5eb34877ee63`, `1ec8682d404d`, `c0aa8a82577b`"
     assert row["hardware"] == "local kind cluster, two vLLM 0.34.0 CPU engines, no GPU (details in the summary)"
@@ -121,15 +121,16 @@ def test_summary_rows_print_these_items():
     assert got == {
         "restart": ["**1**: over-estimate after each in-place restart, in 3 of 3 runs",
                     "**18 of 18 vs 0 of 18**: runs with a request routed on stale entries after a restart, "
-                    "base against the fix (36 runs)"],
+                    "base against the fix; in 6 of the fix's 18, no request reached a restarted pod (36 runs)"],
         "eviction": ["**24 of 24**: eviction probes where the gateway's score equalled the engine's hit (3 runs)",
                      "**3 of 3**: runs where a reset of an awake, idle engine's cache left exactly 1 over-estimate "
                      "(3 runs)"],
-        "lost-events": ["**0.04 to 0.62 s**: to reconnect after a blackout the connection notices, in 9 of 9 runs",
+        "lost-events": ["**9 of 9**: noticed blackouts, connection reopened by the second 0.5 s poll, ≤ 0.62 s after "
+                        "polling began, not a reconnect time (9 runs)",
                         "**12 of 24**: probes over-estimated under a half-open subscription, which the gateway "
                         "never noticed (3 runs)"],
-        "wrong-route": ["**104 ms → 2.44 s**: L4: cold minus warm median TTFT at 512 and 8,192 tokens of prefix "
-                        "(1 run)",
+        "wrong-route": ["**104 ms → 2.44 s**: L4: median of per-pair cold-minus-warm TTFT differences at 512 and "
+                        "8,192 tokens of prefix (1 run)",
                         "**27 ms → 0.60 s**: A100-80GB: likewise (1 run)"],
         "gpu-validation": ["**9 of 9**: runs valid on two vLLM engines on Modal NVIDIA L4 GPUs (restart, evict, "
                            "evict-reset; seeds 0-2 each); no spare seed used (9 runs)"],
@@ -157,7 +158,65 @@ def test_wrong_route_lengths_come_from_the_text(tmp_path):
         "at 512 and 8,192", "at 256 and 4,096"))
     repo = fake_repo(tmp_path, wrong_route=sample("wrong-route", headline=items))
     assert readme.summary_row("W", "wrong-route", repo)["headline"][1] == (
-        "**27 ms → 0.60 s**: A100-80GB: cold minus warm median TTFT at 256 and 4,096 tokens of prefix (1 run)")
+        "**27 ms → 0.60 s**: A100-80GB: median of per-pair cold-minus-warm TTFT differences at 256 and 4,096 "
+        "tokens of prefix (1 run)")
+
+
+def test_lost_row_reads_the_bound_and_the_poll_interval_from_the_text(tmp_path):
+    text = sample("lost-events")["headline"][0]["text"]
+    items = headline("lost-events", 0, text=text.replace("at most 0.62 s", "at most 0.55 s")
+                     .replace("polls every 0.5 s", "polls every 0.25 s"))
+    repo = fake_repo(tmp_path, lost_events=sample("lost-events", headline=items))
+    first = readme.summary_row("L", "lost-events", repo)["headline"][0]
+    assert "reopened by the second 0.25 s poll, ≤ 0.55 s after polling began, not a reconnect time" in first
+
+
+def test_lost_row_needs_the_upper_bound_wording(tmp_path):
+    text = sample("lost-events")["headline"][0]["text"]
+    items = headline("lost-events", 0, text=text.replace("an upper bound, not a reconnect time", "the reconnect time"))
+    repo = fake_repo(tmp_path, lost_events=sample("lost-events", headline=items))
+    with pytest.raises(Stop) as e:
+        readme.summary_row("L", "lost-events", repo)
+    assert e.value.code == 2 and "an upper bound, not a reconnect time" in str(e.value)
+
+
+@pytest.mark.parametrize("said", ["on a new local port", "after polling began",
+                                  "at the harness's first or second poll"])
+def test_lost_row_needs_what_its_cell_says(tmp_path, said):
+    """'reopened' needs the summary's new local port; '≤ … after polling began' its clock."""
+    text = sample("lost-events")["headline"][0]["text"]
+    assert said in text
+    items = headline("lost-events", 0, text=text.replace(said, "x"))
+    repo = fake_repo(tmp_path, lost_events=sample("lost-events", headline=items))
+    with pytest.raises(Stop) as e:
+        readme.summary_row("L", "lost-events", repo)
+    assert e.value.code == 2
+
+
+def test_restart_row_reads_the_runs_without_a_request_from_the_text(tmp_path):
+    text = sample("restart")["headline"][2]["text"]
+    items = headline("restart", 2, text=text.replace("in 6 of the 18 runs", "in 5 of the 17 runs"))
+    repo = fake_repo(tmp_path, restart=sample("restart", headline=items))
+    assert "; in 5 of the fix's 17, no request reached a restarted pod" in \
+        readme.summary_row("R", "restart", repo)["headline"][1]
+    items = headline("restart", 2, text=text.replace("so their 0 is 0 of 0", "so"))
+    repo = fake_repo(tmp_path / "b", restart=sample("restart", headline=items))
+    with pytest.raises(Stop):
+        readme.summary_row("R", "restart", repo)
+
+
+def test_gpu_short_finding_needs_the_limits_in_the_summary(tmp_path):
+    finding = sample("gpu-validation")["finding"]
+    for limit in ("only that gateway ran, not the base", "the restart was a stand-in's",
+                  "whether async scheduling was on was not read"):
+        repo = fake_repo(tmp_path / limit[:8].replace(" ", "-"),
+                         gpu_validation=sample("gpu-validation", finding=finding.replace(limit, "x")))
+        with pytest.raises(Stop) as e:
+            readme.summary_row("G", "gpu-validation", repo)
+        assert "SHORT_FINDING" in str(e.value)
+    row = readme.summary_row("G", "gpu-validation")
+    assert row["finding"] == ("The laptop's restart, eviction and reset results hold on L4 GPUs; only the fixed "
+                              "gateway ran, the restart was a stand-in's, async scheduling not read")
 
 
 def test_a_short_finding_needs_what_the_summary_says(tmp_path):
@@ -267,8 +326,9 @@ def test_fleet_row_reads_the_committed_table():
     # 512: the default path's slowest size, read from the table
     # "nearly flat" is checked on least-request's default path only (load-balance's
     # default path above 64 pods is not measured), and the finding says so
-    assert row["finding"] == ("Scoring every pod costs time in proportion to the pods (least-request, "
-                              "load-balance); above 512 pods the default least-request path stays nearly flat")
+    # 1.18 and 1.21: 301.80× and 310.46× (the table's growth at 4,096 pods) over the pods' 256×
+    assert row["finding"] == ("Scoring all pods: time grew 1.18× and 1.21× the pods' growth (least-request, "
+                              "load-balance); the default least-request path is nearly flat above 512")
 
 
 def test_fleet_row_refuses_a_default_path_that_is_not_flat(tmp_path):
@@ -280,13 +340,14 @@ def test_fleet_row_refuses_a_default_path_that_is_not_flat(tmp_path):
     assert "nearly flat" in str(e.value)
 
 
-def test_fleet_row_refuses_growth_unlike_the_pods(tmp_path):
+def test_fleet_finding_prints_the_measured_growth(tmp_path):
+    """The finding gives the time's growth over the pods' as measured: no 'in proportion'
+    for growth that is not."""
     repo = fake_repo(tmp_path)
     p = repo / readme.FLEET_TABLE
-    p.write_text(p.read_text().replace("| 2,585.2 ± 2% | 310.46× |", "| 2,585.2 ± 2% | 31.04× |"))
-    with pytest.raises(Stop) as e:
-        readme.fleet_row("Fleet", repo)
-    assert "grow about as the pods do" in str(e.value)
+    p.write_text(p.read_text().replace("| 2,585.2 ± 2% | 310.46× |", "| 2,585.2 ± 2% | 384.00× |"))
+    finding = readme.fleet_row("Fleet", repo)["finding"]
+    assert "time grew 1.18× and 1.50× the pods' growth" in finding and "proportion" not in finding
 
 
 def test_table_section_parses_a_section():
@@ -337,6 +398,10 @@ def test_changes_item_gives_ranges_and_differing_p_and_n():
         "(p = 0.000, n = 10 each)")
     size = [(1, "-3.00%", "0.002", "9"), (2, "-3.00%", "0.000", "10")]
     assert "(p = 0.000 to 0.002, n = 9 to 10 each)" in readme.changes_item(time, size)
+    size = [(1, "~", "0.200", "10"), (2, "~", "0.300", "10")]
+    assert readme.changes_item(time, size) == (
+        "**-2.50% to -1.00%** time at GOMAXPROCS 1, 2; no significant change in bytes at GOMAXPROCS 1, 2 "
+        "(per scrape; p = 0.000 to 0.300, n = 10 each)")
     with pytest.raises(Stop):
         readme.changes_item(time, [(1, "-3.00%", "0.000", "10"), (4, "-3.00%", "0.000", "10")])
 
@@ -414,7 +479,76 @@ def test_optimisation_row_refuses_an_increase(tmp_path):
     p.write_text(p.read_text().replace("-5.71% (p=0.000", "+5.71% (p=0.000"))
     with pytest.raises(Stop) as e:
         readme.optimisation_row("Opt", repo)
-    assert "not every sec/op change is a decrease" in str(e.value)
+    assert "not every significant sec/op change is a decrease" in str(e.value)
+
+
+# The -4 rows of pr1's comparison: time, then bytes, then allocations.
+TIME_4 = "PodMetricsScrape-4   1.674m ± 1%   1.579m ± 1%  -5.66% (p=0.000 n=10)"
+BYTES_4 = "PodMetricsScrape-4   617.2Ki ± 0%   587.0Ki ± 0%  -4.89% (p=0.000 n=10)"
+ALLOCS_4 = "PodMetricsScrape-4   13.53k ± 0%   13.33k ± 0%  -1.51% (p=0.000 n=10)"
+
+
+def edit_compare(tmp_path, *replacements) -> Path:
+    repo = fake_repo(tmp_path)
+    p = repo / readme.OPTIMISATION.compare
+    text = p.read_text()
+    for old, new in replacements:
+        assert text.count(old) == 1, old
+        text = text.replace(old, new)
+    p.write_text(text)
+    return repo
+
+
+def test_a_row_without_a_significant_change_is_read_and_named(tmp_path):
+    """benchstat prints '~ (p=… n=…)' for a row without a significant change: it is read,
+    named as such, and not counted in the range of decreases."""
+    repo = edit_compare(tmp_path, (BYTES_4, BYTES_4.replace("-4.89% (p=0.000", "~ (p=0.143")))
+    assert readme.compare_changes((repo / readme.OPTIMISATION.compare).read_text())["B/op"][2] == \
+        (4, "~", "0.143", "10")
+    row = readme.optimisation_row("Opt", repo)
+    assert row["headline"][0] == ("**-5.71% to -5.46%** time at GOMAXPROCS 1, 2, 4; **-5.01% to -4.95%** bytes at "
+                                  "GOMAXPROCS 1, 2, no significant change at 4 (per scrape; p = 0.000 to 0.143, "
+                                  "n = 10 each)")
+
+
+
+def test_a_row_with_a_footnote_mark_is_read():
+    """benchstat may put a footnote mark after a row ("~ (p=1.000 n=10) ¹"), as in
+    results/scrape/pr11/m1-compare.txt; the row is read, not refused."""
+    rows = readme.compare_changes((REPO / "results/scrape/pr11/m1-compare.txt").read_text())
+    assert rows["allocs/op"] == [(1, "~", "1.000", "10"), (2, "~", "1.000", "10"), (4, "~", "1.000", "10")]
+    assert readme.COMPARE_LINE.match("PodMetricsScrape-2   13.33k ± 0%   13.33k ± 0%       ~ (p=1.000 n=10) ¹")
+    assert not readme.COMPARE_LINE.match("PodMetricsScrape-2   13.33k ± 0%   13.33k ± 0%       ~ (p=1.000 n=10) x")
+def test_a_time_row_without_a_significant_change_stops(tmp_path):
+    """'Makes a scrape cheaper' needs every time row to be a significant decrease; a GOMAXPROCS
+    whose time and bytes are both '~' does not drop out of the row unnoticed."""
+    repo = edit_compare(tmp_path, (TIME_4, TIME_4.replace("-5.66% (p=0.000", "~ (p=0.143")),
+                        (BYTES_4, BYTES_4.replace("-4.89% (p=0.000", "~ (p=0.481")))
+    with pytest.raises(Stop) as e:
+        readme.optimisation_row("Opt", repo)
+    assert e.value.code == 2 and "no significant change in sec/op at GOMAXPROCS [4]" in str(e.value)
+
+
+def test_a_gomaxprocs_missing_from_one_unit_stops(tmp_path):
+    repo = edit_compare(tmp_path, (ALLOCS_4 + "\n", ""))
+    with pytest.raises(Stop) as e:
+        readme.optimisation_row("Opt", repo)
+    assert e.value.code == 2 and "not compared at the same GOMAXPROCS" in str(e.value)
+
+
+def test_a_gomaxprocs_compared_twice_in_every_unit_stops(tmp_path):
+    """Each unit at the same GOMAXPROCS, once each: a GOMAXPROCS repeated in every unit stops too."""
+    repo = edit_compare(tmp_path, *((row, row + "\n" + row) for row in (TIME_4, BYTES_4, ALLOCS_4)))
+    with pytest.raises(Stop) as e:
+        readme.optimisation_row("Opt", repo)
+    assert e.value.code == 2 and "once each" in str(e.value) and "[1, 2, 4, 4]" in str(e.value)
+
+
+def test_a_benchmark_row_that_does_not_read_stops(tmp_path):
+    repo = edit_compare(tmp_path, (TIME_4, TIME_4.replace(" (p=0.000 n=10)", "")))
+    with pytest.raises(Stop) as e:
+        readme.optimisation_row("Opt", repo)
+    assert e.value.code == 2 and "does not read as" in str(e.value)
 
 
 def test_optimisation_row_refuses_images_unlike_the_commits(tmp_path):

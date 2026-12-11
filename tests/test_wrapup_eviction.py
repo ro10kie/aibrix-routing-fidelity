@@ -94,6 +94,24 @@ def test_a_number_that_differs_from_worklog_leaves_the_headline():
     assert any("'2 of 3'" in d and cite(eviction.A_RESET) in d for d in data["differences"])
 
 
+@pytest.mark.parametrize("invalid", [{"valid_stored": False}, {"problems_stored": 1}, {"problems_now": 3}])
+def test_an_invalid_run_is_left_out_of_every_count_and_named(invalid):
+    """An invalid evict run and an invalid evict-reset run do not count: the counts are
+    over the valid runs (16 of 16, 2 of 2, 14 of 16), which are not what WORKLOG reports,
+    so they leave the headline; the runs are named."""
+    runs = six()
+    runs[0].update(invalid)
+    runs[3].update(invalid)
+    data = build(runs)
+    # only the mis-route and lag counts, over the 2 valid evict runs, still equal WORKLOG's
+    assert [(h["value"], h["runs"]) for h in data["headline"]] == [("0 mis-routes, 0 lag", 2)]
+    text = "\n".join(data["differences"])
+    for want in ("'16 of 16'", "'2 of 2'", "'14 of 16'",
+                 "run0-evict.jsonl: not valid", "run0-evict-reset.jsonl: not valid", "left out of every count"):
+        assert want in text, want
+    assert "10.80, 11.60 s" in data["derived"][0]["text"] and "10.00" not in data["derived"][0]["text"]
+
+
 def test_lag_is_counted_as_lag_not_as_misroutes():
     runs = six()
     runs[1]["counts"]["lag"] = 1

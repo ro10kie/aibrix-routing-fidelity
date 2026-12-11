@@ -7,11 +7,13 @@ or while WORKLOG.md has uncommitted changes."""
 
 import getpass
 import glob
+import inspect
 import socket
 from pathlib import Path
 
 import pytest
 
+from harness import lost as harness_lost
 from harness.wrapup import common, lost
 from harness.wrapup.common import Stop, Worklog
 
@@ -89,8 +91,8 @@ def test_repro_holds_only_for_the_reported_outcome():
 
 def fake_run(kind: str, seed: int, **over) -> dict:
     r = {"name": f"{kind}-{seed}.jsonl", "kind": kind, "seed": seed, "valid": True, "stored_valid": True,
-         "same_as_stored": True, "reconnect_s": None, "probes": 8, "over": [], "over_after_lift_s": [],
-         "after_last_over": [], "pinned_commit": "1d3b1b00" + "0" * 32, "aibrix_commit": "1d3b1b00" + "0" * 32,
+         "same_as_stored": True, "reconnect_s": None, "new_local_port": False, "wait_s": 30.0, "probes": 8,
+         "over": [], "over_after_lift_s": [], "after_last_over": [], "pinned_commit": "1d3b1b00" + "0" * 32, "aibrix_commit": "1d3b1b00" + "0" * 32,
          "image_id": f"img@sha256:{IMAGE}", "gateway_problems": [],
          "harness": {"commit": "4e7a0e86" + "0" * 32, "changed": False},
          "result": {"probes": [{"index": i, "kind": "match"} for i in range(8)],
@@ -104,6 +106,7 @@ def fake_halfopen(seed: int, n_over: int, held: list[int], last_s: float, after:
     probes = [{"index": i, "kind": "over"} for i in over]
     probes += [{"index": 100 + i, "kind": "match"} for i in range(8 - n_over)]
     return fake_run("halfopen", seed, over=over, over_after_lift_s=[last_s], after_last_over=after,
+                    reconnect_s=[0.04, 0.05, 0.04][seed],
                     result={"probes": probes, "stream_lines": [
                         {"kind": "replayed", "text": "Replayed 0 event batches from seq 0 for x"}]},
                     cascade={"lost_by_lift": over[:n_over - len(held)], "held_full": held, "held_full_b": held[1:]})
@@ -119,7 +122,7 @@ def fake_reset(kind: str, seed: int, secs: float) -> dict:
         kinds, bad, misroute = ["replayed", "missed", "replayed"], (["over"] if kind == "blackout-idle" and seed
                                                                     else []), 0
     probes = [{"index": i, "kind": k} for i, k in enumerate(bad + ["match"] * (8 - len(bad)))]
-    return fake_run(kind, seed, reconnect_s=secs, result={
+    return fake_run(kind, seed, reconnect_s=secs, new_local_port=True, result={
         "probes": probes, "counts": {"misroute": misroute},
         "stream_lines": [{"kind": k, "text": f"{k} line"} for k in kinds]})
 
@@ -145,13 +148,24 @@ def test_assemble_gives_the_worklog_headline_from_matching_facts():
     data = lost.assemble(runs, reject, partition, files, True, WL)
     assert common.shape_problems("lost-events", data) == []
     assert [(h["value"], h["runs"], h["worklog"]) for h in data["headline"]] == [
-        ("0.04 to 0.62 s", 9, cite("reconnect", "idle_repaired", "idle_over", "reveal_repaired", "noreplay_cleared",
-                                   "noreplay_under", "noreplay_misroute")),
+        ("9 of 9", 9, cite("reconnect", "idle_repaired", "idle_over", "reveal_repaired", "noreplay_cleared",
+                           "noreplay_under", "noreplay_misroute")),
         ("12 of 24", 3, cite("halfopen_quiet", "halfopen_over")),
         ("3 of 3", 6, cite("reject_halfopen", "reject_control")),
         ("3 of 3", 6, cite("partition", "partition_control"))]
     first = data["headline"][0]["text"]
     assert "9 of 9 runs" in first and "replayed" in first and "(6 runs; 0, 1, 1 over-estimates" in first
+    # the poll readings are an upper bound, not a reconnect time
+    assert "on a new local port" in first and "at the harness's first or second poll" in first
+    assert "at most 0.62 s after polling began" in first and "polls every 0.5 s" in first
+    assert "0.62 s is an upper bound, not a reconnect time" in first and "to reconnect" not in first
+    assert any(d.startswith(f"{cite('reconnect')} says the gateway 'connected again within 0.04 to 0.62 s'")
+               and "0.04 to 0.05 s in 6 runs (the first poll" in d and "0.6 to 0.62 s in 3" in d
+               and "they do not measure it" in d for d in data["differences"])
+    # the halfopen runs' reconnect_s is not presented as a reconnect
+    assert any(d.startswith("The halfopen runs also record run.blackout.reconnect_s (0.04, 0.05, 0.04 s). "
+                            "It is not a reconnect") and "at the end of its 30 s wait" in d
+               and cite("halfopen_same_port") in d for d in data["differences"])
     assert "(3 runs: under-estimates 1, 2, 3, mis-routes 2, 2, 3, no over-estimate)" in first
     assert "repaired" not in first  # the reconnection alone repairs nothing
     assert data["runs"] == 24
@@ -200,7 +214,7 @@ def test_a_failed_replay_that_mis_routes_otherwise_leaves_the_headline_text():
     runs[1]["result"]["stream_lines"] = [{"kind": "replayed", "text": "x"}]  # idle seed 1: no Missed, no replay
     data = lost.assemble(runs, reject, partition, files, True, WL)
     first = data["headline"][0]
-    assert first["value"] == "0.04 to 0.62 s" and "replay" not in first["text"]
+    assert first["value"] == "9 of 9" and "replay" not in first["text"]
     assert first["worklog"] == cite("reconnect")
     diffs = "\n".join(data["differences"])
     assert "blackout-noreplay: the run files give" in diffs and "mis-routes [2, 0, 3]" in diffs
@@ -211,7 +225,52 @@ def test_an_invalid_reset_run_does_not_count_for_the_reconnect_range():
     runs, reject, partition, files = fake_facts()
     runs[0].update(valid=False, reconnect_s=9.0)
     data = lost.assemble(runs, reject, partition, files, True, WL)
-    assert data["headline"][0]["value"] == "0.04 to 0.62 s" and "8 of 8 runs" in data["headline"][0]["text"]
+    assert data["headline"][0]["value"] == "8 of 8" and "8 of 8 runs" in data["headline"][0]["text"]
+
+
+def test_a_reset_run_without_a_new_local_port_leaves_the_headline():
+    """The connection open after the lift counts only if it is a new one."""
+    runs, reject, partition, files = fake_facts()
+    runs[4]["new_local_port"] = False
+    data = lost.assemble(runs, reject, partition, files, True, WL)
+    assert data["headline"][0]["worklog"] == cite("halfopen_quiet", "halfopen_over")
+    assert any(d.startswith("Connection after the lift:") and "a new local port in 8 of 9" in d
+               for d in data["differences"])
+
+
+def test_a_reading_after_the_second_poll_leaves_the_headline(monkeypatch):
+    """'At the first or second poll' holds only while every reading ends before two poll intervals."""
+    runs, reject, partition, files = fake_facts()
+    runs[8]["reconnect_s"] = 2 * lost.POLL_S + 0.1
+    entry, anchors, _ = lost.WORKLOG["reconnect"]
+    monkeypatch.setitem(lost.WORKLOG, "reconnect", (entry, anchors, (0.04, 2 * lost.POLL_S + 0.1)))
+    data = lost.assemble(runs, reject, partition, files, True, WL)
+    assert all("first or second poll" not in h["text"] for h in data["headline"])
+    assert any(d.startswith("Connection after the lift:") for d in data["differences"])
+
+
+def test_a_halfopen_run_on_a_new_port_is_named():
+    runs, reject, partition, files = fake_facts()
+    runs[10]["new_local_port"] = True
+    data = lost.assemble(runs, reject, partition, files, True, WL)
+    assert not any("It is not a reconnect" in d for d in data["differences"])
+    assert any(d.startswith("halfopen: a run shows a new local port") for d in data["differences"])
+
+
+def test_new_local_port():
+    old = {"state": "ESTAB", "local": "gw:1", "peer": "e:5557"}
+    new = {"state": "ESTAB", "local": "gw:2", "peer": "e:5557"}
+    assert lost.new_local_port({"before": [old], "after": [new]})
+    assert not lost.new_local_port({"before": [old], "after": [old]})
+    assert not lost.new_local_port({"before": [old], "after": [old, new]})
+    assert not lost.new_local_port({"before": [old], "after": [dict(new, state="SYN-SENT")]})
+    assert not lost.new_local_port({"before": [old], "after": []})
+
+
+def test_poll_interval_is_the_one_wait_connection_sleeps():
+    """POLL_S is the sleep between the readings of harness.lost.Runner.wait_connection."""
+    source = inspect.getsource(harness_lost.Runner.wait_connection)
+    assert f"time.sleep({lost.POLL_S})" in source and source.count("time.sleep(") == 1
 
 
 def test_write_summary_refuses_a_planted_address_in_the_lost_summary(tmp_path):
@@ -282,12 +341,14 @@ def test_summarize_on_the_run_files():
     assert common.shape_problems("lost-events", data) == []
     wl = Worklog.read(REPO)
     assert [(h["value"], h["runs"], h["worklog"]) for h in data["headline"]] == [
-        ("0.04 to 0.62 s", 9, lost.cite(wl, "reconnect", "idle_repaired", "idle_over", "reveal_repaired",
-                                        "noreplay_cleared", "noreplay_under", "noreplay_misroute")),
+        ("9 of 9", 9, lost.cite(wl, "reconnect", "idle_repaired", "idle_over", "reveal_repaired",
+                                "noreplay_cleared", "noreplay_under", "noreplay_misroute")),
         ("12 of 24", 3, lost.cite(wl, "halfopen_quiet", "halfopen_over")),
         ("3 of 3", 6, lost.cite(wl, "reject_halfopen", "reject_control")),
         ("3 of 3", 6, lost.cite(wl, "partition", "partition_control"))]
     assert "(3 runs: under-estimates 1, 2, 3, mis-routes 2, 2, 3, no over-estimate)" in data["headline"][0]["text"]
+    assert "at most 0.62 s after polling began" in data["headline"][0]["text"]
+    assert sum("It is not a reconnect" in d for d in data["differences"]) == 1
     assert data["runs"] == 24
     assert data["aibrix"] == ["1d3b1b005a06f3c548f672aee8a400a1054dbc0d"]
     assert data["harness"] == ["4e7a0e8659a9b3497b20930d7a8f9f8d32e5d0cb"]

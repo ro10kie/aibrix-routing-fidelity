@@ -81,6 +81,8 @@ E_PART = "## 2026-12-08 — The half-open subscription arises from a network par
 WORKLOG = {
     "valid": (E_LOST, ("All twelve runs were valid",), 12),
     "reconnect": (E_LOST, ("connected again within 0.04 to 0.62 s",), (0.04, 0.62)),
+    "halfopen_same_port": (E_LOST, ("The gateway's side kept the connection it had before the blackout, on the "
+                                    "same local port",), None),
     "idle_repaired": (E_LOST, ("Then it logged `Missed`, replayed the gap from the engine's buffer",), None),
     "idle_over": (E_LOST, ("Over-estimates: 0, 1 and 1 per run",), [0, 1, 1]),
     "reveal_repaired": (E_LOST, ("The gap was replayed before the probes",), None),
@@ -107,6 +109,14 @@ WORKLOG = {
     "partition_script": (E_PART, ("`repro/halfopen-subscriber/repro.sh` at `baaa57c`",), None),
     "partition_setup": (E_PART, ("Setup as in the entry below: kind, one node",), None),
 }
+
+# harness.lost.Runner.wait_connection reads the gateway's connections, then
+# sleeps this long before the next reading (tests/test_wrapup_lost.py checks it
+# against that method's source). Its clock starts after the rule's deletion and
+# the listing of the rules that follows it (harness.blackout.delete_rule), so
+# run.blackout.reconnect_s is the time at which a reading first saw the
+# connection open: the reading's own duration plus 0.5 s per earlier reading.
+POLL_S = 0.5
 
 HARDWARE = ("kind cluster, one node, Kubernetes v1.32.0 in Docker Desktop's VM (node kernel 7.0.14-linuxkit); "
             "two vLLM 0.34.0 CPU engines (vllm/vllm-openai-cpu:v0.34.0-arm64) serving SmolLM2-135M-Instruct, "
@@ -178,6 +188,8 @@ def lost_run(path: Path | str) -> dict:
         "same_as_stored": stored is not None and json.loads(json.dumps(result)) == stored,
         "result": result,
         "reconnect_s": bl.get("reconnect_s"),
+        "new_local_port": new_local_port(bl.get("conn") or {}),
+        "wait_s": run["args"].get("reconnect_timeout_s"),
         "probes": len(result["probes"]),
         "over": [p["index"] for p in over],
         "over_after_lift_s": [round((_utc(by_index[p["index"]]["sent_utc"]) - _utc(lift)).total_seconds(), 1)
@@ -192,6 +204,15 @@ def lost_run(path: Path | str) -> dict:
     if run["kind"] == "halfopen":
         out["cascade"] = cascade(run, subs, records, over)
     return out
+
+
+def new_local_port(conn: dict) -> bool:
+    """The reading after the lift (run.blackout.conn.after) has an open connection,
+    and none of its open connections is on a local port the gateway used before
+    the blackout (conn.before): a new connection, not the old one."""
+    before = {c.get("local") for c in conn.get("before") or []}
+    after = {c.get("local") for c in conn.get("after") or [] if c.get("state") == "ESTAB"}
+    return bool(after) and after.isdisjoint(before)
 
 
 def cascade(run: dict, subs: list[dict], records: list[dict], over: list[dict]) -> dict:
@@ -331,8 +352,16 @@ def assemble(runs: list[dict], reject: list[dict], partition: list[dict], run_fi
                   and all({"missed", "replay_failed", "gap_unreplayable"} <= set(kinds(r)) for r in noreplay)
                   and nr_under == WORKLOG["noreplay_under"][2] and nr_over == [0, 0, 0]
                   and nr_mis == WORKLOG["noreplay_misroute"][2])
-    if secs and None not in secs and (min(secs), max(secs)) == (lo, hi):
-        text = f"to reconnect after a blackout the connection notices (a reset), {len(secs)} of {len(secs)} runs"
+    new_port = sum(bool(r.get("new_local_port")) for r in reset)
+    # A reading that ends less than POLL_S after the clock starts is the first, less than 2 * POLL_S the
+    # first or second: every later reading starts after at least one more sleep.
+    by_poll = secs and None not in secs and max(secs) < 2 * POLL_S
+    if by_poll and (min(secs), max(secs)) == (lo, hi) and new_port == len(reset):
+        text = (f"blackouts the connection notices (a reset) after which the gateway's connection to the engine "
+                f"was open again on a new local port, in {len(secs)} of {len(secs)} runs: at the harness's first "
+                f"or second poll, at most {_fmt(hi)} s after polling began, which is after the rule's removal and "
+                f"a listing of the rules; the harness polls every {_fmt(POLL_S)} s, so {_fmt(hi)} s is an upper "
+                "bound, not a reconnect time")
         keys = ["reconnect"]
         if replayed_ok:
             text += (f". With the replay reachable the gap was replayed once the engine published again "
@@ -345,14 +374,29 @@ def assemble(runs: list[dict], reject: list[dict], partition: list[dict], run_fi
             keys += ["noreplay_cleared", "noreplay_under", "noreplay_misroute"]
         headline.append({
             "text": text,
-            "value": f"{_fmt(lo)} to {_fmt(hi)} s", "runs": len(secs),
-            "source": "run.blackout.reconnect_s (harness.lost.Runner.wait_connection) of the 9 reset runs in "
-                      "runs/lost; the stream_lines, probes[].kind and counts.misroute of "
-                      "harness.lostcheck.result(...) on each",
+            "value": f"{new_port} of {len(secs)}", "runs": len(secs),
+            "source": f"run.blackout.reconnect_s (harness.lost.Runner.wait_connection, a reading every "
+                      f"{_fmt(POLL_S)} s) and the gateway's local ports in run.blackout.conn.before and .after "
+                      f"of the {len(secs)} reset runs in runs/lost; the stream_lines, probes[].kind and "
+                      "counts.misroute of harness.lostcheck.result(...) on each",
             "worklog": c(*keys)})
+        first = sorted(s for s in secs if s < POLL_S)
+        second = sorted(s for s in secs if s >= POLL_S)
+        differences.append(
+            f"{c('reconnect')} says the gateway 'connected again within {_fmt(lo)} to {_fmt(hi)} s'. These are "
+            f"the times at which the harness's poll first saw the new connection: {_fmt(first[0])} to "
+            f"{_fmt(first[-1])} s in {len(first)} runs (the first poll, which ends before the first "
+            f"{_fmt(POLL_S)} s sleep) and {_fmt(second[0])} to {_fmt(second[-1])} s in {len(second)} (the first "
+            "or second poll), counted from after the rule's deletion and the listing that follows it; the "
+            "connection may have been open earlier. They bound the reconnect from above; they do not measure it."
+            if first and second else
+            f"{c('reconnect')} says the gateway 'connected again within {_fmt(lo)} to {_fmt(hi)} s'. These are "
+            "the times at which the harness's poll first saw the new connection, counted from after the rule's "
+            "deletion and the listing that follows it; they bound the reconnect from above.")
     else:
-        differences.append(f"Reconnect after the lift: the run files give {secs} s over {len(secs)} valid reset "
-                           f"runs; {c('reconnect')} reports {_fmt(lo)} to {_fmt(hi)} s.")
+        differences.append(f"Connection after the lift: the run files give run.blackout.reconnect_s {secs} s and "
+                           f"a new local port in {new_port} of {len(reset)} valid reset runs; {c('reconnect')} "
+                           f"reports {_fmt(lo)} to {_fmt(hi)} s, on a new local port.")
     if not replayed_ok:
         differences.append(f"Blackouts with the replay reachable: the run files give gateway lines "
                            f"{[kinds(r) for r in repaired]} and over-estimates {idle_over} (idle), {reveal_over} "
@@ -383,6 +427,19 @@ def assemble(runs: list[dict], reject: list[dict], partition: list[dict], run_fi
         differences.append(f"halfopen: the run files give over-estimates per run {got} (over, probes) and "
                            f"only the subscribe-time replay line: {quiet}; {c('halfopen_over')} and "
                            f"{c('halfopen_quiet')} report {want} and no other line.")
+
+    half_secs = [r["reconnect_s"] for r in half]
+    if half and not any(r.get("new_local_port") for r in half):
+        shown = ", ".join(_fmt(x) for x in half_secs if x is not None)
+        waits = sorted({r.get("wait_s") for r in half} - {None})
+        end = f"the end of its {_fmt(waits[0])} s wait" if len(waits) == 1 else "the end of its wait"
+        differences.append(
+            f"The halfopen runs also record run.blackout.reconnect_s ({shown} s). It is not a reconnect: the "
+            "gateway's side still had the connection from before the blackout, on the same local port, at "
+            f"{end} ({c('halfopen_same_port')}).")
+    elif half:
+        differences.append(f"halfopen: a run shows a new local port after the lift; {c('halfopen_same_port')} says "
+                           "the gateway kept the connection it had before the blackout.")
 
     # 3. The REJECT reproduction.
     h = sum(repro_holds(r, "halfopen") for r in reject)
