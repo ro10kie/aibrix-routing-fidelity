@@ -2,6 +2,18 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-10 — #3818: the first pull request is open, vllm-project/aibrix#3828
+
+Opened on 2026-12-11 at 03:04Z, ready for review: `[Misc] Parse histogram bucket bounds once per export`, one signed-off commit, `90497457`, 3 files, +693 −18, "Part of #3818".
+
+- Its text carries the `benchstat` comparison of `results/scrape/pr1/m1-compare.txt` and the table of `results/gateway-export/pr1/table.md`, and describes the cluster comparison in words; nothing links into this repository.
+- Checked just before: no pull request does the same; #3818 still has `triage/accepted`; the template had not changed.
+- Upstream's main had moved by one commit since the base, `91426023` (#3827: a documentation page, its translation and a sample manifest). The branch was not rebased, so that the head stays the commit that was measured and run on the cluster. The pull request is mergeable as it is.
+- Two other open pull requests touch the same files: #3653, in other lines of `custom_metrics.go` (5.19), and the draft #3473, in other parts of `types.go`.
+- At opening: DCO passed; the Go tests, the lint and the installation tests were queued. They are the first run of the change's tests on `linux/amd64`.
+
+**Next.** CI's results and the review. Pull requests 2 to 4 stay deferred.
+
 ## 2026-12-10 — #3818: the live-cluster evidence ran and passed
 
 **The code** is `harness/gatewayexport.py` at `cdc9303`. After the smoke it gained what a reading records about the code and the cluster: the harness commit, the node's versions and the engines' image, with two lines of the table for them and no change to a rule. Against the version checked before, the reduction, the comparison and every rule are the same text (28 functions), and the full suite passed in a clean clone (1,270 passed, 1 skipped).
