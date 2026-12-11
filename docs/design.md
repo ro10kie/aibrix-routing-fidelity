@@ -2464,7 +2464,7 @@ Recommendation: (a). The M3 check stays deferred; it can follow once this pull r
 
 ### 5.20 The live-cluster evidence for #3818's first pull request: the protocol
 
-Status: **confirmed on 2026-12-10: V1-A (a), V1-B (b), V1-C (a), with the rules for a valid state, the requests, the images and the steps as written. Chosen on 2026-12-10, after the code was built: V1-D (a), V1-E (a) and V1-F (a), at the end of this section, with the three rules they add to a valid state. Proposed on 2026-12-10, not chosen yet: V1-G. The code is built and checked, not committed. Step 1, the smoke, has run (at the end of this section); no reading has.** P1-E (a) of section 5.19. The head is `90497457395ef514bed06d8055111b3731be59b7`, one commit on the base `5303a54b`, committed in the fork and pushed to it on 2026-12-10.
+Status: **confirmed on 2026-12-10: V1-A (a), V1-B (b), V1-C (a), with the rules for a valid state, the requests, the images and the steps as written. Chosen on 2026-12-10, after the code was built: V1-D (a), V1-E (a) and V1-F (a), at the end of this section, with the three rules they add to a valid state. Chosen on 2026-12-10: V1-G (a), with the four rules it adds or changes, and what the code compares, as built. The code is built and checked, not committed. Step 1, the smoke, has run (at the end of this section), and the two images are built (step 2); no reading has run.** P1-E (a) of section 5.19. The head is `90497457395ef514bed06d8055111b3731be59b7`, one commit on the base `5303a54b`, committed in the fork and pushed to it on 2026-12-10.
 
 **What is asked.** Upstream's pull-request template asks an external contributor to verify a change that affects runtime behaviour on a live cluster: deploy the changed code from the head, exercise the affected behaviour, and report the commit and image, the cluster, the steps with what was expected and observed, and the evidence. The behaviour this change touches is the gateway's export of each engine histogram and of its three percentile gauges.
 
@@ -2531,6 +2531,10 @@ Recommendation: (a).
 - Added with V1-E (a): each engine's histogram lines are the same at the end of a reading as at its start. The engine pages are read a second time after the accepted gateway page.
 - Added with V1-F (a): every reading of an arm has the same tag, the two arms have different tags, and the two tags have different local image IDs.
 - Added with V1-D (a): S1 counts only if the session's record of the requests shows the 20 requests below, each answered with status 200, and that the engines settled.
+- Added with V1-G (a): the readings' start times follow the steps, and every request was sent after the last S0 reading ended and before the first S1 reading started.
+- Added with V1-G (a): a reading in which a call failed after it had started does not count.
+- Added with V1-G (a): the record of the requests shows 20 distinct prompts, and its count equals its rows.
+- Changed with V1-G (a): in S1 each arm's reduction has at least one percentile line.
 
 **Requests between S0 and S1.** 20 chat completions through the gateway, one after another, with `routing-strategy: random` (V1-D (a)), distinct prompts and `max_tokens` 16. The S1 readings start once an engine reading has stayed unchanged for 10 s.
 
@@ -2599,7 +2603,7 @@ Recommendation: (a). Chosen on 2026-12-10: (a).
 
 Recommendation: (a). Chosen on 2026-12-10: (a).
 
-**V1-G. Checks added when the code was reviewed.** Proposed on 2026-12-10, not chosen yet. The list of a valid state above does not name them:
+**V1-G. Checks added when the code was reviewed.** Proposed and chosen on 2026-12-10: (a). The list of a valid state above did not name them:
 
 - *The order.* The readings' start times follow the steps: S0 under the base, S0 under the head, S1 under the head, S1 under the base. Every request was sent after the last S0 reading ended and before the first S1 reading started. The commands take any state and arm in any order, so the order is checked on the times they wrote.
 - *A whole reading.* A reading in which a call failed after it had started does not count.
@@ -2611,7 +2615,7 @@ Recommendation: (a). Chosen on 2026-12-10: (a).
 | (a) Keep the four | Each closes a way for a session that did not follow the steps to count | Four rules more than the list above; they are added there |
 | (b) Remove them | The list above stays as confirmed | Those ways stay open |
 
-Recommendation: (a).
+Recommendation: (a). Chosen on 2026-12-10: (a), together with what the code compares and what counts as a valid state, as built and as the smoke showed it on a real page.
 
 *As built on 2026-12-10, not committed and not run on a cluster.* The module is `harness/gatewayexport.py`, with the commands `smoke`, `read`, `requests` and `table`. `read` also exits with status 3 when the reading cannot count on its own; that is a signal at the keyboard and no rule. No page of the gateway has been captured yet: the tests' gateway pages are made for the purpose, from what `promhttp.Handler()` writes, and the smoke of step 1 is the first real one.
 

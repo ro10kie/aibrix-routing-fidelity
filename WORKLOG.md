@@ -15,7 +15,13 @@ The kind node container was started again after 28 hours, and with it every cont
 
 **Not seen yet.** The gateway of `5303a54b` on this cluster's manifests, the families it adds, and a page after requests to the two engines.
 
-**Next.** The two images, then the readings.
+**After the smoke.**
+
+- V1-G (a) is chosen: the review's four checks stay, and 5.20's list of a valid state names them.
+- The two images are built in the fork's checkout with `make docker-build-gateway-plugins IS_MAIN_BRANCH=false`, both `linux/arm64`: the base's, `aibrix/gateway-plugins:5303a54b2313f5675293acd38f96fe4b133ec461`, has the ID `sha256:55062669466f…`, and the head's, `…:90497457395ef514bed06d8055111b3731be59b7`, has `sha256:13e388ffaa9a…`. `:nightly` is still the pinned commit's image.
+- The node is `arm64`, Kubernetes v1.32.0, containerd 1.7.24.
+
+**Next.** The readings.
 
 ## 2026-12-10 — #3818: the code of the cluster evidence, built and checked; nothing run on a cluster
 
