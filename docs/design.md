@@ -2647,7 +2647,7 @@ What this does not show is under "Not covered" above.
 
 ### 5.21 The README's results and the blog post
 
-Status: **proposed on 2026-12-10; RD-A, RD-B and RD-C are not chosen yet.**
+Status: **chosen on 2026-12-10: RD-A (a), RD-B (a), RD-C (a). Nothing of it is built yet.**
 
 **Where things stand.** The README's results section says "No table here yet" and describes only the #3728 work. `results/` holds the tables of routing cost against fleet size, of the two profiles, of the scrape path (M1 to M4), and of #3818's first pull request (measurement and cluster evidence). The fault experiments of the harness (restart, eviction, lost events), the cost of a wrong route and the validation on GPU engines have their numbers in `WORKLOG.md` and their run files under `runs/`, which is not committed (1.4 GB). `docs/figures/` has the two figures of the cost of a wrong route, and `results/fleet-bench/` the figure of routing cost against fleet size. There is no blog draft.
 
@@ -2659,7 +2659,7 @@ Status: **proposed on 2026-12-10; RD-A, RD-B and RD-C are not chosen yet.**
 | (b) Only what `results/` holds today: fleet size, the scrape path, the pull request; the fault experiments stay a pointer to `WORKLOG.md` | No new result files | The project's main finding, the restart window, is not in its own results table |
 | (c) Every measurement of the project | Nothing left out | Dozens of rows; the answer is lost in them. The tables under `results/` already hold the detail |
 
-Recommendation: (a).
+Recommendation: (a). Chosen on 2026-12-10: (a).
 
 **RD-B. Where the numbers of the fault experiments come from.**
 
@@ -2669,7 +2669,7 @@ Recommendation: (a).
 | (b) The run files themselves are committed | Fully re-derivable | Large, and they hold request records, pod addresses and gateway logs that would each have to be checked before the repository is public |
 | (c) No summary files; the README quotes `WORKLOG.md` | Nothing to build | A table typed by hand, where every other result table here is made by a script |
 
-Recommendation: (a).
+Recommendation: (a). Chosen on 2026-12-10: (a).
 
 **RD-C. The blog post.** Its topic and what it must contain are fixed: the question at its top; how the gateway syncs KV events; where its view diverges from the engines under faults; how the harness found that; routing cost against fleet size; every number from a script, with commit and hardware; a failed attempt or a rejected design; a script-made figure; 1,500 to 3,000 words; no personal information and no statement of who wrote what.
 
@@ -2678,7 +2678,7 @@ Recommendation: (a).
 | (a) One post that follows the question: the mechanism; the restart window, how the harness showed it, and the fix that is merged (#3728, #3774); the faults under which the view held or was repaired, and the one that is never noticed; what a wrong route costs; routing cost against fleet size; then, shorter, the scrape path and #3818 with its pull request's state as it is. Failed attempts told where they happened: the first candidate defect that turned out narrower, and the leads that were reproduced and not filed. Figures: the two existing ones, of the cost of a wrong route and of fleet size; no new experiment | Covers the fixed topic, and every part already has its numbers | Near the upper word limit; the scrape path has to stay short |
 | (b) A post on the restart window and the harness only, with the rest as a closing table | Shorter and sharper | Leaves out routing cost against fleet size, which the fixed topic names |
 
-Recommendation: (a). The draft goes to `docs/blog.md`. It is a draft until it is revised at the end of the learning phase, and it is not published before then.
+Recommendation: (a). Chosen on 2026-12-10: (a). The draft goes to `docs/blog.md`. It is a draft until it is revised at the end of the learning phase, and it is not published before then.
 
 **Also in this work, with no choice to make.** The README's sections on reproducing and on verification are brought up to date for checkpoint 2, and its table of upstream contributions gains #3818 and its pull request.
 
