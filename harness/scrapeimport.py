@@ -19,7 +19,8 @@ This script, run from the repository root on the laptop:
    binaries), with `-list` against exports of the two AIBrix commits (the pin
    and main, or a pull request's base and head).
 6. Computes the shares (harness/scrapebench.py), checks pprof's sample count
-   against Python's, runs benchstat, and writes the table.
+   against Python's, runs benchstat, and writes the table. (A pull request's
+   M1 gets no shares: see below.)
 7. Scans every file to be placed for paths and names that must not be
    committed, and only then copies the run directories, the table and the
    comparison under results/scrape/. It commits nothing.
@@ -86,12 +87,30 @@ comparison's columns are `base` and `head`, the table's headings `(base)`
 and `(head)`, and everything is placed under results/scrape/<name>/.
 Without those lines in BUNDLE, an M1 archive is the pin's and main's.
 
+A pull request's M1 makes no shares (docs/design.md 5.19, P1-D, decided
+2026-12-10): M1's groups name functions of the code before the change, and a
+head that no longer calls one of them would stop the share step. So its
+runs get steps 4 and 5, benchstat and report-meta.txt, but no share step, and
+no shares.json or shares-check.txt is placed (each run holds exactly
+RUN_FILES | REPORT_FILES); the comparison of base and head stays; and its
+table, `m1-table.md`, is harness/scrapebench.py's `pr_table`: each run's
+heading with its role, its meta.txt lines and its table of medians, as M1's
+table prints them, and nothing of the groups, the shares or their verdicts.
+`uv run python -m harness.scrapebench pr-table <run directories>` on the
+placed directories gives it byte for byte. In place of the share step's
+floor, a pull request's run gets check_pr_floor: meta.txt's count under the
+focus reaches MIN_FOCUS_SAMPLES and equals pprof's in floor.txt (exit 3). It
+needs no group function; Python's own count of the profile, which the share
+step compares as well, is not made.
+
 Exit status (as on the machine): 0 done; 1 another failure; 2 a check of the
 input or a precondition failed; 3 fewer than MIN_FOCUS_SAMPLES samples under
 the focus, or pprof's count differs from Python's; 4 a share disagrees with
 pprof's report, or the samples outside the focus whose stacks the profiler
 may have cut weigh more than one thousandth of the focus (see
-harness/scrapebench.py, "Cut stacks").
+harness/scrapebench.py, "Cut stacks"). Status 4 comes from the share step
+only, so a pull request's import never exits with it; status 3 comes from
+the share step, or for a pull request's run from check_pr_floor.
 
 The go, pprof, benchstat and AIBrix-export calls all go through one function,
 `run_command`, which the tests replace, so the tests need no Go.
@@ -167,6 +186,14 @@ BUNDLE_FILES = {"BUNDLE", "SHA256SUMS"}
 # What one M1 run directory holds (bench/run-scrape-bench.sh).
 RUN_FILES = {"meta.txt", "lscpu.txt", "raw.txt", "startup-log.txt", "bench-profile.txt",
              "profile-stderr.txt", "floor.txt", "cpu.pprof", "mem.pprof"}
+# What the laptop adds to every M1 run directory: the pprof reports
+# (make_reports), benchstat's output and report-meta.txt.
+REPORT_FILES = {"cpu.txt", "cpu.focus.txt", "mem.txt", "mem.focus.txt", "cpu.list.txt", "mem.list.txt",
+                "list-meta.txt", "benchstat.txt", "benchstat.csv", "report-meta.txt"}
+# What the share step adds besides, for M1 at the pin and main and on a
+# payload. A pull request's run has no share step, so a placed one holds
+# exactly RUN_FILES | REPORT_FILES (docs/design.md 5.19, P1-D).
+SHARE_FILES = {"shares.json", "shares-check.txt"}
 # What one M2 run directory holds (bench/scrape/run-scrape-loop.sh);
 # engine-log.txt is normally empty.
 RUN_FILES_M2 = {"meta.txt", "lscpu.txt", "raw.jsonl", "startup-log.txt", "engine-log.txt"}
@@ -598,6 +625,9 @@ def check_meta(run: Path, commit: str, bundle_commit: str, measurement: str = "m
     of pprof's count with Python's are checked later, by
     scrapebench.write_shares, on floor.txt: the same number the machine copied
     into meta.txt's FLOOR_KEY line. Here only that line's form is checked.
+    Not so for a pull request's runs, which get no share step: their floor is
+    checked later by check_pr_floor (the FLOOR_KEY line against
+    MIN_FOCUS_SAMPLES and floor.txt), without Python's count.
 
     `role` is a pull request's run's, base or head: then the whole `aibrix:`
     line is checked (the base from upstream, the head from `source`, its
@@ -708,7 +738,9 @@ def make_reports(run: Path, commit: str, src: Path, run_cmd=run_command) -> None
     with that focus exits 1 ("Focus expression matched no samples"), and
     run_cmd turns that into Stop(1). (The `-top` before it exits 0 and prints
     `Total samples = 0`; write_shares' floor and cross-check would stop on
-    that report as well.)"""
+    that report as well. A pull request's runs get no write_shares; their
+    floor is check_pr_floor's, on floor.txt and meta.txt, not on this
+    report.)"""
     pp = ["go", "tool", "pprof"]
     # TZ=UTC: pprof prints the profile's time in the local zone otherwise.
     env = {"GOTOOLCHAIN": PPROF_TOOLCHAIN, "TZ": "UTC"}
@@ -755,6 +787,34 @@ def shares(run: Path) -> None:
     code = scrapebench.write_shares(run)
     if code:
         raise Stop(code if code in (3, 4) else 1, f"{run.name}: the share step exited with {code}")
+
+
+def check_pr_floor(run: Path) -> None:
+    """The floor of a pull request's run, which gets no share step (docs/design.md
+    5.19, P1-D): meta.txt's FLOOR_KEY line (its form checked by check_meta)
+    is at least MIN_FOCUS_SAMPLES, and pprof's `Total samples` in floor.txt
+    is the same number; else exit 3, as write_shares' floor. It reads the
+    count under the focus only, so it needs no group function: a head that
+    no longer calls one of M1's passes. Unlike write_shares, it does not
+    count the profile's samples itself."""
+    n = int(_fields((run / "meta.txt").read_text())[FLOOR_KEY][0])
+    if n < scrapebench.MIN_FOCUS_SAMPLES:
+        raise Stop(3, f"{run.name}: {n} CPU samples under the focus (meta.txt), "
+                      f"fewer than {scrapebench.MIN_FOCUS_SAMPLES}")
+    theirs = scrapebench.floor_total((run / "floor.txt").read_text())
+    if theirs != n:
+        raise Stop(3, f"{run.name}: meta.txt's {FLOOR_KEY} {n}, floor.txt (pprof) {theirs}")
+
+
+def check_pr_run_files(run: Path) -> None:
+    """A pull request's run directory, before the scan and the placing, holds
+    exactly the machine's files and the laptop's reports: no file of the
+    share step."""
+    found = {p.name for p in run.iterdir()}
+    want = RUN_FILES | REPORT_FILES
+    if found != want:
+        raise Stop(1, f"{run.name}: missing {sorted(want - found)}, extra {sorted(found - want)} "
+                      "(a pull request's run is placed without shares)")
 
 
 def benchstat(run: Path, run_cmd=run_command) -> None:
@@ -1042,7 +1102,8 @@ def m1_reports(stage: Path, staging: Path, repo: Path, archive: Path, aibrix: Pa
     benchstat, report meta; then, per M1 step, its table, and for M1 on
     upstream's sample the pin-against-main comparison (a pull request's:
     base against head; the table's roles base and head come from meta.txt's
-    `role:` lines). Returns the
+    `role:` lines). A pull request's runs get no shares, and its table is
+    scrapebench.pr_table (see the module's docstring). Returns the
     names of the files written next to the run directories (comparison,
     tables)."""
     for name in m1_runs:
@@ -1059,9 +1120,17 @@ def m1_reports(stage: Path, staging: Path, repo: Path, archive: Path, aibrix: Pa
     importer = importer_commit(repo)
     archive_sha = _sha256(archive.read_bytes())
     for name in m1_runs:
-        shares(stage / name)
+        # A pull request's runs get no share step (docs/design.md 5.19,
+        # P1-D): M1's groups name functions of the code before the change,
+        # which a head need not call. Its floor is checked without them.
+        if pr:
+            check_pr_floor(stage / name)
+        else:
+            shares(stage / name)
         benchstat(stage / name, run)
         write_report_meta(stage / name, archive_sha, laptop_go, pprof_go, importer)
+        if pr:
+            check_pr_run_files(stage / name)
     written = []
     for m, payload in steps:
         if m != "m1":
@@ -1074,8 +1143,9 @@ def m1_reports(stage: Path, staging: Path, repo: Path, archive: Path, aibrix: Pa
             written.append(compare(stage, run).name)
         # No roles passed: the table takes them from the `role:` lines that
         # check_meta has checked, so the command its preamble names, run on
-        # the placed directories, gives the same bytes.
-        text = scrapebench.table(dirs)
+        # the placed directories, gives the same bytes. A pull request's
+        # table is its own (pr_table): headings, meta lines and medians.
+        text = scrapebench.pr_table(dirs) if pr else scrapebench.table(dirs)
         table = stage / table_name(payload)
         table.write_text(text)
         written.append(table.name)

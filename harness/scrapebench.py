@@ -21,6 +21,11 @@ here:
   directories it is given. Each heading names the run's role: by default the
   `role:` line of its meta.txt (`base` or `head`, which the runner writes for
   a pull request, docs/design.md 5.19), else `pin` or `main` from its commit.
+- `pr_table(dirs)` returns a pull request's table (docs/design.md 5.19,
+  P1-D): for each run its heading with its role, its meta.txt lines and its
+  table of medians, printed by the same code as in `table`, and nothing of
+  the shares. A pull request's import makes no shares.json: its head need not
+  call the functions the groups name.
 
 How a share is counted. A Go profile is a gzipped protocol buffer
 (`perftools.profiles.Profile`). Each sample holds a stack of locations, leaf
@@ -93,6 +98,7 @@ the cross-check cannot see it. So `write_shares`:
 
 Usage: uv run python -m harness.scrapebench shares <run directory>
        uv run python -m harness.scrapebench table <run directory>...
+       uv run python -m harness.scrapebench pr-table <run directory>...
 """
 
 from __future__ import annotations
@@ -111,7 +117,7 @@ from typing import NamedTuple
 from harness.fleetbench import Stat, _ci
 from harness.pprofscrub import _varint
 
-USAGE = __doc__.strip().splitlines()[-2].strip() + "\n" + __doc__.strip().splitlines()[-1].strip()
+USAGE = "\n".join(line.strip() for line in __doc__.strip().splitlines()[-3:])
 
 # The two AIBrix commits of S-A (c): the pin and upstream main of 2026-12-09.
 PIN = "1d3b1b005a06f3c548f672aee8a400a1054dbc0d"
@@ -1071,18 +1077,21 @@ def function_rows(s: dict) -> list[str]:
     return lines
 
 
-def run_table(run: Path, role: str | None = None) -> list[str]:
-    """The section of one run directory. `role` names it in the heading; by
-    default meta.txt's `role:` line, else the pin's or main's from its
-    commit, none for another."""
-    for name in ("meta.txt", "raw.txt", "benchstat.csv", "shares.json"):
+def _check_run_files(run: Path, names: tuple[str, ...]) -> None:
+    for name in names:
         if not (run / name).exists():
             raise FileNotFoundError(f"{run.name} has no {name}: not a complete, checked M1 run")
-    meta = (run / "meta.txt").read_text()
+
+
+def run_heading(run: Path, meta: str, role: str | None = None) -> tuple[list[str], str]:
+    """A run's heading and its meta.txt lines (HEADING_KEYS), and the role
+    the heading names. `role` names it; by default meta.txt's `role:` line,
+    else the pin's or main's from its commit, none for another. M1's table
+    (run_table) and a pull request's (pr_table) print it alike."""
     commit = (_meta(meta, "aibrix") or "").split(",")[0].strip()
-    # meta.txt's role comes first so that the `table` command the preamble
-    # names gives a pull request's table byte for byte from its run
-    # directories alone; the pin's and main's runs have no `role:` line.
+    # meta.txt's role comes first so that the `pr-table` command (pr_table)
+    # its preamble names gives a pull request's table byte for byte from its
+    # run directories alone; the pin's and main's runs have no `role:` line.
     if role is None:
         role = _meta(meta, "role") or _role(commit)
     lines = [f"### {run.name}" + (f" ({role})" if role else ""), ""]
@@ -1090,14 +1099,20 @@ def run_table(run: Path, role: str | None = None) -> list[str]:
     if mode:
         lines += [f"- **mode: {mode}**"]
     lines += [f"- {key}: {_meta(meta, key) or '?'}" for key in HEADING_KEYS] + [""]
+    return lines, role
 
+
+def run_medians(run: Path, meta: str) -> tuple[list[str], dict[tuple[int, str], Stat]]:
+    """A run's table of medians (time, bytes and allocations per scrape at
+    each GOMAXPROCS, with n and the interval), and benchstat's figures it
+    was made from. M1's table and a pull request's print it alike."""
     # Timing: benchstat's medians, and n counted from raw.txt.
     stats = parse_benchstat((run / "benchstat.csv").read_text())
     counts = count_results((run / "raw.txt").read_text())
     m = re.match(r"(\d+)", _meta(meta, "rounds") or "")
     expected = int(m.group(1)) if m else None
-    lines += ["| GOMAXPROCS | n | µs per scrape | KiB per scrape | allocs per scrape |",
-              "|---:|---|---:|---:|---:|"]
+    lines = ["| GOMAXPROCS | n | µs per scrape | KiB per scrape | allocs per scrape |",
+             "|---:|---|---:|---:|---:|"]
     for procs in sorted({p for p, _ in stats}):
         t, b, a = (stats[(procs, u)] for u in ("sec/op", "B/op", "allocs/op"))
         n = counts.get(procs, 0)
@@ -1105,6 +1120,18 @@ def run_table(run: Path, role: str | None = None) -> list[str]:
         lines.append(f"| {procs} | {n_cell} | {t.value * 1e6:,.1f} ± {t.ci} | {b.value / 1024:,.1f} ± {b.ci} | "
                      f"{a.value:,.0f} ± {a.ci} |")
     lines.append("")
+    return lines, stats
+
+
+def run_table(run: Path, role: str | None = None) -> list[str]:
+    """The section of one run directory. `role` names it in the heading; by
+    default meta.txt's `role:` line, else the pin's or main's from its
+    commit, none for another."""
+    _check_run_files(run, ("meta.txt", "raw.txt", "benchstat.csv", "shares.json"))
+    meta = (run / "meta.txt").read_text()
+    lines, role = run_heading(run, meta, role)
+    medians, stats = run_medians(run, meta)
+    lines += medians
 
     # Shares.
     s = json.loads((run / "shares.json").read_text())
@@ -1187,11 +1214,52 @@ def table(dirs: list[Path], roles: list[str] | None = None) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
+def pr_table(dirs: list[Path]) -> str:
+    """A pull request's table over its base's and head's run directories, in
+    that order (docs/design.md 5.19, P1-D): for each run its heading with the
+    role of meta.txt's `role:` line, which each must have, its meta.txt lines
+    and its table of medians, as M1's table prints them (run_heading,
+    run_medians). The roles must be exactly base, then head, so that the
+    command its preamble names gives these bytes only with the directories
+    in that order. It reads each run's meta.txt, raw.txt and benchstat.csv
+    only: a pull request's import makes no shares.json."""
+    if not dirs:
+        raise ValueError("no run directory given")
+    sections, roles = [], []
+    for run in dirs:
+        _check_run_files(run, ("meta.txt", "raw.txt", "benchstat.csv"))
+        meta = (run / "meta.txt").read_text()
+        if not _meta(meta, "role"):
+            raise ValueError(f"{run.name}/meta.txt has no role line: not a pull request's run")
+        heading, role = run_heading(run, meta)
+        roles.append(role)
+        medians, _ = run_medians(run, meta)
+        sections += heading + medians
+    if roles != ["base", "head"]:
+        raise ValueError(f"roles {roles} of {[d.name for d in dirs]}: a pull request's table needs "
+                         "the base's run directory, then the head's")
+    lines = ["# M1 of a pull request: one scrape of the metric worker at its base and head", "",
+             "Generated by `uv run python -m harness.scrapebench pr-table <run directories>` (which "
+             "`harness/scrapeimport.py` calls) from "
+             + ", ".join(f"`{d.name}`" for d in dirs)
+             + ": each run's `meta.txt`, `raw.txt` and `benchstat.csv` (docs/design.md, sections 5.17 "
+             "and 5.19).", "",
+             "- Time, bytes and allocations: `benchstat`'s medians; after ± its 95 % confidence interval "
+             "of the median, the larger one-sided width in % of the median, rounded to a whole percent. "
+             "n is the number of results in `raw.txt`.",
+             "- Each run directory holds `benchstat`'s output and the pprof reports of its profiles.", "",
+             "The commits are compared with `benchstat` in `m1-compare.txt`.", ""]
+    return "\n".join(lines + sections).rstrip() + "\n"
+
+
 def main(argv: list[str]) -> None:
     if len(argv) == 2 and argv[0] == "shares":
         sys.exit(write_shares(Path(argv[1])))
     if len(argv) >= 2 and argv[0] == "table":
         sys.stdout.write(table([Path(a) for a in argv[1:]]))
+        return
+    if len(argv) >= 2 and argv[0] == "pr-table":
+        sys.stdout.write(pr_table([Path(a) for a in argv[1:]]))
         return
     sys.exit(USAGE)
 
