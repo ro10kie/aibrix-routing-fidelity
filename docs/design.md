@@ -2645,6 +2645,43 @@ Not seen yet: the gateway of `5303a54b` on this cluster's manifests (V1-A (a)), 
 
 What this does not show is under "Not covered" above.
 
+### 5.21 The README's results and the blog post
+
+Status: **proposed on 2026-12-10; RD-A, RD-B and RD-C are not chosen yet.**
+
+**Where things stand.** The README's results section says "No table here yet" and describes only the #3728 work. `results/` holds the tables of routing cost against fleet size, of the two profiles, of the scrape path (M1 to M4), and of #3818's first pull request (measurement and cluster evidence). The fault experiments of the harness (restart, eviction, lost events), the cost of a wrong route and the validation on GPU engines have their numbers in `WORKLOG.md` and their run files under `runs/`, which is not committed (1.4 GB). `docs/figures/` has the two figures of the cost of a wrong route, and `results/fleet-bench/` the figure of routing cost against fleet size. There is no blog draft.
+
+**RD-A. What the README's results table holds.**
+
+| Option | For | Against |
+|---|---|---|
+| (a) One row for each part of the measured answer of section 5.5: restart, eviction, lost events, the cost of a wrong route, the validation on GPU engines, routing cost against fleet size, and the optimisation. A row gives the finding in a few words, its headline numbers with the number of runs, the AIBrix commit, the hardware, and where its table is. A script writes the table between two markers of the README, and a test fails when the README and the script disagree | The table answers the question of section 1 in one screen, and every number in it is checked on every test run | Rows for the fault experiments need committed numbers first (RD-B) |
+| (b) Only what `results/` holds today: fleet size, the scrape path, the pull request; the fault experiments stay a pointer to `WORKLOG.md` | No new result files | The project's main finding, the restart window, is not in its own results table |
+| (c) Every measurement of the project | Nothing left out | Dozens of rows; the answer is lost in them. The tables under `results/` already hold the detail |
+
+Recommendation: (a).
+
+**RD-B. Where the numbers of the fault experiments come from.**
+
+| Option | For | Against |
+|---|---|---|
+| (a) For each experiment a small summary file under `results/`, written by a script from its run files: the numbers, the run files' names with their sha256, the commits and the command. The privacy check of the other placed results runs on it. The run files stay uncommitted | Each number of the README is traced to a committed file and one command. Small | A reader cannot re-derive a summary without the run files; the sha256 only shows that they have not changed. Where the run files of an experiment no longer give what `WORKLOG.md` reports, the row says so and takes no number |
+| (b) The run files themselves are committed | Fully re-derivable | Large, and they hold request records, pod addresses and gateway logs that would each have to be checked before the repository is public |
+| (c) No summary files; the README quotes `WORKLOG.md` | Nothing to build | A table typed by hand, where every other result table here is made by a script |
+
+Recommendation: (a).
+
+**RD-C. The blog post.** Its topic and what it must contain are fixed: the question at its top; how the gateway syncs KV events; where its view diverges from the engines under faults; how the harness found that; routing cost against fleet size; every number from a script, with commit and hardware; a failed attempt or a rejected design; a script-made figure; 1,500 to 3,000 words; no personal information and no statement of who wrote what.
+
+| Option | For | Against |
+|---|---|---|
+| (a) One post that follows the question: the mechanism; the restart window, how the harness showed it, and the fix that is merged (#3728, #3774); the faults under which the view held or was repaired, and the one that is never noticed; what a wrong route costs; routing cost against fleet size; then, shorter, the scrape path and #3818 with its pull request's state as it is. Failed attempts told where they happened: the first candidate defect that turned out narrower, and the leads that were reproduced and not filed. Figures: the two existing ones, of the cost of a wrong route and of fleet size; no new experiment | Covers the fixed topic, and every part already has its numbers | Near the upper word limit; the scrape path has to stay short |
+| (b) A post on the restart window and the harness only, with the rest as a closing table | Shorter and sharper | Leaves out routing cost against fleet size, which the fixed topic names |
+
+Recommendation: (a). The draft goes to `docs/blog.md`. It is a draft until it is revised at the end of the learning phase, and it is not published before then.
+
+**Also in this work, with no choice to make.** The README's sections on reproducing and on verification are brought up to date for checkpoint 2, and its table of upstream contributions gains #3818 and its pull request.
+
 ## 6. Risks
 
 - The KV-event area is crowded and was recently hardened. Merged fixes include duplicate batches and publisher restarts (#3140), sequence-gap replay (#3203, #3385), late events for evicted indexes (#3114), and stale prefix matches (#3125). Fault-only defects may be rarer than the plan assumed. Checkpoint 1's decision point (fallback to llm-d-router) is past. Checkpoint 2 bears this out: eviction left the view correct, blackouts that the connection notices are repaired, and the two new candidates are a reproduction of the closed #2287 and a half-open subscription that needs a partition longer than the engine's TCP timeout (sections 5.10, 5.13, 5.14).
