@@ -47,6 +47,15 @@ def test_first_batch_not_zero_is_missing_even_with_a_later_reset():
     assert first_batch_check(stream_events(lines, POD, 2026), INJECTED, 1)["missing_reset"] is True
 
 
+def test_batch_0_without_a_reset_before_it_is_missing():
+    # No reset at all.
+    out = first_batch_check(stream_events([LINES[3]], POD, 2026), INJECTED, victim_served=1)
+    assert out["first_batch"]["n"] == 0 and out["resets"] == 0 and out["missing_reset"] is True
+    # The reset logged only after batch 0.
+    out = first_batch_check(stream_events([LINES[3], LINES[2]], POD, 2026), INJECTED, victim_served=1)
+    assert out["first_batch"]["n"] == 0 and out["resets"] == 1 and out["missing_reset"] is True
+
+
 def test_no_batch_after_restart():
     events = stream_events(LINES[:2], POD, 2026)  # only lines before the injection
     assert first_batch_check(events, INJECTED, victim_served=2)["missing_reset"] is True
@@ -63,6 +72,17 @@ def test_load_check_victim_counter_restarts_from_zero():
                      after={"victim": 768, "other": 740})
     assert out["victim"] == {"cached_tokens_sum": 768, "hit_counter": 768, "ok": True}
     assert out["other"] == {"cached_tokens_sum": 640, "hit_counter": 640, "ok": True}
+
+
+def test_load_check_flags_a_sum_that_differs_from_the_counter():
+    req = lambda pod, sent, cached: {"status": 200, "target_pod": pod, "sent_utc": sent, "cached_tokens": cached}
+    records = [req("victim", "2026-12-03T10:00:50+00:00", 768),   # before the restart: not counted
+               req("victim", "2026-12-03T10:01:40+00:00", 640),
+               req("other", "2026-12-03T10:01:20+00:00", 640)]
+    out = load_check(records, "victim", INJECTED, before={"victim": 5000, "other": 100},
+                     after={"victim": 768, "other": 868})
+    assert out["victim"] == {"cached_tokens_sum": 640, "hit_counter": 768, "ok": False}
+    assert out["other"] == {"cached_tokens_sum": 640, "hit_counter": 768, "ok": False}
 
 
 class FakeSession:

@@ -222,6 +222,22 @@ def test_validity_missing_startup_lines_and_override():
     assert "no 'Replayed 0 event batches from seq 0' for vllm-a" in problems
 
 
+def test_validity_subscriber_checks_must_fetch_nothing():
+    # A batch fetched by a check means the subscriber did not have every batch before a request.
+    run, records, subs, lines, end = valid_run()
+    subs[1]["fetched"] = [4]
+    assert ec.validity(run, records, subs, lines, end, S, PODS) == [
+        "subscriber vllm-b: checks fetched batches [4]"]
+
+
+def test_validity_subscribed_line_must_come_before_the_warm_phase():
+    run, records, subs, lines, end = valid_run()
+    late = [l for l in lines if "vllm-b (model" in l]
+    lines = [l for l in lines if l not in late] + late       # Subscribed for vllm-b after every request
+    assert ec.validity(run, records, subs, lines, end, S, PODS) == [
+        "gateway: no Subscribed line for vllm-b before the warm phase"]
+
+
 def test_validity_warm_first_request_must_be_fresh_and_reset_must_succeed():
     run, records, subs, lines, end = valid_run()
     records[0]["cached_tokens"] = records[0]["engines"]["vllm-a"]["hit_tokens"] = S

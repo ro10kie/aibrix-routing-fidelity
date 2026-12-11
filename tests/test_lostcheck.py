@@ -69,6 +69,16 @@ def test_receipt_live_replay_lost():
     assert [r[s]["how"] for s in range(8)] == ["live"] * 4 + ["replay"] * 3 + ["live"]
 
 
+def test_receipt_replay_covers_exactly_n_batches_from_its_seq():
+    # Replayed 3 from seq 4 covers 4, 5 and 6; 3 before it and 7 after it, with no live line, are lost.
+    lines = [line(1, "Replayed 3 event batches from seq 4 for default/vllm-a"),
+             line(2, "Replayed 0 event batches from seq 9 for default/vllm-a")]
+    r = lc.receipt(lines, "vllm-a", list(range(3, 11)))
+    assert {s: x["how"] for s, x in r.items()} == {3: "lost", 4: "replay", 5: "replay", 6: "replay",
+                                                   7: "lost", 8: "lost", 9: "lost", 10: "lost"}
+    assert [r[s]["line"] for s in (4, 5, 6)] == [0, 0, 0]
+
+
 def test_result_classifies_every_probe_and_reports_the_stream():
     run, records, sub_rows, lines = scenario()
     res = lc.result(run, records, sub_rows, lines, S, PODS)
