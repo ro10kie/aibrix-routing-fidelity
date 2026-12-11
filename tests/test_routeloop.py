@@ -3,6 +3,7 @@ import json
 import re
 import subprocess
 import sys
+from dataclasses import replace
 from fractions import Fraction
 from pathlib import Path
 
@@ -383,6 +384,25 @@ def test_mostly_service_time():
     assert not rl.mostly_service(None, Fraction(1))
 
 
+def on_rounds(*of_target):
+    """Cell-rounds whose only window is an on window with the given of_target."""
+    return [rl.CellRound(f"main-r{i}-c2-p32", "main", i, 2, 32, False, {2: rl.Window(
+        f"main-r{i}-c2-p32-w2", "main", i, 2, 32, 2, False, {"of_target": s}, {}, {}, None,
+        arm="on")}) for i, s in enumerate(of_target, 1)]
+
+
+def test_loop_label_at_its_two_boundaries():
+    # Exact fractions: no float equals 0.99 or 0.9. Exactly 99 % keeps up,
+    # exactly 90 % does not count as under 90 %.
+    keeps, under = Fraction(99, 100), Fraction(9, 10)
+    tiny = Fraction(1, 10 ** 9)
+    assert rl.loop_label(on_rounds(keeps, keeps, 1)) == rl.KEEPS
+    assert rl.loop_label(on_rounds(keeps - tiny, 1, 1)) == rl.PARTLY
+    assert rl.loop_label(on_rounds(under, under - tiny)) == rl.PARTLY
+    assert rl.loop_label(on_rounds(under - tiny, under - tiny)) == rl.DOES_NOT
+    assert rl.loop_label([]) is None
+
+
 def test_p1_rule():
     assert rl.p1_passes(rl.judge("p99", rounds(3_000_000, 1_000_000), N))
     assert rl.p1_passes(rl.judge("p99", rounds(3_000_000, 1_000_000)[:4] +
@@ -508,6 +528,24 @@ def test_load_a_small_run(tmp_path):
     assert loaded.cell_rounds["main-r1-c1-p16"].complete
 
 
+def test_kind_stats_leaves_out_rows_without_a_reply():
+    def row(i, latency):
+        t_send = 7_200_000_500 + 1000 * i
+        t_ack = t_send + latency
+        return (i, 1, 0, 0, t_send - 500, t_send, t_send + 1000, t_send + 2000, t_ack - 1000,
+                t_ack, 1000)
+    acked = [row(0, 200_000), row(1, 400_000), row(3, 300_000)]
+    t_sched = 7_200_002_000
+    lost = (2, 1, 0, rl.UNACKED, t_sched, t_sched + 500, -1, -1, -1, -1, -1)
+    s = rl.kind_stats(acked[:2] + [lost] + acked[2:])
+    assert (s.n, s.unacked) == (3, 1)
+    assert s.values == [200_000, 300_000, 400_000]
+    assert (s.p50, s.p99, s.max) == (300_000, 400_000, 400_000)
+    assert s.parts["lag"] == (500, 500) and s.parts["delay"] == (1000, 1000)
+    assert s.parts["service"] == (297_000, 397_000)
+    assert s == replace(rl.kind_stats(acked), unacked=1)
+
+
 def test_checks_take_a_dash_only_in_a_stopped_window(tmp_path):
     keys = " ".join(f"{c}=-" for c in rl.WINDOW_CHECKS[2:])
     stop = f"window p1-r1-c1-p16-w1 arm=off K1=ok K2=stop {keys} result=stop reason=K2: x\n"
@@ -603,6 +641,27 @@ def test_cross_window_k12_is_recomputed(tmp_path):
     assert rl.load(run.write()).cell_rounds["main-r1-c1-p16"].complete
 
 
+def test_cross_window_k12_takes_the_larger_off_window(tmp_path):
+    def window(lag):
+        return rl.Window("w", "main", 1, 1, 16, 1, False, {}, {"lag_p99_ns": lag}, {}, None)
+    on = window(30_000)
+    for a, b in ((5_000, 30_000), (30_000, 5_000)):
+        # 25,000 above the smaller off window, 0 above the larger one: ok.
+        assert rl.cross_window_k12(on, window(a), window(b)) == "ok"
+    for a, b in ((5_000, 9_999), (9_999, 5_000)):
+        # 20,001 above the larger off window: void.
+        assert rl.cross_window_k12(on, window(a), window(b)) == "void"
+    # Through load: the on window 25 us above the first off window, level with the
+    # second; the cell line says ok.
+    run = RunDir(tmp_path / "r")
+    run.cell_round("main", 1, 1, 16)
+    lags = {2: 30_000, 3: 30_000}  # order.txt: main 1 1 16 position 2 (the on window)
+    for s in run.senders[-3:]:
+        s["lag_p99_ns"] = lags.get(int(s["window"][-1]), s["lag_p99_ns"])
+    cr = rl.load(run.write()).cell_rounds["main-r1-c1-p16"]
+    assert cr.on.sender["lag_p99_ns"] == 30_000 and cr.line.k12x == "ok" and cr.complete
+
+
 def test_the_gate_is_recomputed(tmp_path):
     run = RunDir(tmp_path / "r")
     run.cell_round("p1", 1, 1, 16, on=(200_000, 2_400_000))  # 2 d_1 = 4,000,000: pass
@@ -631,6 +690,19 @@ def test_complete_rounds_with_reruns(tmp_path):
     got = rl.complete_rounds(loaded, "main", 1, 16)
     assert [cr.id for cr in got] == ["main-r1-c1-p16-rerun", "main-r3-c1-p16"]
     assert got[0].on.dec.p99 == 500_000
+
+
+def test_load_refuses_a_rerun_of_a_complete_cell_round(tmp_path):
+    run = RunDir(tmp_path / "r")
+    run.cell_round("main", 1, 1, 16)
+    run.cell_round("main", 1, 1, 16, rerun=True)
+    with pytest.raises(ValueError, match="main-r1-c1-p16-rerun: a re-run of a complete cell-round"):
+        rl.load(run.write())
+    run = RunDir(tmp_path / "s")  # the re-run void: no refusal, the original counts
+    run.cell_round("main", 1, 1, 16)
+    run.cell_round("main", 1, 1, 16, rerun=True, void=(1,))
+    got = rl.complete_rounds(rl.load(run.write()), "main", 1, 16)
+    assert [cr.id for cr in got] == ["main-r1-c1-p16"]
 
 
 def test_smoke_positions(tmp_path):
