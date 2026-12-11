@@ -407,7 +407,14 @@ def validity(run: dict, expected_gpu: str) -> list[str]:
                             f"{r['common_prefix'] // block * block}")
         if r["kind"] in ("cold", "warm") and not r.get("idle_before"):
             problems.append(f"{tag}: the engine was not idle before it")
-    for length, m in run.get("metrics_per_length", {}).items():
+    records = run.get("metrics_per_length", {})
+    # run_lengths writes a length's counter record after its pairs, so a run
+    # can hold every pair of a length and still lack the record the checks
+    # below need.
+    for length in run["lengths"]:
+        if str(length) not in records:
+            problems.append(f"L={length}: no engine-counter record")
+    for length, m in records.items():
         sent = m["requests_sent"]
         for key in ("vllm:request_success_total", "vllm:time_to_first_token_seconds_count"):
             rose = m["after"][key] - m["before"][key]

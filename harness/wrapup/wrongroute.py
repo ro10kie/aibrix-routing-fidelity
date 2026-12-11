@@ -110,19 +110,23 @@ def summarize(repo: Path = common.REPO) -> dict:
             continue
         pairs = sorted({c[3] for c in cells})
         headline.append({
-            "text": f"{gpu}: a cold request (prefix not cached) minus a warm one, median TTFT, at "
+            "text": f"{gpu}: median of the per-pair differences in TTFT, a cold request (prefix not cached) minus "
+                    "a warm one with the same tokens, at "
                     + " and ".join(f"{c[0]:,}" for c in cells) + " tokens of prefix (95% CIs "
                     + "; ".join(c[2] for c in cells) + f"; {', '.join(map(str, pairs))} pairs each)",
             "value": " → ".join(c[1] for c in cells), "runs": 1, "source": source, "worklog": ref})
 
     valid_ref = worklog.cite(VALID_TEXT, entry=ENTRY)
-    problems = {n: r.get("preflight_problems", []) + ttft.validity(r, r["gpu_label"]) for n, r in runs.items()}
+    # As harness.modal_ttft.run_on: a run that stopped early ('aborted') is not valid.
+    problems = {n: ([f"aborted: {r['aborted']}"] if r.get("aborted") else []) + r.get("preflight_problems", [])
+                + ttft.validity(r, r["gpu_label"]) for n, r in runs.items()}
     for n, r in runs.items():
         if problems[n] != r.get("problems"):
             differences.append(f"{n}: harness.ttft.validity(run) differs from the problems stored in the run file.")
     counts = {n: len(r["requests"]) for n, r in runs.items()}
     all_ok = all(rq["status"] == 200 for r in runs.values() for rq in r["requests"])
-    valid_source = "harness.ttft.validity(run, run['gpu_label']) on both runs; len(run['requests'])"
+    valid_source = ("harness.ttft.validity(run, run['gpu_label']), run['preflight_problems'] and run['aborted'] "
+                    "on both runs; len(run['requests'])")
     if all(not p for p in problems.values()) and all_ok and set(counts.values()) == {VALID_REQUESTS}:
         headline.append({
             "text": "requests per run, all with status 200; both runs valid by harness.ttft.validity",
@@ -171,14 +175,14 @@ def _derived(runs, summaries, stopped, billing, worklog, differences) -> list[di
     rows = {gpu: [s[L] for L in sorted(s) if s[L].get("pairs")] for gpu, s in summaries.items()}
     ratios = [b["diff_p50"] / a["diff_p50"] for gpu_rows in rows.values() for a, b in zip(gpu_rows, gpu_rows[1:])]
     add("doubling", _range(ratios, "{:.1f}"),
-        "Each doubling of L multiplies the cold minus warm median TTFT by {} on both GPUs",
+        "Each doubling of L multiplies the median per-pair cold-minus-warm TTFT difference by {} on both GPUs",
         "diff_p50 of each length divided by that of the length before, from harness.ttft.summarize, both runs")
 
     l4, a100 = summaries.get("L4", {}), summaries.get("A100-80GB", {})
     shares = [a100[L]["diff_p50"] / l4[L]["diff_p50"] for L in sorted(set(l4) & set(a100))
               if l4[L].get("pairs") and a100[L].get("pairs")]
     add("a100_share", _range(shares, "{:.2f}"),
-        "The A100's cold minus warm median TTFT is {} of the L4's at every length",
+        "The A100's median per-pair cold-minus-warm TTFT difference is {} of the L4's at every length",
         "A100 diff_p50 divided by L4 diff_p50 at each length, from harness.ttft.summarize")
 
     gaps = [s[f"{k}_p50"] * 1000 - s[f"engine_ttft_ms_{k}_p50"]

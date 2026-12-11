@@ -117,3 +117,15 @@ def test_missing_metrics_names_only_those_without_a_sample():
             'vllm:num_requests_waiting_by_reason{reason="x"} 0.0\n')
     names = ("vllm:num_requests_running", "vllm:request_success_total", "vllm:num_requests_waiting")
     assert ttft.missing_metrics(text, names) == ["vllm:num_requests_waiting"]
+
+
+def test_validity_requires_a_counter_record_for_every_length():
+    """A length whose pairs are all there but whose engine-counter record is not
+    (run_lengths writes it after the pairs) leaves the run invalid."""
+    run = run_with([req("cold", 0.4, 0), req("warm", 0.05, 512)])
+    assert ttft.validity(run, "L4") == []
+    run["metrics_per_length"] = {}
+    assert ttft.validity(run, "L4") == ["L=512: no engine-counter record"]
+    run = run_with([req("cold", 0.4, 0), req("warm", 0.05, 512)])
+    run["lengths"] = [512, 1024]
+    assert "L=1024: no engine-counter record" in ttft.validity(run, "L4")

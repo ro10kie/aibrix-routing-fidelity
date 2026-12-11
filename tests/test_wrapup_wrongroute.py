@@ -54,8 +54,17 @@ def _run(label: str, gpu: str, app_id: str, pairs: int = 3) -> dict:
         requests.append({"length": 512, "kind": "warmup", "pair": None, "status": 200, "error": None,
                          "ttft_s": 0.1, "first_text_s": 0.1, "prompt_tokens": 540, "cached_tokens": 0,
                          "usage": {}})
+    # One engine-counter record per length, as harness.ttft.run_lengths writes it: every request
+    # of the length counted, no preemption.
+    counters = {k: 0 for k in ttft.COUNTERS}
+    records = {}
+    for length in LENGTHS:
+        n = sum(1 for r in requests if r["length"] == length)
+        records[str(length)] = {"before": counters, "requests_sent": n,
+                                "after": {**counters, "vllm:request_success_total": n,
+                                          "vllm:time_to_first_token_seconds_count": n}}
     run = {"gpu_label": label, "gpu": gpu, "app_id": app_id, "lengths": LENGTHS, "pairs": pairs,
-           "block_size": 64, "requests": requests, "metrics_per_length": {}, "preflight_problems": [],
+           "block_size": 64, "requests": requests, "metrics_per_length": records, "preflight_problems": [],
            "problems": [], "started_utc": "2026-12-08T01:07:00+00:00", "cpu": 8, "memory_mib": 32768,
            "image": "vllm/vllm-openai:v0.34.0@sha256:" + "0" * 64, "model": "Qwen/Qwen2.5-7B-Instruct",
            "smi_per_length": {"512": {"before": gpu, "after": gpu}}}
@@ -122,6 +131,10 @@ def test_summary_from_tiny_run_files(tiny):
                                                         _ref(wrongroute.EXPECTED["A100-80GB"][0]),
                                                         _ref(wrongroute.VALID_TEXT)]
     assert [h["runs"] for h in data["headline"]] == [1, 1, 2] and data["runs"] == 2
+    # the value is the median of the per-pair differences (harness.ttft.summarize's diff_p50)
+    for h, gpu in zip(data["headline"][:2], ("L4", "A100-80GB")):
+        assert h["text"].startswith(f"{gpu}: median of the per-pair differences in TTFT, a cold request (prefix not "
+                                    "cached) minus a warm one with the same tokens, at 512 and 8,192 tokens of prefix")
     # each GPU's numbers name its own run file as their source
     assert wrongroute.L4_RUN in data["headline"][0]["source"] and wrongroute.A100_RUN not in data["headline"][0]["source"]
     assert wrongroute.A100_RUN in data["headline"][1]["source"] and wrongroute.L4_RUN not in data["headline"][1]["source"]
@@ -163,6 +176,24 @@ def test_a_stored_summary_that_differs_is_named(tiny):
     _write(repo, runs)
     data = wrongroute.summarize(repo)
     assert any("differs from the summary stored" in d for d in data["differences"])
+    assert any("differs from the problems stored" in d for d in data["differences"])
+
+
+@pytest.mark.parametrize("break_run", [
+    lambda run: run.__setitem__("aborted", "RuntimeError: the container stopped"),
+    lambda run: run["metrics_per_length"].pop("8192"),
+])
+def test_a_run_that_stopped_early_or_lacks_a_counter_record_is_not_valid(tiny, break_run):
+    """Validity is recomputed with the run's 'aborted' (as harness.modal_ttft.run_on
+    does) and with a counter record required for every length: either one keeps
+    'both runs valid' out of the headline, while the TTFT numbers stay."""
+    repo, runs = tiny
+    break_run(runs[wrongroute.L4_RUN])
+    _write(repo, runs)
+    data = wrongroute.summarize(repo)
+    assert [h["value"] for h in data["headline"]] == ["104 ms → 2.44 s", "27 ms → 0.60 s"]
+    assert any(d.startswith(f"{_ref(wrongroute.VALID_TEXT)} reports both runs valid") and "Left out" in d
+               for d in data["differences"])
     assert any("differs from the problems stored" in d for d in data["differences"])
 
 
@@ -226,6 +257,11 @@ def test_real_run_files_give_what_worklog_reports():
     data = wrongroute.summarize()
     assert common.shape_problems("wrong-route", data) == []
     assert [h["value"] for h in data["headline"]] == ["104 ms → 2.44 s", "27 ms → 0.60 s", 475]
+    # both stored runs are valid under the current checks: a counter record for every length, not aborted
+    for name in (wrongroute.L4_RUN, wrongroute.A100_RUN):
+        run = json.loads((common.REPO / name).read_text(encoding="utf-8"))
+        assert ttft.validity(run, run["gpu_label"]) == [] and not run.get("aborted")
+        assert sorted(run["metrics_per_length"], key=int) == [str(L) for L in run["lengths"]]
     assert len(data["derived"]) == len(wrongroute.DERIVED)
     assert not [d for d in data["differences"] if " reports " in d or "differs" in d]
     sha = {f["name"]: f["sha256"] for f in data["run_files"]}
