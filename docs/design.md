@@ -2462,7 +2462,7 @@ Recommendation: (a). The M3 check stays deferred; it can follow once this pull r
 - The options for pull requests 2 to 4.
 - `GetHistogramValue` and its `%f` keys (5.3 % of the worker's CPU samples in the issue's table): they stay. Float keys for `Buckets` would remove them and change a public type; #3818 names that as an alternative it does not take.
 
-**The first review of the pull request (vllm-project/aibrix#3828), 2026-12-11.** Proposed on 2026-12-11; P1-G, P1-H and P1-I are not chosen yet.
+**The first review of the pull request (vllm-project/aibrix#3828), 2026-12-11.** Proposed and chosen on 2026-12-11: P1-G (a), P1-H (a), P1-I (a). V1 and V2 are built and checked on an export of the head (`WORKLOG.md`, 2026-12-11); nothing is committed in the fork, measured or answered yet.
 
 *What came in.* Read from GitHub on 2026-12-11 at 05:36Z.
 
@@ -2484,7 +2484,7 @@ Recommendation: (a). The M3 check stays deferred; it can follow once this pull r
 | (b) Take the variant without measuring | The fastest | The reviewer asked for the numbers, and the description's numbers would be those of another commit |
 | (c) Keep the head and argue for the second path | No new work | Two paths to keep equivalent, for a gain over the variant that nobody has shown |
 
-Recommendation: (a).
+Recommendation: (a). Chosen on 2026-12-11: (a).
 
 **P1-H. The capacity for the slice in `parseHistogramBuckets`.** Both reviewers and the automated review name it.
 
@@ -2493,7 +2493,7 @@ Recommendation: (a).
 | (a) Take it, as a commit of its own on top of the variant, and measure both: V1 is the variant, V2 is V1 with the capacity | Its effect is seen by itself, and the pull request's new numbers are those of the commit it would carry | One more commit to measure |
 | (b) Leave it out | The moved code stays as it was | Three readers asked for it |
 
-Recommendation: (a).
+Recommendation: (a). Chosen on 2026-12-11: (a).
 
 **P1-I. The test file's copies of the replaced code.**
 
@@ -2503,11 +2503,13 @@ Recommendation: (a).
 | (b) Remove the copies in this pull request | Nothing frozen in the tree | The later changes lose their reference |
 | (c) Keep them for good | Nothing to remember | Frozen copies of code that no longer exists |
 
-Recommendation: (a).
+Recommendation: (a). Chosen on 2026-12-11: (a).
 
 *The third question* has its answer in #3818's own text: if the percentile gauges go off by default, `GetPercentile` is not called, and the repeated parsing this change removes goes with it. What would be left is the split of `GetPercentile` into two functions, with no gain in time. What is said upstream is decided when the reply is written.
 
-*Steps, once chosen.* V1 and V2 are built on an export of the head, with the tests kept as the reference. They are committed in the fork on two branches of their own, outside the pull request, and pushed, so that the machine can fetch them. Two runs of M1: the head against V1, and the base against V2. The reply carries the `benchstat` output. If the pull request takes V2, its branch gets the commits, the cluster evidence of section 5.20 is run again for the new head, and the description is brought up to date.
+*As built.* The head's comment on `parseHistogramBuckets` says the parse also serves the histogram, which the variant makes untrue; V1 carries the comment corrected. The two measurement runs are named `pr11` (the head against V1) and `pr12` (the base against V2), because the tooling takes `pr` and digits only and `pr1` is taken.
+
+*Steps.* V1 and V2 are built on an export of the head, with the tests kept as the reference. They are committed in the fork on two branches of their own, outside the pull request, and pushed, so that the machine can fetch them. Two runs of M1: the head against V1, and the base against V2. The reply carries the `benchstat` output. If the pull request takes V2, its branch gets the commits, the cluster evidence of section 5.20 is run again for the new head, and the description is brought up to date.
 
 ### 5.20 The live-cluster evidence for #3818's first pull request: the protocol
 
@@ -2728,6 +2730,8 @@ Recommendation: (a). Chosen on 2026-12-10: (a).
 Recommendation: (a). Chosen on 2026-12-10: (a). The draft goes to `docs/blog.md`. It is a draft until it is revised at the end of the learning phase, and it is not published before then.
 
 **Also in this work, with no choice to make.** The README's sections on reproducing and on verification are brought up to date for checkpoint 2, and its table of upstream contributions gains #3818 and its pull request.
+
+*Decided on 2026-12-11, after the table was built* (`WORKLOG.md`, 2026-12-11). The rows came out 784 to 1,425 characters long. Each row is shortened to one or two headline numbers, and the rest stays in its summary or table, which the row names. `harness/wrapup/` reads results and writes the table; it compares nothing with an engine, so it is not part of the harness's core, and the comparison code it calls is unchanged. The tests that recompute from the run files are skipped while `WORKLOG.md` has uncommitted changes, since a summary cites that file's lines at a commit.
 
 ## 6. Risks
 
