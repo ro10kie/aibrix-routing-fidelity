@@ -2,6 +2,41 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-11 — #3828: every check passed; the first review asks for a smaller variant
+
+Read from GitHub at 05:36Z (`docs/design.md`, 5.19, "The first review of the pull request").
+
+- All checks passed on `90497457`: DCO, the Go lint and unit tests, the Go integration tests, the installation tests, the Envoy contracts. It is the first run of the change's tests on `linux/amd64`.
+- A contributor traced the equivalence by hand and found the export unchanged.
+- The maintainer who accepted #3818 ran the tests and the benchmark: allocations −1.5 %, bytes about −4.6 %, time too noisy in three rounds. They ask whether the second path is worth carrying, and tried a smaller variant: the export parses once for the three percentiles and always calls `SetHistogramMetric` as before, so `setParsedHistogramMetric`, `setParsed`, the split of `store` and the fallback branch go. In their rounds it allocates the same as the head. They ask for the variant against the head with `benchstat`, 10 rounds.
+- Per histogram export: the base parses the keys four times and sorts three times; the head parses once and sorts once; the variant parses twice and sorts once.
+- Two more questions: what happens to the test file's copies of the replaced code when the series ends, and how much of the change is left if #2569 turns the percentile gauges off. #3818's own text answers the second: `GetPercentile` and the repeated parsing go with the gauges.
+- Of the automated review's three suggestions, both readers would take the capacity for the slice in `parseHistogramBuckets`. The array for the percentile loop changes nothing: on the head the compiler reports that the loop's slice does not escape (`go build -gcflags=-m ./pkg/metrics/`).
+
+Options P1-G, P1-H and P1-I are proposed, not chosen. Nothing is answered upstream, and the pull request's head is unchanged.
+
+## 2026-12-11 — The README's results and the blog draft: built and checked, not committed
+
+In the working tree: five summaries under `results/` (restart, eviction, lost events, the cost of a wrong route, GPU engines), each written by `uv run python -m harness.wrapup summary <experiment>` from its run files; the README's table of seven rows between two markers, written by `uv run python -m harness.wrapup readme`; the README's other sections brought up to date; and `docs/blog.md`, 2,998 words.
+
+**Checked.**
+
+- The five summaries regenerate byte for byte from their commands.
+- Every headline number of the summaries equals the line of this log it cites, read at `5638e6d`.
+- In a clean clone without `runs/`, as CI has it: 1,375 passed, 6 skipped, and the README's block matches the script.
+- Of the 94 numbers listed for the post, each is on the line of the post and in the source line the list names; three of them were checked by hand.
+- No changed file holds a user name, a home path, a login or an address.
+
+**Found while the summaries were built.**
+
+- A run row's `aibrix_commit` is the HEAD of the local AIBrix checkout, not the gateway that ran: in `runs/arm-b2` the rows record `c0aa8a82` while their gateway image is `1ec8682d`. The summaries take the commit from the gateway image.
+- A few values this log gives are in no run file: one timestamp of 2026-12-01, the cost of the GPU validation, an image digest. The summaries list them and use none.
+- The entry of 2026-12-08 on fleet size gives the scorer without the sync index as "193.8 to 300.9"; in `results/fleet-bench/table.md` the full-score column has 193.8 and 300.8, and 300.9 is another column's.
+
+**Not checked.** The code of `harness/wrapup/` was not read line by line; its output was. The README's new commands for reproducing were not run.
+
+**Open.** The rows of the table are long, 784 to 1,425 characters; whether they are shortened is not decided.
+
 ## 2026-12-10 — The README's results and the blog post: what they hold
 
 `docs/design.md`, section 5.21. The README's results table gets one row for each part of the measured answer of section 5.5: restart, eviction, lost events, the cost of a wrong route, the validation on GPU engines, routing cost against fleet size, and the optimisation. A script writes it between two markers, and a test fails when the README and the script disagree.
