@@ -2462,6 +2462,53 @@ Recommendation: (a). The M3 check stays deferred; it can follow once this pull r
 - The options for pull requests 2 to 4.
 - `GetHistogramValue` and its `%f` keys (5.3 % of the worker's CPU samples in the issue's table): they stay. Float keys for `Buckets` would remove them and change a public type; #3818 names that as an alternative it does not take.
 
+**The first review of the pull request (vllm-project/aibrix#3828), 2026-12-11.** Proposed on 2026-12-11; P1-G, P1-H and P1-I are not chosen yet.
+
+*What came in.* Read from GitHub on 2026-12-11 at 05:36Z.
+
+- Every check passed: DCO, the Go lint and unit tests, the Go integration tests, the installation tests and the Envoy contracts. This is the first run of the change's tests on `linux/amd64`.
+- An automated review made three suggestions: a length check in `setParsedHistogramMetric`, an array in place of the slice of the percentile loop, and a capacity for the slice in `parseHistogramBuckets`. On the pull request's head the compiler reports that the loop's slice does not escape (`go build -gcflags=-m ./pkg/metrics/`), so the second changes nothing.
+- A contributor traced the equivalence by hand and found the export unchanged; of the three suggestions they would take the capacity.
+- The maintainer who accepted #3818 ran the tests and the benchmark (allocations −1.5 %, bytes about −4.6 %, time too noisy in three rounds), and asks three things:
+  1. Whether the test file's copies of the replaced code are trimmed or reused when the series ends.
+  2. Whether the second path is worth carrying. They tried a smaller variant: the export still parses once for the three percentiles, but always calls `SetHistogramMetric` as before, so `histogramCollector.Set` parses for itself, and `setParsedHistogramMetric`, `setParsed`, the split of `store` and the fallback branch go. In their three rounds it allocates the same as the head. They ask for the variant against the head with `benchstat`, 10 rounds, and would drop the second path if the time is the same.
+  3. How much of the change is left if #2569 turns the percentile gauges off by default.
+
+*What each version does for one histogram export.* The base parses the bucket keys four times and sorts three times. The head parses once and sorts once, with a second way to store the histogram. The variant parses twice, once of them in `Set` without a sort, and sorts once, with no second way.
+
+**P1-G. The answer to the second path.**
+
+| Option | For | Against |
+|---|---|---|
+| (a) Measure as asked, and follow the numbers. The variant is built on the head and measured against it with M1's method on the rented machine. If its time per scrape cannot be told from the head's, the pull request takes the variant. If the head is measurably faster, the numbers are posted and the choice is the reviewer's | Answers the request with the evidence the reviewer named. If nothing is lost, the change is smaller and has one path | A second measurement. A new head needs its tests, the description's benchmark and the cluster evidence again |
+| (b) Take the variant without measuring | The fastest | The reviewer asked for the numbers, and the description's numbers would be those of another commit |
+| (c) Keep the head and argue for the second path | No new work | Two paths to keep equivalent, for a gain over the variant that nobody has shown |
+
+Recommendation: (a).
+
+**P1-H. The capacity for the slice in `parseHistogramBuckets`.** Both reviewers and the automated review name it.
+
+| Option | For | Against |
+|---|---|---|
+| (a) Take it, as a commit of its own on top of the variant, and measure both: V1 is the variant, V2 is V1 with the capacity | Its effect is seen by itself, and the pull request's new numbers are those of the commit it would carry | One more commit to measure |
+| (b) Leave it out | The moved code stays as it was | Three readers asked for it |
+
+Recommendation: (a).
+
+**P1-I. The test file's copies of the replaced code.**
+
+| Option | For | Against |
+|---|---|---|
+| (a) Keep the copies while changes 2 to 4 land, and remove them in the last pull request of the series; the table of edge cases stays as ordinary tests. With the variant, the copies of `SetHistogramMetric` and `Set` go now, because that code is no longer replaced | The reference is there while the same path is still being changed, and does not stay for good | A promise for a later pull request |
+| (b) Remove the copies in this pull request | Nothing frozen in the tree | The later changes lose their reference |
+| (c) Keep them for good | Nothing to remember | Frozen copies of code that no longer exists |
+
+Recommendation: (a).
+
+*The third question* has its answer in #3818's own text: if the percentile gauges go off by default, `GetPercentile` is not called, and the repeated parsing this change removes goes with it. What would be left is the split of `GetPercentile` into two functions, with no gain in time. What is said upstream is decided when the reply is written.
+
+*Steps, once chosen.* V1 and V2 are built on an export of the head, with the tests kept as the reference. They are committed in the fork on two branches of their own, outside the pull request, and pushed, so that the machine can fetch them. Two runs of M1: the head against V1, and the base against V2. The reply carries the `benchstat` output. If the pull request takes V2, its branch gets the commits, the cluster evidence of section 5.20 is run again for the new head, and the description is brought up to date.
+
 ### 5.20 The live-cluster evidence for #3818's first pull request: the protocol
 
 Status: **confirmed on 2026-12-10: V1-A (a), V1-B (b), V1-C (a), with the rules for a valid state, the requests, the images and the steps as written. Chosen on 2026-12-10, after the code was built: V1-D (a), V1-E (a) and V1-F (a), at the end of this section, with the three rules they add to a valid state. Chosen on 2026-12-10: V1-G (a), with the four rules it adds or changes, and what the code compares, as built. The code is committed (`cdc9303`). Every step ran: the smoke, and on 2026-12-11 the readings, in one session with no repeat. Both states are valid and neither has a difference (`results/gateway-export/pr1/`; at the end of this section).** P1-E (a) of section 5.19. The head is `90497457395ef514bed06d8055111b3731be59b7`, one commit on the base `5303a54b`, committed in the fork and pushed to it on 2026-12-10.
