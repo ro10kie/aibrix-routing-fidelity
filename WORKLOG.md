@@ -2,6 +2,20 @@
 
 Dated entries, newest first. Failed attempts stay in the log.
 
+## 2026-12-11 — #3828: the reviewer's variant built and checked on an export; not committed anywhere
+
+Two versions on an export of the head `90497457` (`runs/pr3818-1b/`, not committed): V1, the reviewer's variant, and V2, V1 with the capacity for the slice in `parseHistogramBuckets`.
+
+- Against the base `5303a54b`, V1's `custom_metrics.go` differs in one hunk of the histogram branch of `EmitMetricToPrometheus`: after `SetHistogramMetric`, which is called as before, the bucket keys are parsed once, and the three percentiles come from that parse. `types.go` keeps the split of `GetPercentile`. The test file loses its copies of `SetHistogramMetric` and `histogramCollector.Set`, which are no longer replaced, and keeps the copy of `GetPercentile`.
+- The histogram is now stored by the base's own code, so that part is unchanged by construction; the tests compare the percentiles and the gauges with the copy of the base's code.
+- The head's comment on `parseHistogramBuckets` says the parse also serves the histogram; that is no longer so. A version with the comment corrected is the one prepared for the commits.
+
+**Checked** on fresh exports: the patches apply to the head and to the base and give the same trees; `gofmt`, `go vet` and the build are clean; the tests of `pkg/metrics` and `pkg/cache` pass, and those of `pkg/metrics` with `-race` for V1 and V2; a minute of the fuzz target, 595,820 executions, found nothing; the percentile loop's slice still does not escape; ten deliberate bugs each failed a test. The tests need `-ldflags=-linkmode=external` on this macOS, as before. Two commits made with `git apply --index` in a scratch repository give the tree that was tested.
+
+The machine can fetch `90497457` as a base from upstream by its hash: it is the tip of `refs/pull/3828/head`, as long as that branch is not force-pushed.
+
+**Not done.** Nothing is committed in the fork, measured or answered upstream. The options of 5.19 (P1-G, P1-H, P1-I) are not chosen.
+
 ## 2026-12-11 — #3828: every check passed; the first review asks for a smaller variant
 
 Read from GitHub at 05:36Z (`docs/design.md`, 5.19, "The first review of the pull request").
