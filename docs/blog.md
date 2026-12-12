@@ -1,6 +1,6 @@
 # Does the gateway know what the engines cache? Testing AIBrix's prefix-cache view under faults
 
-*Draft, not published. Every measured number comes from the README's results table or a committed file under `results/`; upstream dates and states were read from GitHub on 2026-12-11 at 19:19Z.*
+*Draft, not published. Every measured number comes from the README's results table or a committed file under `results/`; upstream dates and states were read from GitHub on 2026-12-12 at 15:44Z.*
 
 **Question:** Under real engine state, does the gateway's view of each instance's prefix cache stay correct, and how does routing cost grow with fleet size?
 
@@ -62,7 +62,7 @@ It was filed as #3728 with its reproduction and a Go test that expects one `Remo
 
 **Eviction.** The engines' `BlockRemoved` events kept the gateway in step. In 24 of 24 probes the gateway's score on the routed pod equalled the engine's hit, with 0 mis-routes and 0 probes routed before the gateway had the events, over 3 runs. On the two L4 engines: 24 of 24 again.
 
-**A reset of an idle engine's cache** has the restart window's shape without a restart. In 3 of 3 runs a prefix-cache reset of an awake, idle engine left exactly 1 over-estimate, at the first probe routed to the reset pod, 10.1 to 11.6 s after the reset, ending the stale view; 21 of 24 probes matched. On the L4s, 1 over-estimate per run again, in 3 runs. It reproduces the closed #2287 for an awake engine; the merged backstop of #2735 covers sleep only. Not filed: vLLM serves such a reset only in development mode or on paths rarely behind a gateway.
+**A reset of an idle engine's cache** has the restart window's shape without a restart. In 3 of 3 runs a prefix-cache reset of an awake, idle engine left exactly 1 over-estimate, at the first probe routed to the reset pod, 10.1 to 11.6 s after the reset, ending the stale view; 21 of 24 probes matched. That delay is the time until a probe reached the pod, so it depends on the traffic and is not a property of the gateway. On the L4s, 1 over-estimate per run again, in 3 runs. It reproduces the closed #2287 for an awake engine; the merged backstop of #2735 covers sleep only. Not filed: vLLM serves such a reset only in development mode or on paths rarely behind a gateway.
 
 **Blackouts the connection notices.** An `iptables` rule in the engine pod's network namespace cut the gateway off, and the connection was reset. After the lift the connection was open again on a new local port in 9 of 9 runs, by the harness's second 0.5 s poll: at most 0.62 s after polling began, an upper bound, not a reconnect time. By reading, libzmq reconnected by itself, with no error reaching AIBrix's client. With the replay endpoint reachable (6 runs), the next live batch showed the gap and the gateway replayed it from the engine's buffer. Before that it routed on the old view: in the three runs where only a probe routed to that engine could reveal the gap, 0, 1 and 1 over-estimates came first. With the replay blocked (3 runs), the gateway cleared the view: under-estimates 1, 2 and 3, mis-routes 2, 2 and 3, and no over-estimate.
 
@@ -94,11 +94,13 @@ The cost is the median, over the pairs, of a cold request's time to first token 
 - A100: 27 ms at 512; 0.60 s at 8,192.
 - Each doubling of the prefix multiplies the cost by 2.1 to 2.5 on both GPUs. The A100's cost is 0.24 to 0.29 of the L4's at every length.
 
+"Idle" has a limit here. Each timed request was sent when the engine's gauges showed nothing running or waiting. But both runs predate the harness's check that the engine exports the running, waiting and preemption series, and a missing series reads as 0, so the run files cannot show that the series were there. A busy engine was not measured.
+
 One stale route on a long shared prefix costs seconds on a small GPU.
 
 ![Median time to first token against shared prefix length, cold and warm, on an L4 and an A100](figures/wrong-route-cost-ttft-vs-length.png)
 
-*Figure 1. Median time to first token, prefix cached (warm) and not (cold), one idle engine. Made by `uv run python -m harness.modal_ttft report <L4 run file> <A100 run file> --figures docs/figures/wrong-route-cost`.*
+*Figure 1. Median time to first token, prefix cached (warm) and not (cold), one engine, idle by the gauges described above. Made by `uv run python -m harness.modal_ttft report <L4 run file> <A100 run file> --figures docs/figures/wrong-route-cost`.*
 
 ## Routing cost against fleet size
 
@@ -118,19 +120,19 @@ These are in-process numbers, without ext_proc, network hops or the tokenizer se
 
 Each gateway replica also scrapes every engine pod's metrics in a loop, repeating work such as parsing histogram bucket bounds each time. The RFC #3818 proposes changes that remove it and keep every output unchanged; it was accepted on 2026-12-10.
 
-Its first change, pull request #3828, parses histogram bucket bounds once per export. *Base `5303a54b2313` against head `90497457395e`, upstream's scrape benchmark on a GCP n2-standard-8 (Intel Ice Lake, 4 CPUs online, SMT off, 31.4 GiB), go1.22.6, interleaved rounds:*
+Its first change, pull request #3828, parses histogram bucket bounds twice per export instead of four times. *Base `5303a54b2313` against `4d8f5a264249`, which has the same tree as the head `f93b23110d03`; upstream's scrape benchmark on a GCP n2-standard-8 (Intel Ice Lake, 4 CPUs online, SMT off, 31.4 GiB), go1.22.6, interleaved rounds:*
 
-- time per scrape −5.46 %, −5.71 % and −5.66 % at GOMAXPROCS 1, 2 and 4, each p = 0.000, n = 10;
-- bytes per scrape −5.01 %, −4.95 % and −4.89 %; allocations −1.51 % at each.
+- time per scrape −5.36 %, −5.22 % and −5.29 % at GOMAXPROCS 1, 2 and 4, each p = 0.000, n = 10;
+- bytes per scrape −6.41 %, −6.48 % and −6.31 %; allocations −1.91 % at each.
 
-On the local kind cluster (arm64, two vLLM 0.34.0 CPU engines), the gateway's export of engine histograms was read under both images, before and after requests: 2 of 2 states valid, 0 differences.
+On the local kind cluster (arm64, two vLLM 0.34.0 CPU engines), the gateway's export of engine histograms was read under the base's and the head's images, before and after requests: 2 of 2 states valid, 0 differences.
 
 A failed attempt: the macOS profiler misattributed samples to a system call, so the measurement moved to a rented `linux/amd64` machine.
 
-**State at 2026-12-11T19:19Z.** #3828 is open and not merged: two reviews that comment (one from a bot), no approval. The maintainer who accepted the RFC asked whether a few percent per scrape is worth a second code path and proposed a smaller variant; measured at 0.74 to 1.25 % more time per scrape than the head, with no significant change in allocations, it is what they asked for, with a slice preallocated. The numbers above are the current head's.
+**State at 2026-12-12T15:44Z.** #3828 is open and not merged: two reviews that comment (one from a bot), both of its first version, and no approval. That version parsed the bounds once per export, through a second code path. The maintainer who accepted the RFC asked whether a few percent per scrape is worth that path, and proposed a smaller variant without it. Measured against the first version, the variant took slightly more time per scrape, with no significant change in bytes or allocations ([`results/scrape/pr11/m1-compare.txt`](../results/scrape/pr11/m1-compare.txt)). The maintainer then asked for the variant, with the capacity of the slice of parsed bounds allocated up front. That is the version measured above. It was pushed on 2026-12-12 and has no answer yet.
 
 ## What this does not show
 
 The faults ran on two CPU engines on a laptop cluster and two L4 engines on Modal, with no production traffic. How often a half-open subscription arises in real clusters was not studied. The wrong-route cost is for idle engines; the fleet-size numbers are in-process.
 
-The view drifts in three places, each a gap between an event and the gateway noticing it. The restart window is closed upstream; an idle engine's cache reset corrects itself at the next request; the half-open subscription waits for a heartbeat.
+Within those limits, the gateway's view of the prefix cache holds through eviction, and it is repaired or cleared after losses the gateway can see. It drifts in three places, each a gap between an event and the gateway noticing it. The restart window is closed upstream; an idle engine's cache reset corrects itself at the next request; the half-open subscription waits for a heartbeat.
