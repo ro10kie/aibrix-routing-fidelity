@@ -2522,6 +2522,42 @@ Recommendation: (a). Chosen on 2026-12-11: (a).
 
 So the second path is worth about 1 % of a scrape in time and nothing in allocations, and the capacity saves about 1.4 points of bytes and 0.4 of allocations. By P1-G (a) the head is measurably faster than the variant, so the numbers are posted and the choice is the reviewer's. The answer was posted on 2026-12-11 at 14:39Z: the two comparisons, a lean to the variant with the capacity, and the answers to the two questions. The pull request's head is unchanged until the reviewer answers.
 
+**The second review round, 2026-12-12.** Status: **proposed on 2026-12-12: P1-J (a), P1-K (a), P1-L (a) recommended; not chosen.** Nothing is changed in the fork and nothing is pushed.
+
+*What was read.* On 2026-12-12T13:47Z, through `gh api`: the pull request is open at `90497457` with its checks passed and no approval; the answer to the first review was posted on 2026-12-11T14:39Z with both tables above. The maintainer answered on 2026-12-11T19:18Z:
+
+- go ahead with the variant plus the preallocated capacity (V2): about 1 % of a scrape is not worth a second path that has to stay equivalent to `Set`, the more so if #2569 turns the percentile gauges off by default;
+- in the variant `Set` still parses for itself, so an export parses twice, down from four, not once: the title, the commit message and the description say "once" and are to be updated;
+- the cluster check is to be run again at the new head, and the numbers in the description updated;
+- dropping the test file's copies of `SetHistogramMetric` and `Set` now, and the copy of `GetPercentile` in the last pull request of the series, is agreed.
+
+Upstream's `CONTRIBUTING.md`, `AGENTS.md`, `CLAUDE.md` and pull-request template are unchanged since `5303a54b` (the comparison of `5303a54b` with main lists none of them). They ask for one push per review round and for changes limited to what the review requested; they say nothing on squashing or on force-pushes. Upstream merges by squash: #3774, one commit, was merged as `4aa5a934` with that commit's message. Main is 8 commits ahead of `5303a54b`; none touches the three files of this change, so no rebase is asked for or needed.
+
+**P1-J. How the branch gets the variant.** V2 is the commit `4d8f5a26` on a branch of its own: `90497457`, then V1 `8906b7ff`, then V2.
+
+| Option | For | Against |
+|---|---|---|
+| (a) One commit: parent `5303a54b`, the tree of `4d8f5a26`, a new message; pushed with `--force-with-lease`. **Recommended** | The commit message can be corrected, which the review asks for; a squash merge of one commit takes that message, as with #3774; one commit to read | A force-push on a pull request under review; the commit gets a new hash, so the benchmark's commit is no longer the head (P1-K) |
+| (b) Fast-forward the branch to `4d8f5a26`: three commits, no force-push | The measured commit is the head; nothing is rewritten | The first commit's message still says "once per export", so the request is not met; a squash merge of three commits carries all three messages |
+
+**P1-K. The benchmark numbers of the description.** Only if P1-J is (a).
+
+| Option | For | Against |
+|---|---|---|
+| (a) The table of `pr12` (`5303a54b` against `4d8f5a26`), with the statement that `4d8f5a26` has the same tree as the head and the command that shows it (`git diff 4d8f5a26 <head>` prints nothing). **Recommended** | No new run; the code measured is the code proposed, file for file; the maintainer has seen this table | The numbers carry another commit's hash than the head's |
+| (b) Measure again at the new head on the rented machine | The numbers carry the head's own hash | One more billed run and its import, for numbers that can differ from `pr12` only by run-to-run noise |
+
+The cluster check runs at the new head itself in either case: the review asks for it, and section 5.20 is its protocol, with the amendments of 2026-12-11.
+
+**P1-L. The title.** The commit's first line is the same text.
+
+| Option | For | Against |
+|---|---|---|
+| (a) `[Misc] Parse histogram bucket bounds twice per export instead of four times`. **Recommended** | States the count the maintainer states; no "once" left to misread | Says what the export does afterwards, less what the change is |
+| (b) `[Misc] Parse histogram bucket bounds once for the percentile gauges` | Says what the change does: the three percentiles share one parse | Keeps the word the review objected to, if in a narrower sense |
+
+*Steps once chosen.* The commit is made in the fork and stays local. It is read against the base and explained back before anything is pushed. The gateway image is built from it, and the cluster check of section 5.20 is run at it. The description is drafted from `pr12` and the new cluster table. Then one push covers the round, the title and description are updated, and a short comment says what was pushed. The results table's row for this change then reads `pr12` and the new cluster result.
+
 ### 5.20 The live-cluster evidence for #3818's first pull request: the protocol
 
 Status: **confirmed on 2026-12-10: V1-A (a), V1-B (b), V1-C (a), with the rules for a valid state, the requests, the images and the steps as written. Chosen on 2026-12-10, after the code was built: V1-D (a), V1-E (a) and V1-F (a), at the end of this section, with the three rules they add to a valid state. Chosen on 2026-12-10: V1-G (a), with the four rules it adds or changes, and what the code compares, as built. The code is committed (`cdc9303`). Every step ran: the smoke, and on 2026-12-11 the readings, in one session with no repeat. Both states are valid and neither has a difference (`results/gateway-export/pr1/`; at the end of this section).** P1-E (a) of section 5.19. The head is `90497457395ef514bed06d8055111b3731be59b7`, one commit on the base `5303a54b`, committed in the fork and pushed to it on 2026-12-10.
