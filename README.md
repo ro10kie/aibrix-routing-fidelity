@@ -219,6 +219,10 @@ cluster/down.sh
 - The checkpoint 2 entries of `WORKLOG.md` up to 2026-12-08 were checked against the run files, the result files and AIBrix at the pin, and every reported number was recomputed (`WORKLOG.md`, 2026-12-08, "Corrections to the checkpoint 2 entries"), with one exception found later: the fleet-size entry gives the prefix-cache scorer without the sync index as "193.8 to 300.9" µs, where `results/fleet-bench/table.md` has 300.8 (`WORKLOG.md`, 2026-12-11).
 - Every measurement in `WORKLOG.md` states the AIBrix commit, the cluster setup and the number of runs.
 
+## Future work
+
+Whether the gateway's view of each instance's load stays correct.
+
 ## License
 
 MIT. See [`LICENSE`](LICENSE).
