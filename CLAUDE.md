@@ -95,9 +95,9 @@ docstring lists its own subcommands and what they need.
 - Before a change is reported done: `uv run pytest`, and `bash -n` on every changed shell script.
 - Changed anything the README table or a summary reads: regenerate it and check that the diff is
   the one intended; `readme --check` must exit 0.
-- With `runs/` present and `WORKLOG.md` committed, five tests recompute the summaries from their
-  run files. Otherwise they are skipped: say so when a change to a comparison was not checked
-  against run files.
+- With `runs/` present and `WORKLOG.md` committed, tests recompute the summaries from their run
+  files and compare the committed summaries with the result. Otherwise they are skipped: say so
+  when a change to a comparison was not checked against run files.
 - Say what ran, what passed and what was not verified.
 
 ## Conventions
