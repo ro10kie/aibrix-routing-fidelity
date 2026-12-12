@@ -2120,7 +2120,7 @@ A machine with two GPUs, or two machines with one each, would let the laptop's s
 
 **Done**
 
-- Opened https://github.com/vllm-project/aibrix/pull/3774 from `ro10kie/bug_fix-kv-sync-in-place-restart` (head `c0aa8a82`, one commit, `pkg/kvevent/manager.go` +21/-2 and `pkg/kvevent/manager_update_subscription_test.go` +104). GitHub links it to #3728 as the issue it closes.
+- Opened https://github.com/vllm-project/aibrix/pull/3774 from `<name>/bug_fix-kv-sync-in-place-restart` (head `c0aa8a82`, one commit, `pkg/kvevent/manager.go` +21/-2 and `pkg/kvevent/manager_update_subscription_test.go` +104). GitHub links it to #3728 as the issue it closes.
 - The posted text is a short version of the checked text. Visible without opening folded blocks: about 4.4k characters, against 11.9k for the full version. Recent AIBrix pull requests that use the Verification template have bodies of 1.5k to 5.6k characters, and 36 of 40 drop the template's guidelines block, so it was dropped here too.
   - Kept: problem, change, the sidecar trade-off, the six-scenario table, the two controls, other checks, the untested environments, the unit-test command, the cluster setup (with the full engine manifest and kustomization), the reviewer script and both of its outputs, verbatim.
   - Left out, and ready as answers if asked: the conditions for a valid run, the 83 of 83 zero-score readings behind the 0/0 cells, the supervisor restart inside a container, a lost first event batch, the node restart that leaves the count at 0, and the pod recreated under the same name and IP.
@@ -2350,7 +2350,7 @@ The command also prints the per-scenario tables of section 4 and E1; section 5.7
 
 **Done**
 
-- The fix, in the fork clone `../aibrix`, branch `ro10kie/bug_fix-kv-sync-in-place-restart`: commit `c0aa8a82577b` (`H`) on upstream main `1ec8682d404d` (`B`). It changes `pkg/kvevent/manager.go` and its test file only.
+- The fix, in the fork clone `../aibrix`, branch `<name>/bug_fix-kv-sync-in-place-restart`: commit `c0aa8a82577b` (`H`) on upstream main `1ec8682d404d` (`B`). It changes `pkg/kvevent/manager.go` and its test file only.
   - `isSamePod` now also compares the `restartCount` of each container that both pod updates report, matched by name. A container that restarts in place keeps the pod and its IP, so the old check (IP only) let `OnPodUpdate` keep the restarted engine's prefixes.
   - Decisions of `docs/design.md`, section 5.6: every container counts (D1 a), any change counts, a drop to 0 included (D3 a), and a container is compared only when both updates carry its status (D4 a). The pod UID is not compared (D2 a).
 - `TestManagerPodUpdateContainerRestart`, five cases through `OnPodUpdate`: an engine restart in place, a readiness flap without a restart, a restart of another container, a count reset to 0, and container statuses that appear for the first time. The first, third and fourth expect a purge, an unsubscribe and a new subscription; the other two expect none.
@@ -2471,7 +2471,7 @@ The command also prints the per-scenario tables of section 4 and E1; section 5.7
 
 **Done**
 
-- The fork clone `../aibrix` has the branch `ro10kie/bug_fix-kv-sync-in-place-restart` at upstream main `1ec8682d404d` (`B`), with no changes. Local and fork `main` stay at `5eb34877`.
+- The fork clone `../aibrix` has the branch `<name>/bug_fix-kv-sync-in-place-restart` at upstream main `1ec8682d404d` (`B`), with no changes. Local and fork `main` stay at `5eb34877`.
 - `cluster/up.sh` now pins `1ec8682d404d`. `config/default` and the mock app (`development/app`) are unchanged since `5eb34877`, so the local overlays apply as before.
 - The kind cluster was deleted and created again (`cluster/down.sh`, `cluster/up.sh`, `cluster/vllm/up.sh`; `kindest/node:v1.32.0`):
   - images `aibrix/controller-manager` and `aibrix/gateway-plugins` built from `1ec8682d404d`; the gateway pod runs image ID `sha256:a6c1b6a8bc97...`;
