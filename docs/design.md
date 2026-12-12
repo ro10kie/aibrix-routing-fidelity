@@ -2531,7 +2531,7 @@ So the second path is worth about 1 % of a scrape in time and nothing in allocat
 - The pull request's head is `f93b2311`, force-pushed at 15:05Z in place of `90497457`.
 - The title is that of P1-L (a) since 15:08Z. The description is replaced: it says that an export parses twice, down from four, and carries the table of `pr12` with the statement of P1-K (a), and the table of `results/gateway-export/pr12/`.
 - A comment of 15:19Z says what was pushed.
-- Read at 15:44Z: open, no approval and no review of the new head; six checks had passed and none had failed (DCO, Go lint and unit tests, Go integration tests, the Helm installation smoke, the installation end-to-end tests, Envoy contracts).
+- Read at 15:44Z: open, no approval and no review of the new head; six checks had passed (DCO, Go lint and unit tests, Go integration tests, the Helm installation smoke, the installation end-to-end tests, Envoy contracts); the repository's bot workflow failed to start, as it did at the first head.
 - The results table's row for this change reads `pr12` and the new cluster result (section 5.21).
 
 *What was read.* On 2026-12-12T13:47Z, through `gh api`: the pull request is open at `90497457` with its checks passed and no approval; the answer to the first review was posted on 2026-12-11T14:39Z with both tables above. The maintainer answered on 2026-12-11T19:18Z:

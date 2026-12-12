@@ -4,6 +4,12 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-12 — Corrections to the entry below on #3828's new head
+
+- "None had failed" holds for the six checks named there. The upstream repository's workflow "AIBrix Bot" ended in `startup_failure` at `f93b2311` (three runs, 15:05Z to 15:11Z), as it did at `90497457`, so the change is not the cause. The Docker image build was skipped.
+- The 10.1 to 11.6 s after an idle reset are mostly the harness's fixed wait: it sleeps 10 s after the reset (`harness/evict.py`, `--reset-wait-s`), and the first probes went out 10.24, 10.14 and 10.23 s after it. The number says nothing about how long real traffic would leave the view stale. The blog draft says so now.
+- The limits on the gauges and on a busy engine are new in the blog draft, not "in it again": no committed version had them.
+
 ## 2026-12-12 — #3828: the new head is pushed; the README's row and the blog draft follow it
 
 **The push.** Times from GitHub's API. The pull request's head is `f93b2311`, force-pushed at 15:05Z in place of `90497457`: one commit on `5303a54b` whose tree (`a1daeaa9`) is that of `4d8f5a26`. The title is "[Misc] Parse histogram bucket bounds twice per export instead of four times" since 15:08Z. The description is replaced: it carries the `pr12` benchmark table and the new cluster table. A comment of 15:19Z says what was pushed.
