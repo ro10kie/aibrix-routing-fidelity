@@ -2522,7 +2522,7 @@ Recommendation: (a). Chosen on 2026-12-11: (a).
 
 So the second path is worth about 1 % of a scrape in time and nothing in allocations, and the capacity saves about 1.4 points of bytes and 0.4 of allocations. By P1-G (a) the head is measurably faster than the variant, so the numbers are posted and the choice is the reviewer's. The answer was posted on 2026-12-11 at 14:39Z: the two comparisons, a lean to the variant with the capacity, and the answers to the two questions. The pull request's head is unchanged until the reviewer answers.
 
-**The second review round, 2026-12-12.** Status: **proposed on 2026-12-12: P1-J (a), P1-K (a), P1-L (a) recommended; not chosen.** Nothing is changed in the fork and nothing is pushed.
+**The second review round, 2026-12-12.** Status: **chosen on 2026-12-12: P1-J (a), P1-K (a), P1-L (a).** The commit is not made yet and nothing is pushed.
 
 *What was read.* On 2026-12-12T13:47Z, through `gh api`: the pull request is open at `90497457` with its checks passed and no approval; the answer to the first review was posted on 2026-12-11T14:39Z with both tables above. The maintainer answered on 2026-12-11T19:18Z:
 
