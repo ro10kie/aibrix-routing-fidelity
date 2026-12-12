@@ -789,7 +789,7 @@ def test_the_source_texts_are_the_machines():
                     reason="needs bash, git, sha256sum and perl")
 @pytest.mark.parametrize("url,ref", [(URL, None), (si.UPSTREAM_URL, REF)], ids=["fork", "upstream-ref"])
 def test_a_pull_request_from_the_maker_through_the_runner_is_imported(tmp_path, table_fake, url, ref):
-    """The real maker (`pr` mode) against stand-ins of this repository and of
+    """The real maker (`pr` mode, `id` stood in) against stand-ins of this repository and of
     the fork clone; bootstrap.sh's own check_pull_request and head_source on
     the bundle's BUNDLE; the bundled M1 runner, run to its end with the base
     and head against the fork stand-in (real git and sha256sum; uname, go
@@ -827,10 +827,17 @@ def test_a_pull_request_from_the_maker_through_the_runner_is_imported(tmp_path, 
     files["bench/vm/bootstrap.sh"] = pv.BOOT.read_text()
     bundle_commit = pb.commit_files(repo_path, files, "fake files", env)
 
-    # 1. The maker.
+    # 1. The maker. It refuses a bundle that holds the user's name as a word, and
+    # the real bootstrap.sh holds "runner", the user of GitHub's machines: an id
+    # on PATH answers the maker's `id -un` with a name that no file holds.
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    (bindir / "id").write_text('#!/bin/sh\n[ "$*" = -un ] && echo zqxuser\n')
+    (bindir / "id").chmod(0o755)
     made = subprocess.run(["bash", "bench/make-scrape-bundle.sh", "pr", NAME, base, head, url]
                           + ([ref] if ref else []),
-                          cwd=repo_path, env={**env, "AIBRIX_REPO": str(fork)}, capture_output=True, text=True)
+                          cwd=repo_path, env={**env, "AIBRIX_REPO": str(fork), "PATH": f"{bindir}:{env['PATH']}"},
+                          capture_output=True, text=True)
     assert made.returncode == 0, made.stderr
     assert f"The import places the pull request's runs under results/scrape/{NAME}/." in made.stdout
     upload = tmp_path / "upload"
