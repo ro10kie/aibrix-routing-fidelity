@@ -4,6 +4,22 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-12 — #3828: the second review round; the variant with the capacity is taken
+
+Read on 2026-12-12T13:47Z through `gh api`: the pull request is open at `90497457`, checks passed, no approval. The maintainer answered on 2026-12-11T19:18Z.
+
+- He asks for the variant with the preallocated capacity (V2, `4d8f5a26`): about 1 % of a scrape is not worth a second path that has to stay equivalent to `Set`.
+- In the variant `Set` still parses for itself, so an export parses twice, down from four. The title, the commit message and the description say "once" and are to be changed.
+- The cluster check is to run again at the new head, and the description's numbers are to be updated.
+- The handling of the test file's copies is agreed: those of `SetHistogramMetric` and `Set` go now, that of `GetPercentile` in the last pull request of the series.
+
+Chosen (`docs/design.md`, 5.19, P1-J to P1-L): one commit on `5303a54b` with the tree of `4d8f5a26` and a new message; the description's benchmark table is that of `pr12`, with the statement that `4d8f5a26` and the head have the same tree; the title becomes "[Misc] Parse histogram bucket bounds twice per export instead of four times".
+
+- Upstream's `CONTRIBUTING.md`, `AGENTS.md`, `CLAUDE.md` and pull-request template are unchanged since `5303a54b`. Upstream merges by squash: #3774 was merged as `4aa5a934` with its one commit's message.
+- Main is 8 commits ahead of `5303a54b` (`dd95c2d8`). None touches `custom_metrics.go`, `types.go` or the test file, so no rebase. #3832 changed `pkg/metrics/engine_fetcher.go`, on the scrape path: the later changes of #3818 start from a main that has it.
+
+Next: the commit in the fork, kept local; the cluster check of section 5.20 at it; the description. Nothing is pushed yet.
+
 ## 2026-12-11 — Checkpoint 2's changes reviewed: 27 findings, and what changed
 
 A fresh-context review of checkpoint 2's changes (`de4dfcf..abdb0fc`) found 27 points in five parts: the fault scenarios and their checks (4), the GPU measurements and the routing-cost benchmark (3), the scrape-path measurements (3), the first change for #3818 and its evidence (3), and what the repository tells a reader (14). Apart from the reconnect statement below, no reported number changes, and every stored run is still valid under the rules added.
