@@ -1026,36 +1026,51 @@ def procps_pgrep():
 
 # Started in a new session; counts only the processes of that session (pgrep
 # -s 0), so that package work elsewhere on the test machine changes nothing.
-# Copies of sleep stand in for the programs: the kernel names a process after
-# the file it runs, cut to 15 characters.
+# Copies of bash stand in for the programs: the kernel names a process after
+# the file it runs, cut to 15 characters. Not copies of sleep: on Ubuntu 26.04
+# sleep is one name of a multi-call program, which exits at once under a name
+# it does not know. Each copy reads, with no child process, from a pipe that
+# only the driver can write to, so it ends when the driver ends, however that
+# happens.
 REAL_PGREP_DRIVER = r"""
 set -euo pipefail
 source "$COMMON"
 pgrep() { command pgrep -s 0 "$@"; }
-PIDS=()
-trap 'kill "${PIDS[@]}" 2>/dev/null || true' EXIT
-start() { "$D/$1" 600 & PIDS+=("$!"); }
-# Waits until each started process runs its program, not the forked shell.
-ready() { local p; for p in "${PIDS[@]}"; do while [ "$(cat "/proc/$p/comm")" = bash ]; do sleep 0.05; done; done; }
-echo "none $(rf_apt_count)"
-start bin/aptd; start bin/apt-config; start share/unattended-upgrade-shutdown; ready
-echo "decoys $(rf_apt_count)"
-start bin/unattended-upgrade; ready
-echo "unattended-upgrade $(rf_apt_count)"
-start bin/apt; start bin/apt-get; start bin/dpkg; start bin/apt.systemd.daily; ready
-echo "all $(rf_apt_count)"
+PIDS=() NAMES=()
+mkfifo "$D/hold"
+exec 3<>"$D/hold"
+trap 'exec 3>&-; wait' EXIT
+start() { "$D/$1" -c 'read -r _' <"$D/hold" 3>&- & PIDS+=("$!"); NAMES+=("${1##*/}"); }
+# Waits until each started process runs its program, not the forked shell;
+# stops the driver if one does not run under its name.
+running() {
+  local i comm
+  for i in "${!PIDS[@]}"; do
+    while comm="$(cat "/proc/${PIDS[i]}/comm")" && [ "$comm" = bash ]; do sleep 0.05; done
+    [ "$comm" = "${NAMES[i]:0:15}" ] || { echo "stand-in ${NAMES[i]} is not running" >&2; exit 1; }
+  done
+}
+# Checked before and after: a count of 0 must not come from stand-ins that are gone.
+count() { running; echo "$1 $(rf_apt_count)"; running; }
+count none
+start bin/aptd; start bin/apt-config; start share/unattended-upgrade-shutdown
+count decoys
+start bin/unattended-upgrade
+count unattended-upgrade
+start bin/apt; start bin/apt-get; start bin/dpkg; start bin/apt.systemd.daily
+count all
 """
 
 
 @pytest.mark.skipif(not procps_pgrep(), reason="needs Linux and procps-ng's pgrep")
 def test_rf_apt_count_with_the_real_pgrep(tmp_path):
     d = tmp_path / "fake"
-    sleep = shutil.which("sleep")
+    bash = shutil.which("bash")
     for rel in ["bin/aptd", "bin/apt-config", "share/unattended-upgrade-shutdown",
                 "bin/unattended-upgrade", "bin/apt", "bin/apt-get", "bin/dpkg",
                 "bin/apt.systemd.daily"]:
         (d / rel).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy(sleep, d / rel)
+        shutil.copy(bash, d / rel)
     driver = tmp_path / "driver.sh"
     driver.write_text(REAL_PGREP_DRIVER)
     env = {**os.environ, "COMMON": str(COMMON), "D": str(d)}
