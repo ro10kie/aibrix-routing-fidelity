@@ -2306,6 +2306,8 @@ What is recorded and how values are computed:
 
 Status: **confirmed on 2026-12-10: P1-A (a), P1-B (a), P1-C (a), P1-D (a), P1-E (a), and the particulars of P1-F. The first change and its tests are built on an export of `5303a54b` and checked there (`WORKLOG.md`, 2026-12-10). They are one commit in the fork, `90497457`, on `5303a54b`, pushed to the fork. P1-D ran on 2026-12-10 and its result is placed (`results/scrape/pr1/`, under P1-D below). P1-E ran on 2026-12-11 and passed: both states valid, no difference (`results/gateway-export/pr1/`, section 5.20). The pull request is open since 2026-12-11, 03:04Z, as vllm-project/aibrix#3828, at the head `90497457`, ready for review.** The implementation of section 5.17's item, in the four pull requests agreed on vllm-project/aibrix#3818 (`WORKLOG.md`, 2026-12-10). This section sets how each pull request is prepared and holds the options for the first one, P1-A to P1-E, with the particulars of P1-F. Each later pull request gets its options here when its turn comes.
 
+*Amended on 2026-12-12:* the pull request's head is now `f93b2311`, one commit on `5303a54b`, in place of `90497457`; see "The second review round, 2026-12-12" below.
+
 **What was read first.** On 2026-12-10: upstream through `gh api`, the code with `git show` at `20865462` in the fork.
 
 - Upstream main is at `5303a54b`, 15 commits after `20865462`. Under `pkg/metrics` and `pkg/cache` only `pkg/metrics/engine_fetcher.go` and its test changed between the two (#3593). The two files the first change touches, `pkg/metrics/types.go` and `pkg/metrics/custom_metrics.go`, have the same blob at both commits, and so do `go.mod` and `go.sum`. Line numbers below are those of `20865462`.
@@ -2524,6 +2526,14 @@ So the second path is worth about 1 % of a scrape in time and nothing in allocat
 
 **The second review round, 2026-12-12.** Status: **chosen on 2026-12-12: P1-J (a), P1-K (a), P1-L (a).** The commit is made in the fork, `f93b2311` on `5303a54b` with the tree of `4d8f5a26`, and the cluster check passed at it on 2026-12-12 (`results/gateway-export/pr12/`; section 5.20). Nothing is pushed.
 
+*Amended on 2026-12-12, after the push* (`WORKLOG.md`, 2026-12-12). The push, the title, the description and the comment of the steps below are done; times from GitHub's API, in UTC.
+
+- The pull request's head is `f93b2311`, force-pushed at 15:05Z in place of `90497457`.
+- The title is that of P1-L (a) since 15:08Z. The description is replaced: it says that an export parses twice, down from four, and carries the table of `pr12` with the statement of P1-K (a), and the table of `results/gateway-export/pr12/`.
+- A comment of 15:19Z says what was pushed.
+- Read at 15:44Z: open, no approval and no review of the new head; six checks had passed and none had failed (DCO, Go lint and unit tests, Go integration tests, the Helm installation smoke, the installation end-to-end tests, Envoy contracts).
+- The results table's row for this change reads `pr12` and the new cluster result (section 5.21).
+
 *What was read.* On 2026-12-12T13:47Z, through `gh api`: the pull request is open at `90497457` with its checks passed and no approval; the answer to the first review was posted on 2026-12-11T14:39Z with both tables above. The maintainer answered on 2026-12-11T19:18Z:
 
 - go ahead with the variant plus the preallocated capacity (V2): about 1 % of a scrape is not worth a second path that has to stay equivalent to `Set`, the more so if #2569 turns the percentile gauges off by default;
@@ -2560,7 +2570,7 @@ The cluster check runs at the new head itself in either case: the review asks fo
 
 ### 5.20 The live-cluster evidence for #3818's first pull request: the protocol
 
-Status: **confirmed on 2026-12-10: V1-A (a), V1-B (b), V1-C (a), with the rules for a valid state, the requests, the images and the steps as written. Chosen on 2026-12-10, after the code was built: V1-D (a), V1-E (a) and V1-F (a), at the end of this section, with the three rules they add to a valid state. Chosen on 2026-12-10: V1-G (a), with the four rules it adds or changes, and what the code compares, as built. The code is committed (`cdc9303`). Every step ran: the smoke, and on 2026-12-11 the readings, in one session with no repeat. Both states are valid and neither has a difference (`results/gateway-export/pr1/`; at the end of this section).** P1-E (a) of section 5.19. The head is `90497457395ef514bed06d8055111b3731be59b7`, one commit on the base `5303a54b`, committed in the fork and pushed to it on 2026-12-10.
+Status: **confirmed on 2026-12-10: V1-A (a), V1-B (b), V1-C (a), with the rules for a valid state, the requests, the images and the steps as written. Chosen on 2026-12-10, after the code was built: V1-D (a), V1-E (a) and V1-F (a), at the end of this section, with the three rules they add to a valid state. Chosen on 2026-12-10: V1-G (a), with the four rules it adds or changes, and what the code compares, as built. The code is committed (`cdc9303`). Every step ran: the smoke, and on 2026-12-11 the readings, in one session with no repeat. Both states are valid and neither has a difference (`results/gateway-export/pr1/`; at the end of this section).** P1-E (a) of section 5.19. The head is `90497457395ef514bed06d8055111b3731be59b7`, one commit on the base `5303a54b`, committed in the fork and pushed to it on 2026-12-10. *Amended on 2026-12-12:* the pull request's head is now `f93b2311`; the check ran again at it and passed (`results/gateway-export/pr12/`; at the end of this section).
 
 **What is asked.** Upstream's pull-request template asks an external contributor to verify a change that affects runtime behaviour on a live cluster: deploy the changed code from the head, exercise the affected behaviour, and report the commit and image, the cluster, the steps with what was expected and observed, and the evidence. The behaviour this change touches is the gateway's export of each engine histogram and of its three percentile gauges.
 
@@ -2787,6 +2797,8 @@ Recommendation: (a). Chosen on 2026-12-10: (a).
 
 Recommendation: (a). Chosen on 2026-12-10: (a). The draft goes to `docs/blog.md`. It is a draft until it is revised at the end of the learning phase, and it is not published before then.
 
+*Amended on 2026-12-12:* the limit of 1,500 to 3,000 words is lifted. In its place: the post says each thing clearly, with the limits of its results, and is no longer than that needs.
+
 **Also in this work, with no choice to make.** The README's sections on reproducing and on verification are brought up to date for checkpoint 2, and its table of upstream contributions gains #3818 and its pull request.
 
 *Decided on 2026-12-11, after the table was built* (`WORKLOG.md`, 2026-12-11). The rows came out 784 to 1,425 characters long. Each row is shortened to one or two headline numbers, and the rest stays in its summary or table, which the row names. `harness/wrapup/` reads results and writes the table; it compares nothing with an engine, so it is not part of the harness's core, and the comparison code it calls is unchanged. The tests that recompute from the run files are skipped while `WORKLOG.md` has uncommitted changes, since a summary cites that file's lines at a commit.
@@ -2796,6 +2808,12 @@ Recommendation: (a). Chosen on 2026-12-10: (a). The draft goes to `docs/blog.md`
 - A run that fails its validity checks is left out of every headline count of the eviction and GPU summaries, and named under the differences. Before, it was only named there. The restart, lost-event and wrong-route summaries already left such runs out.
 - Row 7 reads a `benchstat` row printed as `~ (p=… n=…)`, with or without a footnote mark. It stops on a `PodMetricsScrape` row it cannot read, when the three units do not compare the same GOMAXPROCS values once each, and when a time row shows no significant change, since the finding says a scrape is cheaper. "Decrease" is checked on the significant rows only; a row without a significant change is named as such and kept out of the ranges.
 - `tests/test_wrapup_committed.py` compares each committed `summary.json` with a recomputation from its run files, ignoring only the `WORKLOG.md@<commit>:<line>` citations, and each `summary.md` with the rendering of its `summary.json`. Like the other tests that recompute, it skips without `runs/` or while `WORKLOG.md` has uncommitted changes.
+
+*Amended on 2026-12-12, after the push of #3828's new head* (`WORKLOG.md`, 2026-12-12). Row 7 reads `results/scrape/pr12/` and `results/gateway-export/pr12/` in place of the `pr1` folders, because those measure `90497457`, which is no longer the pull request's head and parsed the bounds once per export. The `pr1` and `pr11` folders stay as they are.
+
+- The finding says what the change is now: the bounds parsed twice per export, not four times.
+- The scrape was measured at `4d8f5a26` and the export read at `f93b2311`, so the rule that the export's images are the commits of the scrape's table no longer holds as it was. The base must still be the same commit. The head may be another commit only if `SAME_TREE` (`harness/wrapup/readme.py`) names the pair; any other pair stops the script. The row's commit column names both and says that they have the same tree.
+- No file under `results/` records a tree, so the source of that statement is the entry of `WORKLOG.md` of 2026-12-12 on the cluster check, and a test checks that the entry says it.
 
 ## 6. Risks
 

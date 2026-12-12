@@ -4,6 +4,26 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-12 — #3828: the new head is pushed; the README's row and the blog draft follow it
+
+**The push.** Times from GitHub's API. The pull request's head is `f93b2311`, force-pushed at 15:05Z in place of `90497457`: one commit on `5303a54b` whose tree (`a1daeaa9`) is that of `4d8f5a26`. The title is "[Misc] Parse histogram bucket bounds twice per export instead of four times" since 15:08Z. The description is replaced: it carries the `pr12` benchmark table and the new cluster table. A comment of 15:19Z says what was pushed.
+
+**Read at 2026-12-12T15:44Z.** Open and not merged; the two reviews are of `90497457`, none is of the new head, and there is no approval and no answer to the comment. Six checks had passed and none had failed: DCO, Go lint and unit tests, Go integration tests, the Helm installation smoke, Envoy contracts and, at 15:39Z, the installation end-to-end tests.
+
+**What the repository's text now says.**
+
+- Row 7 of the README's table reads `results/scrape/pr12/` and `results/gateway-export/pr12/`: time −5.36 % to −5.22 % and bytes −6.48 % to −6.31 % per scrape, both export states valid with no difference. It says that the bounds are parsed twice per export, not four times. The other six rows are unchanged.
+- The scrape and the export name two commits, `4d8f5a26` and `f93b2311`. The script accepts them only as a stated pair with the same tree, whose source is the next entry; any other pair stops it.
+- The README's sections on the upstream contributions, on reproducing and on verification, and the blog draft, describe the new head. `docs/design.md`: amendments in 5.19, 5.20 and 5.21.
+- The blog draft has no fixed word limit any more (`docs/design.md`, 5.21, RD-C). Limits of the results that had been left out for length are in it again: the timing runs cannot show that the gauges behind "idle" were present, a busy engine was not measured, and the 10.1 to 11.6 s after an idle reset depend on when the next probe reached the pod.
+- `results/scrape/pr1/`, `results/scrape/pr11/` and `results/gateway-export/pr1/` stay as they are.
+
+**Checked.** `pr-table` on the two `pr12` run directories gives the placed `m1-table.md` byte for byte, and the table and the four reductions made again from `runs/gwexport-2` equal the placed files.
+
+**Not checked.** Fetching `4d8f5a26` from the fork's branch `exp-3828-v2`, as the README's reproduction says, was not run.
+
+**Next.** The review of the new head.
+
 ## 2026-12-12 — #3828: the cluster check at the new head passed
 
 **The new head** is `f93b2311` in the fork, local and not pushed: one signed-off commit on `5303a54b` with the tree of `4d8f5a26` (`git diff 4d8f5a26 f93b2311` lists no file) and the message that says "twice per export instead of four times".
