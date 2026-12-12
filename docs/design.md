@@ -2522,7 +2522,7 @@ Recommendation: (a). Chosen on 2026-12-11: (a).
 
 So the second path is worth about 1 % of a scrape in time and nothing in allocations, and the capacity saves about 1.4 points of bytes and 0.4 of allocations. By P1-G (a) the head is measurably faster than the variant, so the numbers are posted and the choice is the reviewer's. The answer was posted on 2026-12-11 at 14:39Z: the two comparisons, a lean to the variant with the capacity, and the answers to the two questions. The pull request's head is unchanged until the reviewer answers.
 
-**The second review round, 2026-12-12.** Status: **chosen on 2026-12-12: P1-J (a), P1-K (a), P1-L (a).** The commit is not made yet and nothing is pushed.
+**The second review round, 2026-12-12.** Status: **chosen on 2026-12-12: P1-J (a), P1-K (a), P1-L (a).** The commit is made in the fork, `f93b2311` on `5303a54b` with the tree of `4d8f5a26`, and the cluster check passed at it on 2026-12-12 (`results/gateway-export/pr12/`; section 5.20). Nothing is pushed.
 
 *What was read.* On 2026-12-12T13:47Z, through `gh api`: the pull request is open at `90497457` with its checks passed and no approval; the answer to the first review was posted on 2026-12-11T14:39Z with both tables above. The maintainer answered on 2026-12-11T19:18Z:
 
@@ -2745,6 +2745,12 @@ What this does not show is under "Not covered" above.
 
 - *Engine pages without histograms.* The rules that the engines did not change compare the histogram lines of two engine pages, and two pages without any compared equal: pages from a wrong endpoint, or cut short, would have passed in S0, where no other rule asks for a histogram. Each engine page read at the start of a reading must now hold at least one histogram sample line (`rule_engines_unchanged`, `harness/gatewayexport.py`); the pages read at the end must equal those, so they hold some too. In `runs/gwexport-1` every engine page has 317 histogram lines in S0 and 342 in S1. Both states stay valid, and the table and the four reductions made again from the session equal the placed ones byte for byte.
 - *A failed read of the gateway's page.* V1-G's "a reading in which a call failed after it had started does not count" holds for every call except the polling of the gateway's page (`poll_gateway`) and the read of the node. There a read that fails, or a page that does not parse, is recorded in the reading's `gateway_reads` with its error, a page that was read is kept as `gateway-<n>.txt`, and the comparison starts again: the reading counts only once two later consecutive reads give the same reduction, with lines for both engine pods, within the 120 s limit. A failed read of an engine page is recorded and leaves the state invalid, because the engine rules then find no page. A failed read of the node is recorded and is no rule. In `runs/gwexport-1`, 0 of the 8 reads of the gateway's page failed: each of the four readings was accepted at its second read.
+
+*The check at the new head of the second review round, on 2026-12-12 from 14:02Z to 14:05Z, in one session (`runs/gwexport-2`) with no repeat.* Base `5303a54b` against `f93b2311` (section 5.19, P1-J (a)), with the code at `57108f2`, which has the amendment above. The result is `results/gateway-export/pr12/`.
+
+- S0: valid. Each image's reduction has 470 lines in 11 families, every value 0, and no percentile line. The two are byte-identical.
+- S1, after 20 requests that all returned 200, 10 served by each engine: valid. Each image's reduction has 554 lines in 12 families, 72 of them percentile lines, 504 with a value other than 0. The two are byte-identical.
+- No gateway read failed in the session.
 
 ### 5.21 The README's results and the blog post
 

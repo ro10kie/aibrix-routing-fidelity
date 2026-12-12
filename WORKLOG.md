@@ -4,6 +4,30 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-12 — #3828: the cluster check at the new head passed
+
+**The new head** is `f93b2311` in the fork, local and not pushed: one signed-off commit on `5303a54b` with the tree of `4d8f5a26` (`git diff 4d8f5a26 f93b2311` lists no file) and the message that says "twice per export instead of four times".
+
+**The run**, on 2026-12-12 from 14:02Z to 14:05Z, in one session (`runs/gwexport-2`), with no repeat and every command at exit 0. The harness was at `57108f2`, which has the amendment of 2026-12-11 (an engine page must hold a histogram line).
+
+1. The engines were recreated: new pods, restart count 0.
+2. S0 under the base's image, then under the head's: 235 histogram lines for each engine pod and no percentile line, both times.
+3. 20 requests with `random`: all 200, 10 served by each engine. The engines' histogram lines stayed unchanged for 10 s after 10.5 s.
+4. S1 under the head's image, then under the base's: 241 histogram lines and 36 percentile lines for each engine pod, both times.
+5. The gateway was set back to the pinned commit's image, and the node was stopped.
+
+**The result** (`results/gateway-export/pr12/`). Both states are valid and neither has a difference. The two reductions of S0 are byte-identical: 470 lines in 11 families, every value 0. So are the two of S1: 554 lines in 12 families, 72 of them percentile lines, 504 with a value other than 0.
+
+**Images.** The base's is the image of the first check (`sha256:55062669…`); the head's was built from `f93b2311` (`sha256:10080492…`). Each reading's gateway pod ran the local image of its tag.
+
+**Checked on the result.**
+
+- A reduction of the four accepted pages made a second way, by line prefix and regular expressions, gives the four placed files byte for byte.
+- The table made again from the session equals the placed one, apart from the output path it prints.
+- No placed file holds a user name, a home path, a login or a host name.
+
+**Next.** The description, from `results/scrape/pr12/` and this table; then one push for the round.
+
 ## 2026-12-12 — #3828: the second review round; the variant with the capacity is taken
 
 Read on 2026-12-12T13:47Z through `gh api`: the pull request is open at `90497457`, checks passed, no approval. The maintainer answered on 2026-12-11T19:18Z.
