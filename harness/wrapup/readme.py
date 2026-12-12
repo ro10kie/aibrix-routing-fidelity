@@ -13,6 +13,8 @@ It reads committed files only, never runs/:
   machine from results/fleet-bench/meta.txt;
 - row 7: the files named in OPTIMISATION (benchstat's comparison, the M1
   table with the commits and the machine, and the gateway-export table).
+  The scrape and the export may be of two commits with the same tree, if
+  SAME_TREE names the pair.
 
 Each row prints one or two headline numbers and a one-sentence finding
 (docs/design.md 5.21, "Decided on 2026-12-11"); the rest stays in the
@@ -53,19 +55,41 @@ class OptimisationSources(NamedTuple):
 
 
 # Row 7's source, in one place: a new measurement of the pull request
-# (for example results/scrape/pr12/) replaces it here and nowhere else in
-# this script. The switch also needs, or the row or the tests stop loudly:
-# a gateway-export table whose images are the new m1-table's base and head
-# commits (else Stop(2)); the expected values in the tests that pin pr1's
-# text (tests/test_wrapup_readme.py: test_optimisation_row_reads_the_committed_tables,
-# and the replace() strings of the tests that edit a copy); and the README's
-# block regenerated. A range of p or n in the comparison lengthens the
-# headline cell, which test_every_row_keeps_to_the_limits checks.
+# replaces it here. The switch also needs, or the row or the tests stop
+# loudly: a gateway-export table whose base image is the new m1-table's base
+# commit and whose head image is its head commit or the commit SAME_TREE
+# gives for it (else Stop(2)); the expected values in the tests that pin
+# pr12's text (tests/test_wrapup_readme.py:
+# test_optimisation_row_reads_the_committed_tables, and the replace() strings
+# of the tests that edit a copy); and the README's block regenerated. The
+# finding's text says what the change is: check it too. A range of p or n in
+# the comparison lengthens the headline cell, which
+# test_every_row_keeps_to_the_limits checks.
 OPTIMISATION = OptimisationSources(
-    compare="results/scrape/pr1/m1-compare.txt",
-    table="results/scrape/pr1/m1-table.md",
-    export="results/gateway-export/pr1/table.md",
+    compare="results/scrape/pr12/m1-compare.txt",
+    table="results/scrape/pr12/m1-table.md",
+    export="results/gateway-export/pr12/table.md",
 )
+
+
+class SameTree(NamedTuple):
+    """A commit the export was read at, and the WORKLOG.md entry (its heading)
+    that records that it has the tree of the commit the scrape was measured at."""
+    export_head: str
+    date: str
+    entry: str
+
+
+# The scrape's head -> the export's head, where they are two commits with the
+# same tree (docs/design.md 5.19, P1-J (a) and P1-K (a)). No file under
+# results/ records a tree, so the pair is stated here with its source;
+# test_same_tree_is_what_the_worklog_says reads that entry.
+SAME_TREE = {
+    "4d8f5a26424912b752e869f05745511afaef440c": SameTree(
+        export_head="f93b23110d03f2b8586793c7b5279025b2214fb0",
+        date="2026-12-12",
+        entry="#3828: the cluster check at the new head passed"),
+}
 
 # A row's finding, and its headline cell, as rendered, stay within these
 # many characters (tests/test_wrapup_readme.py checks every row).
@@ -501,6 +525,20 @@ def export_sessions(text: str, name: str | None = None) -> int:
     return len(set(sessions))
 
 
+def optimisation_commits(scrape: dict[str, str], export: dict[str, str]) -> str:
+    """Row 7's AIBrix cell, from the base and head commits of the scrape and of
+    the export: one base; one head, or the two heads that SAME_TREE pairs."""
+    base, head = _short(scrape["base"]), _short(scrape["head"])
+    if export == scrape:
+        return f"{base} (base) against {head} (head)"
+    same = SAME_TREE.get(scrape["head"])
+    if export.get("base") != scrape["base"] or same is None or export.get("head") != same.export_head:
+        raise Stop(2, f"{OPTIMISATION.export}: its images are not the commits of {OPTIMISATION.table}, nor is its "
+                      "head the commit that SAME_TREE gives for that table's head")
+    return (f"{base} (base) against the head: {head} (scrape) and {_short(same.export_head)} (export), two commits "
+            f"with the same tree (`WORKLOG.md`, {same.date})")
+
+
 def optimisation_row(part: str, repo: Path | None = None) -> dict:
     repo = _repo(repo)
     src = OPTIMISATION
@@ -518,8 +556,7 @@ def optimisation_row(part: str, repo: Path | None = None) -> dict:
     if set(commits) != {"base", "head"}:
         raise Stop(2, f"{src.table}: no aibrix line for the base and the head")
     images = dict(re.findall(r"^- (base|head): `aibrix/gateway-plugins:([0-9a-f]{40})`", export, re.M))
-    if images != commits:
-        raise Stop(2, f"{src.export}: its images are not the commits of {src.table}")
+    aibrix = optimisation_commits(commits, images)
     states = export_states(export, src.export)
     valid = sum(1 for s in states if s[1] == "yes")
     diffs = sum(int(s[2]) for s in states)
@@ -535,14 +572,14 @@ def optimisation_row(part: str, repo: Path | None = None) -> dict:
     pods, sessions = export_pods(export, src.export), export_sessions(export, src.export)
     return {
         "part": part,
-        "finding": "#3818's first change (#3828: parse histogram bucket bounds once per export) makes a scrape "
-                   "cheaper and leaves the gateway's export unchanged",
+        "finding": "#3818's first change (#3828: parse bucket bounds twice per export, not four times) makes a "
+                   "scrape cheaper and leaves the gateway's export unchanged",
         "headline": [
             changes_item(compare["sec/op"], compare["B/op"]),
             _item(f"{valid} of {len(states)} states valid, {diffs} differences",
                   "the gateway's export of engine histograms, base vs head", _count(sessions, "session")),
         ],
-        "aibrix": f"{_short(commits['base'])} (base) against {_short(commits['head'])} (head)",
+        "aibrix": aibrix,
         "hardware": f"GCP {gce.group(1)} ({gce.group(2)}, {machine.group(1)}, {machine.group(2)} thread per core: "
                     f"SMT off, {machine.group(3)}) for the "
                     f"scrape; local kind cluster ({node.group(2)}, Kubernetes {node.group(1)}) with "

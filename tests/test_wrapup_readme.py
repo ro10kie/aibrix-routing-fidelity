@@ -361,13 +361,15 @@ def test_table_section_parses_a_section():
 def test_optimisation_row_reads_the_committed_tables():
     row = readme.optimisation_row("Opt")
     assert row["headline"] == [
-        "**-5.71% to -5.46%** time, **-5.01% to -4.89%** bytes per scrape at GOMAXPROCS 1, 2, 4 "
+        "**-5.36% to -5.22%** time, **-6.48% to -6.31%** bytes per scrape at GOMAXPROCS 1, 2, 4 "
         "(p = 0.000, n = 10 each)",
         "**2 of 2 states valid, 0 differences**: the gateway's export of engine histograms, base vs head "
         "(1 session)",
     ]
     assert row["files"] == list(readme.OPTIMISATION)
-    assert row["aibrix"] == "`5303a54b2313` (base) against `90497457395e` (head)"
+    assert "parse bucket bounds twice per export, not four times" in row["finding"]
+    assert row["aibrix"] == ("`5303a54b2313` (base) against the head: `4d8f5a264249` (scrape) and `f93b23110d03` "
+                             "(export), two commits with the same tree (`WORKLOG.md`, 2026-12-12)")
     assert row["hardware"].startswith("GCP n2-standard-8 (Intel Ice Lake, 4 CPUs online, 1 thread per core: "
                                       "SMT off, 31.4 GiB)")
 
@@ -434,7 +436,7 @@ def test_optimisation_row_keeps_to_the_limits_with_ranges_of_p_and_n(tmp_path):
     the headline cell still keeps to HEADLINE_MAX."""
     repo = fake_repo(tmp_path)
     p = repo / readme.OPTIMISATION.compare
-    p.write_text(p.read_text().replace("-5.71% (p=0.000 n=10)", "-5.71% (p=0.002 n=8)"))
+    p.write_text(p.read_text().replace("-5.22% (p=0.000 n=10)", "-5.22% (p=0.002 n=8)"))
     row = readme.optimisation_row("Opt", repo)
     assert "(p = 0.000 to 0.002, n = 8 to 10 each)" in row["headline"][0]
     assert over_limits([row]) == []
@@ -446,10 +448,10 @@ def test_optimisation_row_reads_the_engines_and_sessions_from_the_export(tmp_pat
     assert "with two vLLM CPU engines" in row["hardware"] and row["headline"][1].endswith("(1 session)")
     repo = fake_repo(tmp_path)
     p = repo / readme.OPTIMISATION.export
-    p.write_text(p.read_text().replace(", vllm-smollm2-6fc94bf85b-c22xp 235", "")
-                 .replace(", vllm-smollm2-6fc94bf85b-c22xp 241", "")
-                 .replace(", vllm-smollm2-6fc94bf85b-c22xp 0", "")
-                 .replace(", vllm-smollm2-6fc94bf85b-c22xp 36", ""))
+    p.write_text(p.read_text().replace(", vllm-smollm2-6fc94bf85b-qb6f9 235", "")
+                 .replace(", vllm-smollm2-6fc94bf85b-qb6f9 241", "")
+                 .replace(", vllm-smollm2-6fc94bf85b-qb6f9 0", "")
+                 .replace(", vllm-smollm2-6fc94bf85b-qb6f9 36", ""))
     row = readme.optimisation_row("Opt", repo)
     assert "with one vLLM CPU engine (" in row["hardware"]
 
@@ -457,8 +459,8 @@ def test_optimisation_row_reads_the_engines_and_sessions_from_the_export(tmp_pat
 def test_optimisation_row_refuses_readings_of_different_pods(tmp_path):
     repo = fake_repo(tmp_path)
     p = repo / readme.OPTIMISATION.export
-    p.write_text(p.read_text().replace("| vllm-smollm2-6fc94bf85b-6m8lh 235, vllm-smollm2-6fc94bf85b-c22xp 235 |",
-                                       "| vllm-smollm2-6fc94bf85b-6m8lh 235 |", 1))
+    p.write_text(p.read_text().replace("| vllm-smollm2-6fc94bf85b-5q9v8 235, vllm-smollm2-6fc94bf85b-qb6f9 235 |",
+                                       "| vllm-smollm2-6fc94bf85b-5q9v8 235 |", 1))
     with pytest.raises(Stop) as e:
         readme.optimisation_row("Opt", repo)
     assert "the same engine pods" in str(e.value)
@@ -476,16 +478,16 @@ def test_optimisation_row_says_smt_off_only_for_one_thread_per_core(tmp_path):
 def test_optimisation_row_refuses_an_increase(tmp_path):
     repo = fake_repo(tmp_path)
     p = repo / readme.OPTIMISATION.compare
-    p.write_text(p.read_text().replace("-5.71% (p=0.000", "+5.71% (p=0.000"))
+    p.write_text(p.read_text().replace("-5.22% (p=0.000", "+5.22% (p=0.000"))
     with pytest.raises(Stop) as e:
         readme.optimisation_row("Opt", repo)
     assert "not every significant sec/op change is a decrease" in str(e.value)
 
 
-# The -4 rows of pr1's comparison: time, then bytes, then allocations.
-TIME_4 = "PodMetricsScrape-4   1.674m ± 1%   1.579m ± 1%  -5.66% (p=0.000 n=10)"
-BYTES_4 = "PodMetricsScrape-4   617.2Ki ± 0%   587.0Ki ± 0%  -4.89% (p=0.000 n=10)"
-ALLOCS_4 = "PodMetricsScrape-4   13.53k ± 0%   13.33k ± 0%  -1.51% (p=0.000 n=10)"
+# The -4 rows of pr12's comparison: time, then bytes, then allocations.
+TIME_4 = "PodMetricsScrape-4   1.755m ± 1%   1.662m ± 1%  -5.29% (p=0.000 n=10)"
+BYTES_4 = "PodMetricsScrape-4   617.9Ki ± 0%   578.9Ki ± 0%  -6.31% (p=0.000 n=10)"
+ALLOCS_4 = "PodMetricsScrape-4   13.53k ± 0%   13.27k ± 0%  -1.91% (p=0.000 n=10)"
 
 
 def edit_compare(tmp_path, *replacements) -> Path:
@@ -502,11 +504,11 @@ def edit_compare(tmp_path, *replacements) -> Path:
 def test_a_row_without_a_significant_change_is_read_and_named(tmp_path):
     """benchstat prints '~ (p=… n=…)' for a row without a significant change: it is read,
     named as such, and not counted in the range of decreases."""
-    repo = edit_compare(tmp_path, (BYTES_4, BYTES_4.replace("-4.89% (p=0.000", "~ (p=0.143")))
+    repo = edit_compare(tmp_path, (BYTES_4, BYTES_4.replace("-6.31% (p=0.000", "~ (p=0.143")))
     assert readme.compare_changes((repo / readme.OPTIMISATION.compare).read_text())["B/op"][2] == \
         (4, "~", "0.143", "10")
     row = readme.optimisation_row("Opt", repo)
-    assert row["headline"][0] == ("**-5.71% to -5.46%** time at GOMAXPROCS 1, 2, 4; **-5.01% to -4.95%** bytes at "
+    assert row["headline"][0] == ("**-5.36% to -5.22%** time at GOMAXPROCS 1, 2, 4; **-6.48% to -6.41%** bytes at "
                                   "GOMAXPROCS 1, 2, no significant change at 4 (per scrape; p = 0.000 to 0.143, "
                                   "n = 10 each)")
 
@@ -522,8 +524,8 @@ def test_a_row_with_a_footnote_mark_is_read():
 def test_a_time_row_without_a_significant_change_stops(tmp_path):
     """'Makes a scrape cheaper' needs every time row to be a significant decrease; a GOMAXPROCS
     whose time and bytes are both '~' does not drop out of the row unnoticed."""
-    repo = edit_compare(tmp_path, (TIME_4, TIME_4.replace("-5.66% (p=0.000", "~ (p=0.143")),
-                        (BYTES_4, BYTES_4.replace("-4.89% (p=0.000", "~ (p=0.481")))
+    repo = edit_compare(tmp_path, (TIME_4, TIME_4.replace("-5.29% (p=0.000", "~ (p=0.143")),
+                        (BYTES_4, BYTES_4.replace("-6.31% (p=0.000", "~ (p=0.481")))
     with pytest.raises(Stop) as e:
         readme.optimisation_row("Opt", repo)
     assert e.value.code == 2 and "no significant change in sec/op at GOMAXPROCS [4]" in str(e.value)
@@ -551,12 +553,43 @@ def test_a_benchmark_row_that_does_not_read_stops(tmp_path):
     assert e.value.code == 2 and "does not read as" in str(e.value)
 
 
-def test_optimisation_row_refuses_images_unlike_the_commits(tmp_path):
+@pytest.mark.parametrize("image", ["5303a54b", "f93b2311"])
+def test_optimisation_row_refuses_images_unlike_the_commits(tmp_path, image):
+    """The base's image is the scrape's base; the head's is the commit SAME_TREE gives, no other."""
     repo = fake_repo(tmp_path)
     p = repo / readme.OPTIMISATION.export
-    p.write_text(p.read_text().replace("gateway-plugins:9049", "gateway-plugins:0049", 1))
-    with pytest.raises(Stop):
+    assert p.read_text().count(f"gateway-plugins:{image}") == 1
+    p.write_text(p.read_text().replace(f"gateway-plugins:{image}", "gateway-plugins:00000000"))
+    with pytest.raises(Stop) as e:
         readme.optimisation_row("Opt", repo)
+    assert e.value.code == 2 and "its images are not the commits" in str(e.value)
+
+
+def test_optimisation_row_refuses_two_heads_without_a_stated_same_tree(monkeypatch):
+    monkeypatch.setattr(readme, "SAME_TREE", {})
+    with pytest.raises(Stop) as e:
+        readme.optimisation_row("Opt")
+    assert e.value.code == 2 and "SAME_TREE" in str(e.value)
+
+
+def test_optimisation_row_with_one_head_names_it_once(tmp_path):
+    """The scrape and the export at one commit: no word on trees."""
+    repo = fake_repo(tmp_path)
+    p = repo / readme.OPTIMISATION.export
+    (scraped, same), = readme.SAME_TREE.items()
+    p.write_text(p.read_text().replace(same.export_head, scraped))
+    assert readme.optimisation_row("Opt", repo)["aibrix"] == "`5303a54b2313` (base) against `4d8f5a264249` (head)"
+
+
+def test_same_tree_is_what_the_worklog_says():
+    """The entry a pair of SAME_TREE names as its source says that the two commits have one tree."""
+    log = (REPO / "WORKLOG.md").read_text(encoding="utf-8")
+    for scraped, same in readme.SAME_TREE.items():
+        heading = f"\n## {same.date} — {same.entry}\n"
+        assert log.count(heading) == 1
+        entry = log.split(heading)[1].split("\n## ")[0]
+        a, b = scraped[:8], same.export_head[:8]
+        assert f"`{b}`" in entry and f"with the tree of `{a}` (`git diff {a} {b}` lists no file)" in entry
 
 
 # --- writing and checking the README -----------------------------------------
