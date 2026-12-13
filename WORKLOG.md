@@ -4,6 +4,15 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-13 — #3828 merged
+
+Read on 2026-12-13T13:51Z through `gh api`.
+
+- The maintainer approved the pull request on 2026-12-13T05:01Z and merged it at 05:02Z, by squash, as `c099b00e` on upstream main: one commit with the message of `f93b2311` and its three files (`custom_metrics.go`, `types.go`, `histogram_export_test.go`; +588 −16).
+- No comment came with the approval. The second round's push of 2026-12-12 was the last change.
+- #3818 stays open: its other three changes (the one-engine merge, the label cache, the reuse of unchanged families) are not started. They start from a main that has #3832, which changed `pkg/metrics/engine_fetcher.go` on the scrape path.
+- The README's status line and contribution table, the blog draft's state paragraph and `docs/design.md` 5.19 now say merged. The results table's row for this change is unchanged: it measures the version that was merged.
+
 ## 2026-12-12 — Corrections to the entry below on #3828's new head
 
 - "None had failed" holds for the six checks named there. The upstream repository's workflow "AIBrix Bot" ended in `startup_failure` at `f93b2311` (three runs, 15:05Z to 15:11Z), as it did at `90497457`, so the change is not the cause. The Docker image build was skipped.
