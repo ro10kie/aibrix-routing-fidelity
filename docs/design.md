@@ -2914,7 +2914,7 @@ Recommendation: (a). Chosen on 2026-12-15: (a).
 
 Recommendation: (a). Chosen on 2026-12-15: (a).
 
-- *One change to the runner.* It pins the sha256 of upstream's benchmark file (`bench/run-scrape-bench.sh:84`), and upstream has since added another benchmark to that file, `BenchmarkUpdatePodMetricsSaturated`. `BenchmarkPodMetricsScrape` is the same text. The pin is set to the file of the base; nothing else of the method changes.
+- *One change to the runner.* It pins the sha256 of upstream's benchmark file (`bench/run-scrape-bench.sh:84`), and upstream has since added another benchmark to that file, `BenchmarkUpdatePodMetricsSaturated`. `BenchmarkPodMetricsScrape` is the same text. The runner and the bundle maker take the new file's sum beside the old one, which the README's commands for the first change's numbers still need; the base and the head must have the same one. Nothing else of the method changes.
 - The run is named `pr2`.
 - Time, bytes and allocations are reported as they come out. If the time does not fall significantly at some `GOMAXPROCS`, the pull request says so.
 
