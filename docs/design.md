@@ -32,7 +32,7 @@ Schedule: two checkpoints, 2026-11-28 to 12-04 and 12-05 to 12-13. Until 2026-11
 | 1 | 11-28 to 12-04 | AIBrix runs locally; vLLM CPU spike done; harness replays shared-prefix requests and injects restarts; the two candidate defects (section 7) verified or rejected; issues filed for the confirmed ones |
 | 2 | 12-05 to 12-13 | Harness injects event replay and eviction; fixes for accepted issues submitted; validated against real engines on two small GPUs; one or two measured optimisations; routing overhead versus fleet size using mock instances; draft of the blog post |
 
-The order of the fault work in checkpoint 2, and one measurement added to its GPU run, are in section 5.4. Section 5.9 (decided on 2026-12-07) sets the AIBrix commit checkpoint 2 runs on, how each of its items is done and in what order, and what is left narrower than this table says. Sections 5.10 to 5.16 are the protocols of its items and of the partition trigger of the half-open subscription. Section 5.17 (confirmed on 2026-12-09) chooses the path of the optimisation item, the gateway's metric scrape path, and is its protocol. Section 5.19 (confirmed on 2026-12-10) sets how its pull requests are prepared and holds the options for the first one. Section 5.20 (confirmed on 2026-12-10) is the protocol of the first one's live-cluster evidence.
+The order of the fault work in checkpoint 2, and one measurement added to its GPU run, are in section 5.4. Section 5.9 (decided on 2026-12-07) sets the AIBrix commit checkpoint 2 runs on, how each of its items is done and in what order, and what is left narrower than this table says. Sections 5.10 to 5.16 are the protocols of its items and of the partition trigger of the half-open subscription. Section 5.17 (confirmed on 2026-12-09) chooses the path of the optimisation item, the gateway's metric scrape path, and is its protocol. Section 5.19 (confirmed on 2026-12-10) sets how its pull requests are prepared and holds the options for the first one. Section 5.20 (confirmed on 2026-12-10) is the protocol of the first one's live-cluster evidence. Section 5.22 (confirmed on 2026-12-15) holds the options for the second one.
 
 ## 3. How the gateway learns engine state
 
@@ -2331,6 +2331,8 @@ Each pull request refers to the issue as "Part of #3818". A closing keyword in t
 
 *Decided on 2026-12-10:* pull requests 2 to 4 are deferred. Only the first is prepared now; the others are taken up after it is opened, at the pace of upstream follow-ups. The issue is told so when the first pull request is linked there, so that the claim does not stand without a word. The alternative, to prepare all four in this checkpoint, was not taken: the third waits for #3653 in any case, and the fourth needs more evidence than the first.
 
+*Amended on 2026-12-15:* the first is merged and the second is taken up; its options are in section 5.22. The third still waits for #3653, which is open.
+
 **How each pull request is prepared.** One at a time, in the order above.
 
 1. The options for the change are written here, and one of each is chosen.
@@ -2815,6 +2817,139 @@ Recommendation: (a). Chosen on 2026-12-10: (a). The draft goes to `docs/blog.md`
 - The finding says what the change is now: the bounds parsed twice per export, not four times.
 - The scrape was measured at `4d8f5a26` and the export read at `f93b2311`, so the rule that the export's images are the commits of the scrape's table no longer holds as it was. The base must still be the same commit. The head may be another commit only if `SAME_TREE` (`harness/wrapup/readme.py`) names the pair; any other pair stops the script. The row's commit column names both and says that they have the same tree.
 - No file under `results/` records a tree, so the source of that statement is the entry of `WORKLOG.md` of 2026-12-12 on the cluster check, and a test checks that the entry says it.
+
+### 5.22 The second pull request for #3818: the one-engine merge without the copy
+
+Status: **confirmed on 2026-12-15: P2-A (a), P2-B (a), and P2-C (b), or (a) if its trial fails. Nothing is built.** Change 2 of the four agreed on vllm-project/aibrix#3818, prepared by the steps of section 5.19. This section holds its options, P2-A to P2-C, what its tests compare, and the particulars of its base and branch.
+
+**What was read first.** On 2026-12-15, by reading only: upstream through `gh api` at main `b443880f`, 34 commits after `5303a54b`; the parser of `prometheus/common` v0.55.0 (`expfmt/text_parse.go`); vLLM v0.34.0. Line numbers of AIBrix are those of `b443880f`.
+
+- `pkg/metrics/engine_series.go`, which holds the merge, is the same blob at `5303a54b` and `b443880f`. So are `sglang_series.go`, `engine_fetcher_test.go` with the merge's tests, upstream's sample, `go.mod` and `go.sum`.
+- `CONTRIBUTING.md`, `AGENTS.md`, `CLAUDE.md` and the pull-request template are unchanged since `5303a54b`.
+- Of the 70 open pull requests none changes `engine_series.go` or `sglang_series.go`. #3653, which change 3 waits for, is still open.
+
+**What the merge does today.** Line numbers without a file are those of `engine_series.go`.
+
+- A pod with several vLLM engines reports one series per engine, told apart by the label `engine`. `mergeEngineSeries` (`:42`) makes one series of them, in every parsed family of a scrape (`engine_fetcher.go:980`).
+- `mergeFamilyEngines` (`:48`) groups a family's series by their other labels (`labelKeyWithoutEngine`, `:100`). The first series of a group is copied, value and all, without its `engine` label (`copyWithoutEngine`, `:113`). Each further one is added into that copy (`addSeries`, `:144`). Four gauges are averaged instead of summed (`:80`).
+- The copy keeps the merge from writing into a parsed series (`:111`). The review of #3096, which added the merge, checked that property.
+- vLLM labels the series of a one-engine pod too, with `engine="0"` (`vllm/v1/metrics/loggers.py:486`, `:499`). So each of them is copied, and nothing is ever added to the copy.
+- On upstream's sample one scrape of the gateway merges 22 families with 24 series. 21 of the families have one series. 11 are histograms, with 217 buckets, and each bucket is copied with three allocations (`:136`, `:137`). The page captured from vLLM 0.34 (`bench/testdata/vllm-0.34-cpu-metrics-2/payload-load.txt`) gives the same counts with 211 buckets. This was counted with two ad-hoc scripts, not functions of this repository, from the metric lists of `pkg/cache/cache_metrics.go` and the registry in `pkg/metrics/metrics.go`.
+- Its share of the worker's samples is in the profile of `4d8f5a26`, which has the tree of the first change's last head (`results/scrape/pr12/m1-4d8f5a26/`: upstream's sample, `GOMAXPROCS` 1):
+
+  | Part | Lines | CPU | Allocated bytes |
+  |---|---|---:|---:|
+  | The whole merge | | 2.77 % | 6.20 % |
+  | Copying the values | `:120` to `:140` | 2.0 % | 5.0 % |
+  | The new series and its labels | `:114` to `:118` | 0.2 % | 0.6 % |
+  | Building the group keys | `:69` | 0.31 % | 0.55 % |
+
+  The rest is the loop, the map and two slices. The figures come from `go tool pprof -top -cum -lines -nodefraction=0 -focus '/pkg/cache\.\(\*Store\)\.worker$' -relative_percentages` on `cpu.pprof`, and with `-sample_index=alloc_space` on `mem.pprof`; the second and third rows add up the lines named.
+- The gateway is not the only one that runs it. The controller manager starts the same cache and worker when its model-adapter controller is on (`cmd/controllers/main.go:297`, `pkg/cache/cache_init.go:546`), and its pod autoscaler reads single metrics through the same fetch (`pkg/controller/podautoscaler/metrics/fetcher.go:103`, `:291`).
+
+**What "unchanged" means for this change.** For every body the text parser accepts:
+
+- each family has the same series in the same order, with the same labels in the same order;
+- each series has the same value, bit for bit, as its readers read it: `GetCounterGaugeValue` and `GetHistogramValue` (`pkg/metrics/utils.go:184`, `:199`), and every bucket's bound and count;
+- the merge writes into no parsed series and no parsed value. The family's `Metric` field is assigned, as today (`:44`).
+
+One thing inside does differ. A histogram without a `_sum` or a `_count` line has a nil pointer there (`text_parse.go:450`, `:452`). Today's copy turns it into 0; with P2-A (a) a series that is alone in its group keeps it. Its one reader goes through getters, which give 0 for nil (`utils.go:209`, `:210`), so the difference cannot reach a result, and the tests compare what readers read.
+
+**P2-A. How the copy is avoided.**
+
+| Option | For | Against |
+|---|---|---|
+| (a) One path, with the copy made later. A series that is alone in its group shares its value with the parsed series; the value is copied when a second series joins the group | A one-engine pod copies no value. One loop and the same copying code, called later, so the result is the same for every body, two lines with the same labels included. Nothing parsed is written | The copy of a group of several engines moves too, which is more than the issue's sentence says. A merged series can now share its value with a parsed one, and a later change could write into it by mistake: a test guards that. The keys are still built |
+| (b) A fast path: where all series of a family have the same `engine`, drop the label and return; every other family as today | The path of several engines stays untouched, as the issue words it. Saves the keys too | A second path to keep equivalent, which the review of #3828 turned down for about 1 % of a scrape. And it is not equivalent as it stands: the parser keeps two lines of a gauge or a counter with the same labels as two series (`text_parse.go:407`), which today's merge adds up (5 and 5 give 10) and this path would leave as two |
+| (c) Take the label out of the parsed series' own slice | The fewest allocations | Writes into parsed series. #3096's review checked that the merge does not do that, and #3818 promises it. Change 4 would later reuse series that have lost their label |
+
+Recommendation: (a). Chosen on 2026-12-15: (a).
+
+*How (a) works.*
+
+1. The first series of a group becomes a new series with the same labels but `engine`. Its value is the parsed series' own.
+2. When a second series joins the group, the merged series first gets a copy of its value, made by today's copying code (`:120` to `:140`). Then `addSeries` adds, as today.
+3. The keys, `addSeries`, the mean of the four gauges and the order of the series stay as they are. The mean touches only groups of two or more (`:82`), and those are copied by then.
+
+*What the code has to keep.* The first two would end the process if missed: the worker is a plain goroutine without a `recover` (`pkg/cache/cache_init.go:307`, `cache_metrics.go:400`).
+
+- The copy is today's code, not a clone of the parsed value. `addSeries` reads through the pointer to the sum (`:146`), which is nil for a histogram without a `_sum` line. Today's copy has a 0 there (`:133`).
+- A series can have no label at all (`text_parse.go:265`) in a family where another has `engine`. A label slice made with room for one label fewer than the series has would panic on it.
+- A sample's timestamp (`text_parse.go:487`) is not carried over today and stays out.
+
+*The issue's wording.* #3818 says that multi-engine families keep the current path; its triage says "Skip the copy on the one-engine merge". Under (a) a group of several engines runs the same steps, with the copy made at its second series instead of its first. The pull request's description says so. Nothing is asked in the issue first, because the function and the result stay what the issue names.
+
+*Smaller variants set aside.*
+
+- Returning early for a family with one series, without building its key. It would save at most the 0.31 % and 0.55 % above, for a special case in the code. It can be offered if the review asks about the keys.
+- An `addSeries` that returns a new value and never writes, so that nothing has to be copied. Each further engine would allocate a whole histogram: for four engines about twice today's bytes per bucket, by counting.
+
+*Expected effect, by arithmetic; not a measurement.*
+
+- Allocations: the value copy makes 773 per scrape of the sample, counted from the code, of 13,272 (`results/scrape/pr12/m1-table.md`): 5.8 %.
+- Bytes: 5.0 % of the worker's.
+- Time: about 2 %. The copy's lines hold 2.0 % of the worker's CPU samples and 1.7 % of all samples; what less garbage saves is not in these figures. For the first change the same arithmetic gave about 5 % (section 5.19, P1-A (c)), and 5.2 to 5.4 % was measured.
+
+*What it means for change 4.* Change 4 would keep the parse of an unchanged family from one scrape to the next. Since (a) never writes into a parsed series, a kept one stays good. If change 4 keeps the merged series as well, an unchanged family is not merged again, and this change then saves only on the families that did change.
+
+**The tests.** Not an option: the triage of #3818 asks for differential tests in every pull request. They go into a new file, `pkg/metrics/engine_series_test.go`.
+
+- *Reference.* Verbatim copies of `mergeFamilyEngines` and `copyWithoutEngine` at the base. They leave with the last pull request of the series, as agreed on #3828 for the copy of `GetPercentile`; the edge cases stay as ordinary tests.
+- *Inputs.*
+  - Upstream's sample with all its families, because the pod autoscaler parses every family (`engine_fetcher.go:156`, `:965`).
+  - The sample made into two and into four engines, with different values for each.
+  - Edge cases: two lines with the same labels, in a counter and in a histogram; a family in which some series have no `engine`; a series without any label; groups of different sizes in one family; labels in another order for each engine; a histogram without `_sum`, without `_count`, without buckets; engines with different buckets; NaN, infinite and negative values; samples with timestamps; an untyped family; a summary, which the merge leaves alone (`:49`).
+  - Bodies made by a fuzz target.
+- *Comparison.* The three points of "What 'unchanged' means" above.
+- *Nothing parsed is written.* After the merge the parsed series equal those of a second parse of the same body. This needs a test of its own: a merge that forgets the copy at the second series still gives the right numbers, because the series it spoils is not read again.
+- *Allocations.* `testing.AllocsPerRun` of the new code against the reference: fewer for one engine, not more for four.
+- The package's tests also run under `-race`. Deliberate bugs are tried by hand, and the pull-request text lists each with the test that fails for it.
+
+**P2-B. The numbers before and after.**
+
+| Option | For | Against |
+|---|---|---|
+| (a) As P1-D: `BenchmarkPodMetricsScrape` at the base and at the head on the rented machine, 10 interleaved rounds at `-cpu=1,2,4`, and one profile per commit. For several engines, the allocation test above | What the triage asks for, with a tool that exists | The sample has one engine, so no time is measured for a pod with several |
+| (b) As (a), and the same on a body of four engines made from the sample | Time for both kinds of pod | The bundle, the machine's script and the import take no payload for a pull request, so all three change, for a path that runs today's steps in another order |
+
+Recommendation: (a). Chosen on 2026-12-15: (a).
+
+- *One change to the runner.* It pins the sha256 of upstream's benchmark file (`bench/run-scrape-bench.sh:84`), and upstream has since added another benchmark to that file, `BenchmarkUpdatePodMetricsSaturated`. `BenchmarkPodMetricsScrape` is the same text. The pin is set to the file of the base; nothing else of the method changes.
+- The run is named `pr2`.
+- Time, bytes and allocations are reported as they come out. If the time does not fall significantly at some `GOMAXPROCS`, the pull request says so.
+
+**P2-C. The live-cluster evidence.**
+
+| Option | For | Against |
+|---|---|---|
+| (a) The protocol of section 5.20 as it is, at the new base and head, with two one-engine pods | Nothing to prepare. Covers what the change is about: the histograms of one-engine pods, compared line by line | The merge of several engines, whose copy moves with P2-A (a), runs in tests only |
+| (b) As (a), with one of the two engine pods replaced by a vLLM with two engines (`--data-parallel-size 2`) | Both kinds of pod in one session, with real engines. The comparison and its rules do not change: they count pods and compare pages, not engines | Whether a third engine fits the node is open, so it takes a trial first, and an overlay for the engines |
+| (c) As (a), with the engine pods' gauges and counters compared too | Every kind of series that passes through the merge | It shows little at rest. In the four accepted pages of 2026-12-12 (`runs/gwexport-2`) `num_requests_running`, `num_requests_waiting` and `kv_cache_usage_perc` are 0 and `engine_sleep_state` is 1 for both pods every time. The counters grow with every scrape (#3649), so only their labels could be compared. The comparison code changes |
+
+Recommendation: (b), and (a) if the trial fails. Chosen on 2026-12-15: (b).
+
+- *What (b) rests on*, by reading vLLM v0.34.0: its CPU documentation names data parallel as supported (`docs/getting_started/installation/cpu.md:313`), and its metrics have one series per engine, labelled with the engine's index (`vllm/v1/metrics/loggers.py:499`, `:504`).
+- *The trial* comes first, on the local cluster: a pod with two engines beside a pod with one. It passes if both become Ready and stay up, and the first one's `/metrics` has series with `engine="0"` and with `engine="1"`.
+- *Memory* is what may fail it. Two engines are the most the node held so far, at about 2.7 GiB each and 8.3 of 9.7 GiB in all (section 5.1). Each engine now takes 1 GiB for its KV cache (`VLLM_CPU_KVCACHE_SPACE`, `cluster/vllm/vllm.yaml`), and the 20 short requests need far less, so the trial makes that smaller.
+- *No KV events on the two-engine pod.* vLLM adds an engine's rank to the port of both event endpoints (`vllm/distributed/kv_events.py:362`, `:363`, `:572`). Here the second engine would publish on port 5558, where the first one answers replay requests (`cluster/vllm/vllm.yaml`). The check routes with `random` and reads no prefix index, so it does not need the events.
+- *Two points that the tool does not check* are read from the engine pages it stores, and are reported: in every reading the two-engine pod's page has both values of `engine`; in S1 each of its two engines has a histogram with a `_count` above 0. An S1 without the second does not count, because adding an engine that is all 0 shows little.
+- The overlay for the engines, its memory limit and its thread binding come out of the trial, and are recorded here before the session.
+- *The cluster* stays installed from `1d3b1b00`, and only the gateway image changes (V1-A (a)). Between that commit and `b443880f` nothing changed under `api/`. The gateway's role gained `get` on nodes (#3824); without it the gateway logs that once and goes on without the lookup (`pkg/cache/pod.go:424` to `:429`). Both images have that code.
+
+**The base, the branch and the references.** Particulars, after the pattern of P1-F.
+
+- *Base.* Upstream main at the commit the fork is synced to, `b443880f` or later. If `engine_series.go` has changed by then, this section is read against it again.
+- *Branch.* `<name>/patch-one-engine-merge-without-copy`.
+- *Files.* `pkg/metrics/engine_series.go` and the new test file.
+- *Title prefix.* `[Misc]`, as #3828. The text says "Part of #3818", change 2 of 4, and names the controller manager and the pod autoscaler beside the gateway.
+
+**Steps.** Those of section 5.19: the change and its tests on an export of the base; the review line by line; the commit in the fork; P2-B; the trial and P2-C; the text. Each run starts on its own go-ahead.
+
+**Not covered.**
+
+- The time per scrape of a pod with several engines (P2-B (a)).
+- Gauges and counters on the cluster (P2-C (c)), and the controller manager there. The tests cover the merge that all of them share.
+- Engines on GPUs, SGLang and the ModelClaim path.
 
 ## 6. Risks
 
