@@ -4,6 +4,42 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-15 — #3818: the second change taken up; its design chosen
+
+`docs/design.md`, section 5.22. All of it is by reading: nothing is built and nothing ran.
+
+**Read first**, on 2026-12-15 through `gh api`, at upstream main `b443880f`, 34 commits after `5303a54b`.
+
+- `pkg/metrics/engine_series.go`, which the second change is about, is the same blob at both commits. Of the 70 open pull requests none changes it. #3653, which the third change waits for, is still open.
+- `CONTRIBUTING.md`, `AGENTS.md`, `CLAUDE.md` and the pull-request template are unchanged.
+
+**What the merge copies.** On upstream's sample one scrape merges 22 families with 24 series. 21 of the families have one series, so nothing is ever added to their copies. 217 histogram buckets are copied, or 211 on the page captured from vLLM 0.34. Two ad-hoc scripts, written separately, gave the same counts. In the profile of `4d8f5a26` (`results/scrape/pr12/m1-4d8f5a26/`) the merge holds 2.77 % of the worker's CPU samples and 6.20 % of its bytes; copying the values is 2.0 and 5.0 points of that, building the group keys 0.31 and 0.55.
+
+**Chosen.**
+
+- P2-A (a): one path, which copies a group's value only when a second series joins the group.
+- P2-B (a): the measurement of the first change, with its method unchanged.
+- P2-C (b): section 5.20's comparison, with one of the two engine pods replaced by a vLLM with two engines. If such a pod does not run here, two one-engine pods as before.
+
+**Found on the way.**
+
+- A separate fast path for one engine would not give the same result for every page. The parser keeps two lines of a gauge with the same labels as two series (`text_parse.go:407`, `prometheus/common` v0.55.0), and today's merge adds them up.
+- Two mistakes in writing the change would end the gateway's process, because the metric worker has no `recover`: adding into a histogram whose page has no `_sum` line, and making room for one label fewer on a series that has none. Both become test cases.
+- A merge that forgets the copy still gives the right numbers. So a test of its own checks that no parsed series is written.
+- The merge also runs in the controller manager, through its cache and its pod autoscaler.
+- `bench/run-scrape-bench.sh` would stop on the new base. It pins the checksum of upstream's benchmark file, to which upstream added a second benchmark; the one that is run is unchanged.
+- Comparing the engine pods' gauges on the cluster as well would show little. In the four accepted pages of `runs/gwexport-2` three of the four scraped gauges are 0 and the sleep state is 1, every time.
+- With two engines vLLM shifts the second one's event ports by one (`vllm/distributed/kv_events.py:572` at v0.34.0), onto the first one's replay port in this cluster's setup. The two-engine pod runs without KV events.
+
+**Expected, by arithmetic and not measured.** About 2 % less time per scrape, 5 % fewer bytes and 5.8 % fewer allocations.
+
+**Not verified.**
+
+- Whether a third engine fits the kind node. Two are the most it held so far (section 5.1), so the trial makes the KV cache smaller.
+- That the measuring and comparing tools work at `b443880f`; no export of it was made.
+
+**Next.** The change and its tests on an export of the base; the trial of the two-engine pod.
+
 ## 2026-12-13 — #3828 merged
 
 Read on 2026-12-13T13:51Z through `gh api`.
