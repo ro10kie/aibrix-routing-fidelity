@@ -2820,7 +2820,7 @@ Recommendation: (a). Chosen on 2026-12-10: (a). The draft goes to `docs/blog.md`
 
 ### 5.22 The second pull request for #3818: the one-engine merge without the copy
 
-Status: **confirmed on 2026-12-15: P2-A (a), P2-B (a), and P2-C (b), or (a) if its trial fails. The change and its tests are built on an export of `b443880f` and checked there (`WORKLOG.md`, 2026-12-15; "As built" below). Nothing is committed in the fork, measured or run on a cluster.** Change 2 of the four agreed on vllm-project/aibrix#3818, prepared by the steps of section 5.19. This section holds its options, P2-A to P2-C, what its tests compare, and the particulars of its base and branch.
+Status: **confirmed on 2026-12-15: P2-A (a), P2-B (a), and P2-C (b), or (a) if its trial fails. The change and its tests are built on an export of `b443880f` and checked there (`WORKLOG.md`, 2026-12-15; "As built" below). They are one commit in the fork, `018cc673`, on `b443880f`, pushed to the fork. Nothing is measured or run on a cluster.** Change 2 of the four agreed on vllm-project/aibrix#3818, prepared by the steps of section 5.19. This section holds its options, P2-A to P2-C, what its tests compare, and the particulars of its base and branch.
 
 **What was read first.** On 2026-12-15, by reading only: upstream through `gh api` at main `b443880f`, 34 commits after `5303a54b`; the parser of `prometheus/common` v0.55.0 (`expfmt/text_parse.go`); vLLM v0.34.0. Line numbers of AIBrix are those of `b443880f`.
 
@@ -2923,7 +2923,7 @@ Recommendation: (a). Chosen on 2026-12-15: (a).
 
 Recommendation: (a). Chosen on 2026-12-15: (a).
 
-- *One change to the runner.* It pins the sha256 of upstream's benchmark file (`bench/run-scrape-bench.sh:84`), and upstream has since added another benchmark to that file, `BenchmarkUpdatePodMetricsSaturated`. `BenchmarkPodMetricsScrape` is the same text. The runner and the bundle maker take the new file's sum beside the old one, which the README's commands for the first change's numbers still need; the base and the head must have the same one. Nothing else of the method changes.
+- *One change to the runner.* It pins the sha256 of upstream's benchmark file (`bench/run-scrape-bench.sh:84`), and upstream has since added another benchmark to that file, `BenchmarkUpdatePodMetricsSaturated`. `BenchmarkPodMetricsScrape` is the same text. The runner and the bundle maker take the new file's sum beside the old one, which the README's commands for the first change's numbers still need; the base and the head must have the same one. Nothing else of the method changes. *As built on 2026-12-15:* the new sum is `BENCH_FILE_SHA256_3832`, after the pull request that changed the file, #3832 (`fdc7b0eb`).
 - The run is named `pr2`.
 - Time, bytes and allocations are reported as they come out. If the time does not fall significantly at some `GOMAXPROCS`, the pull request says so.
 
