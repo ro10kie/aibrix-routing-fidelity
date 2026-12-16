@@ -4,6 +4,35 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-15 — #3818, second change: the measurement
+
+P2-B of `docs/design.md`, section 5.22: one scrape of the metric worker at the base `b443880f` and at the change `018cc673`. The result is `results/scrape/pr2/`.
+
+**The run.** The bundle `runs/rf-scrape-bundle-pr2.tar.gz`, made at `b782c63`, ran on the rented machine on 2026-12-16 from 01:27:19Z to 01:34:30Z and finished ok.
+
+- Machine: GCP `n2-standard-8` in `us-central1-a`, Intel Ice Lake (`Intel(R) Xeon(R) CPU @ 2.60GHz`, family 6, model 106, stepping 6), 4 CPUs online, 1 thread per core, 31.4 GiB; Debian 12; go1.22.6 `linux/amd64`. The machine was idle before the first round, and no round lost time to another guest.
+- Upstream's `BenchmarkPodMetricsScrape` on upstream's sample: 10 rounds with the two commits interleaved, then one 60 s profile per commit. The machine fetched the base from upstream and the head from the fork, each by its hash.
+
+**The numbers** (`m1-compare.txt`, n = 10 for each commit):
+
+| `GOMAXPROCS` | Time per scrape | Bytes | Allocations |
+|---:|---|---|---|
+| 1 | 1.815 to 1.778 ms, −2.07 % (p = 0.000) | −5.21 % | −5.89 % |
+| 2 | 1.647 to 1.609 ms, −2.33 % (p = 0.001) | −5.10 % | −5.90 % |
+| 4 | 1.585 to 1.563 ms, −1.39 % (p = 0.000) | −5.33 % | −5.90 % |
+
+Every p of the bytes and the allocations is 0.000. Section 5.22 had expected about 2 % less time, 5.0 % fewer bytes and 5.8 % fewer allocations. A scrape makes 13,109 allocations at the base and 12,337 with the change: 772 fewer, where 773 were counted from the code.
+
+In the profiles, the merge takes 1.03 % of the worker's CPU samples instead of 3.02 %, and 1.31 % of its allocated bytes instead of 6.21 %.
+
+**The import.** It ran in this repository's clean tree at `b782c63`. The two AIBrix commits came from a scratch bare repository filled from the fork's clone, so no command ran in the fork.
+
+**Checked.** The medians and the changes computed from the two `raw.txt` files without `benchstat` agree with its output. The table regenerates byte for byte from the placed run directories. No placed file, the profiles included, holds a user name, a home path, a login or an address.
+
+**What it does not show.** Upstream's sample has one engine, so nothing is measured for a pod with several. The time is one scrape in a benchmark, not the load of a running gateway.
+
+**Next.** The trial of a pod with two engines on the local cluster, then the live-cluster evidence (P2-C).
+
 ## 2026-12-15 — #3818, second change: committed in the fork; the measuring scripts take the newer benchmark file
 
 **The commit.** `018cc673`, one signed-off commit on `b443880f`, pushed to the fork. Its two files are byte for byte those of the checked patch (entry below): +487 −10. Upstream main has one commit more since then, `cd2721a6`, which changes an end-to-end test only.
