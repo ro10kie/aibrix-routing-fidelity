@@ -4,6 +4,46 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-15 — #3818, second change: built on an export and checked
+
+The second change, the one-engine merge without the copy (`docs/design.md`, section 5.22), is built with its tests on an export of upstream main `b443880f`. It exists as a patch outside the fork: `runs/pr3818-2/pr2.patch`, 545 lines, sha256 `71e1cd0f472cd62027a760e8d0e67ee1e93024159432b08e24d95a1f8ace05ef` (`runs/` is not committed). Nothing is committed in the fork, and nothing is posted.
+
+**The change.** `pkg/metrics/engine_series.go` +20 −10, and a new test file, `pkg/metrics/engine_series_test.go`, 467 lines.
+
+- `copyWithoutEngine` is split in two. `withoutEngine` makes the new series without the label and lets it share the parsed series' value. `copyValue` gives it a copy, with the copying code that was there. `mergeFamilyEngines` calls `copyValue` only when a second series joins a group.
+- `addSeries`, `labelKeyWithoutEngine`, the mean and `mergeEngineSeries` are unchanged byte for byte. No exported name changes: `go doc -all ./pkg/metrics` prints the same before and after.
+
+**The tests.**
+
+- The new merge is compared with verbatim copies of the two functions it replaces: on 11 bodies of edge cases, on upstream's sample with all its families, on the same made into two and four engines, and through a fuzz target with 22 seeds.
+- A test of its own checks that no parsed series is written, and that on the one-engine sample no value is copied.
+- One test counts allocations: 581 instead of 1,681 for one merge of the whole sample with one engine. With four engines the two versions differ by a few either way.
+
+**Checks.** On the tree the change was built in, and on a second export with the patch applied; go1.22.6, `darwin/arm64`.
+
+- `gofmt -l`, `go vet` and the build report nothing.
+- The tests of `pkg/metrics`, `pkg/cache` and `pkg/controller/podautoscaler` pass, plain and under `-race`. The new tests pass 30 times in a row, and 10 times under `-race`.
+- Fuzzing for 180 s, 2,692,060 executions, found no failure.
+- `golangci-lint` v2.13.1 on the whole repository, in Docker on `linux/arm64`: 0 issues. The licence check passes.
+- Deliberate bugs, each applied alone: 21 of 23 fail the tests. The two that pass take the mean of a group of one, which divides by 1 and writes the same number back.
+- A second comparison does without the tests' reference. The whole fetch ran on both trees for 1,526 pages: upstream's sample, the page captured from vLLM 0.34, both made into 2 to 8 engines, and 1,500 random pages. What it returns is the same byte for byte. Of three deliberate bugs, two changed its output and the third ended it with a nil pointer.
+- Merging the 22 families that the gateway reads takes 175 allocations instead of 948, 773 fewer. Section 5.22 had 773 from counting by hand.
+
+**Found on the way.**
+
+- The first lint run hit the 5 minutes of upstream's `.golangci.yml` and ended with exit status 4, after it had printed "0 issues.". It does not count; the later runs had `--timeout 30m` and ended with 0.
+- The first check on the second export had tested the unpatched code. `git apply` in a folder inside this repository skipped every file and returned 0. It was redone with a repository of its own there.
+- The first version of the tests let two bugs pass that can change a result or undo the change: labels in another order, and histograms copied at the first series again. Both are caught now.
+- A check that compared every pointer of the parsed series was replaced. It made the test file 36 lines longer, and it missed a merge that builds its result in the parsed slice.
+
+**Not verified.**
+
+- Nothing ran on `linux/amd64`. No benchmark beyond a smoke, and no live-cluster run (P2-B and P2-C).
+- `addSeries` and `labelKeyWithoutEngine` are on both sides of the tests' comparison, so a mistake in them would not show there. They did not change.
+- Few of the fuzz target's bodies parse, about 14 % when it was counted. Several engines and missing `_sum` lines rest on the seeds and on the random pages.
+
+**Next.** The change is read line by line and committed in the fork; then the numbers (P2-B), the trial of a two-engine pod and the live-cluster evidence (P2-C).
+
 ## 2026-12-15 — #3818: the second change taken up; its design chosen
 
 `docs/design.md`, section 5.22. All of it is by reading: nothing is built and nothing ran.
