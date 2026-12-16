@@ -2820,7 +2820,7 @@ Recommendation: (a). Chosen on 2026-12-10: (a). The draft goes to `docs/blog.md`
 
 ### 5.22 The second pull request for #3818: the one-engine merge without the copy
 
-Status: **confirmed on 2026-12-15: P2-A (a), P2-B (a), and P2-C (b), or (a) if its trial fails. The change and its tests are built on an export of `b443880f` and checked there (`WORKLOG.md`, 2026-12-15; "As built" below). They are one commit in the fork, `018cc673`, on `b443880f`, pushed to the fork. P2-B ran and its result is placed (`results/scrape/pr2/`, under P2-B below). Nothing ran on a cluster.** Change 2 of the four agreed on vllm-project/aibrix#3818, prepared by the steps of section 5.19. This section holds its options, P2-A to P2-C, what its tests compare, and the particulars of its base and branch.
+Status: **confirmed on 2026-12-15: P2-A (a), P2-B (a), and P2-C (b), or (a) if its trial fails. The change and its tests are built on an export of `b443880f` and checked there (`WORKLOG.md`, 2026-12-15; "As built" below). They are one commit in the fork, `018cc673`, on `b443880f`, pushed to the fork. P2-B ran and its result is placed (`results/scrape/pr2/`, under P2-B below). The trial of P2-C passed, so the cluster evidence runs as (b); it has not run yet.** Change 2 of the four agreed on vllm-project/aibrix#3818, prepared by the steps of section 5.19. This section holds its options, P2-A to P2-C, what its tests compare, and the particulars of its base and branch.
 
 **What was read first.** On 2026-12-15, by reading only: upstream through `gh api` at main `b443880f`, 34 commits after `5303a54b`; the parser of `prometheus/common` v0.55.0 (`expfmt/text_parse.go`); vLLM v0.34.0. Line numbers of AIBrix are those of `b443880f`.
 
@@ -2949,7 +2949,11 @@ Recommendation: (b), and (a) if the trial fails. Chosen on 2026-12-15: (b).
 - *Memory* is what may fail it. Two engines are the most the node held so far, at about 2.7 GiB each and 8.3 of 9.7 GiB in all (section 5.1). Each engine now takes 1 GiB for its KV cache (`VLLM_CPU_KVCACHE_SPACE`, `cluster/vllm/vllm.yaml`), and the 20 short requests need far less, so the trial makes that smaller.
 - *No KV events on the two-engine pod.* vLLM adds an engine's rank to the port of both event endpoints (`vllm/distributed/kv_events.py:362`, `:363`, `:572`). Here the second engine would publish on port 5558, where the first one answers replay requests (`cluster/vllm/vllm.yaml`). The check routes with `random` and reads no prefix index, so it does not need the events.
 - *Two points that the tool does not check* are read from the engine pages it stores, and are reported: in every reading the two-engine pod's page has both values of `engine`; in S1 each of its two engines has a histogram with a `_count` above 0. An S1 without the second does not count, because adding an engine that is all 0 shows little.
-- The overlay for the engines, its memory limit and its thread binding come out of the trial, and are recorded here before the session.
+- *The trial passed* on 2026-12-16, 03:01Z to 03:09Z (`WORKLOG.md`, 2026-12-15). The session uses the engines that ran in it, `cluster/vllm-dp2/`:
+  - 128 MiB of KV cache for each of the three engines, set by `--kv-cache-memory-bytes`; the two-engine pod has a memory limit of 6 GiB and one API server process;
+  - two variables without which, by reading, the second engine does not start on a node with one memory node: `CPU_VISIBLE_MEMORY_NODES=0,0` and `VLLM_CPU_OMP_THREADS_BIND=0-3|4-7` (`vllm/platforms/interface.py:318` to `:326`, `vllm/utils/ompmultiprocessing.py:155` to `:162`, `:217`);
+  - Docker's memory limit at 12 GB, which gives the node 11.6 GiB. The pods start one after the other, the two-engine pod first.
+- Both engines get requests although the 20 are sent one by one: after each choice vLLM starts at the next engine (`vllm/v1/engine/core_client.py:1873`). In the trial 8 requests went 4 and 4.
 - *The cluster* stays installed from `1d3b1b00`, and only the gateway image changes (V1-A (a)). Between that commit and `b443880f` nothing changed under `api/`. The gateway's role gained `get` on nodes (#3824); without it the gateway logs that once and goes on without the lookup (`pkg/cache/pod.go:424` to `:429`). Both images have that code.
 
 **The base, the branch and the references.** Particulars, after the pattern of P1-F.
