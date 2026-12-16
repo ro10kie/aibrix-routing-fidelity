@@ -4,6 +4,21 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-15 — #3818, second change: the pull request is open, vllm-project/aibrix#3893
+
+Opened on 2026-12-16 at 03:50Z, ready for review, from `018cc673` on `b443880f`: one commit, two files, +487 −10. The text says "Part of #3818 (change 2 of 4)" and carries the table of `results/scrape/pr2/` and that of `results/gateway-export/pr2/`. Upstream main has one commit more than the base, an end-to-end test, and none of the 71 other open pull requests changes the merge.
+
+**Read at 03:55Z.** The DCO check had passed. The Go lint and unit tests, the Go integration tests, the installation tests and the Envoy contracts were running or queued. The repository's workflow "AIBrix Bot" ended in `startup_failure`, as it did on #3828.
+
+**The automated review** made two points.
+
+- `withoutEngine` does not copy `TimestampMs` and `Summary`, which it calls a loss of data. It is none: `copyWithoutEngine` did not copy them at the base either, nothing outside tests reads `TimestampMs`, and a summary family returns before the merge (`pkg/metrics/engine_series.go:49`). Copying them would change what the merge returns.
+- The slice of labels could be made with its capacity. Counted on the code, that saves 8 allocations and 168 bytes of a scrape's 12,337 and 536 KiB, because most series keep one label. It is left out.
+
+**Records.** The README's status line and contribution table, the blog draft's state paragraph and section 5.22 of `docs/design.md` name the pull request. The README's results table has no row for this change.
+
+**Next.** The checks and the review.
+
 ## 2026-12-15 — #3818, second change: the cluster comparison passed
 
 P2-C (b) of `docs/design.md`, section 5.22, by the protocol of section 5.20: the gateway built from the base `b443880f` and the one built from the change `018cc673`, one after the other on the same engines. The result is `results/gateway-export/pr2/`.
