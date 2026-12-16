@@ -1,0 +1,7 @@
+command: uv run python -m harness.scrapeimport
+aibrix: 018cc67346b573861aedc3d65bfbb12af8f8137c, exported with git archive
+toolchain: go1.22.6
+focus: /pkg/cache\.\(\*Store\)\.worker$
+list: pkg/metrics\.(GetHistogramValue|\(\*HistogramMetricValue\)\.GetPercentile|\(\*histogramCollector\)\.Set|buildMetricLabels|DefaultMetricLabels|orderedGaugeLabelValues|mergeEngineSeries|mergeFamilyEngines|defaultIncrementCounterMetric|\(\*EngineMetricsFetcher\)\.fetchTypedMetrics)$
+cpu: pkg/metrics.(*EngineMetricsFetcher).fetchTypedMetrics, pkg/metrics.(*histogramCollector).Set, pkg/metrics.DefaultMetricLabels, pkg/metrics.GetHistogramValue, pkg/metrics.buildMetricLabels, pkg/metrics.defaultIncrementCounterMetric, pkg/metrics.mergeEngineSeries, pkg/metrics.mergeFamilyEngines, pkg/metrics.orderedGaugeLabelValues
+mem: pkg/metrics.(*EngineMetricsFetcher).fetchTypedMetrics, pkg/metrics.(*histogramCollector).Set, pkg/metrics.DefaultMetricLabels, pkg/metrics.GetHistogramValue, pkg/metrics.buildMetricLabels, pkg/metrics.defaultIncrementCounterMetric, pkg/metrics.mergeEngineSeries, pkg/metrics.mergeFamilyEngines, pkg/metrics.orderedGaugeLabelValues

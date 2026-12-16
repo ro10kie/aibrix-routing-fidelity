@@ -1,0 +1,88 @@
+File: cache-b443880f.test
+Type: cpu
+Time: Dec 16, 2026 at 1:31am (UTC)
+Duration: 90.54s, Total samples = 90.41s (99.86%)
+Showing nodes accounting for 52.53s, 58.10% of 90.41s total
+Dropped 631 nodes (cum <= 0.45s)
+Showing top 80 nodes out of 186
+      flat  flat%   sum%        cum   cum%
+         0     0%     0%     75.59s 83.61%  github.com/vllm-project/aibrix/pkg/cache.BenchmarkPodMetricsScrape
+         0     0%     0%     75.59s 83.61%  github.com/vllm-project/aibrix/pkg/cache.BenchmarkPodMetricsScrape.func2 (inline)
+         0     0%     0%     75.59s 83.61%  testing.(*B).runN
+         0     0%     0%     75.58s 83.60%  github.com/vllm-project/aibrix/pkg/cache.(*Store).worker
+         0     0%     0%     75.58s 83.60%  testing.(*B).launch
+     0.03s 0.033% 0.033%     75.51s 83.52%  github.com/vllm-project/aibrix/pkg/cache.(*Store).worker.func1
+         0     0% 0.033%     63.81s 70.58%  github.com/vllm-project/aibrix/pkg/metrics.(*EngineMetricsFetcher).FetchAllTypedMetrics (inline)
+     0.11s  0.12%  0.15%     63.81s 70.58%  github.com/vllm-project/aibrix/pkg/metrics.(*EngineMetricsFetcher).fetchTypedMetrics
+     0.01s 0.011%  0.17%     56.61s 62.61%  github.com/vllm-project/aibrix/pkg/metrics.(*EngineMetricsFetcher).fetchMetricsFromURL
+         0     0%  0.17%     53.86s 59.57%  github.com/vllm-project/aibrix/pkg/metrics.parseFamilies
+     0.26s  0.29%  0.45%     47.72s 52.78%  github.com/prometheus/common/expfmt.(*TextParser).TextToMetricFamilies
+     7.37s  8.15%  8.61%     22.55s 24.94%  runtime.mallocgc
+     0.05s 0.055%  8.66%     15.81s 17.49%  runtime.systemstack
+     0.63s   0.7%  9.36%     15.51s 17.16%  runtime.newobject (partial-inline)
+     0.50s  0.55%  9.91%     12.54s 13.87%  github.com/prometheus/common/expfmt.(*TextParser).startLabelName
+     0.43s  0.48% 10.39%     11.24s 12.43%  github.com/prometheus/common/expfmt.(*TextParser).startLabelValue
+     2.67s  2.95% 13.34%      9.70s 10.73%  runtime.scanobject
+     0.02s 0.022% 13.36%      9.64s 10.66%  github.com/vllm-project/aibrix/pkg/metrics.EmitMetricToPrometheus
+         0     0% 13.36%      9.64s 10.66%  runtime.gcBgMarkWorker
+         0     0% 13.36%      9.54s 10.55%  runtime.gcBgMarkWorker.func2
+     0.09s   0.1% 13.46%      9.54s 10.55%  runtime.gcDrain
+         0     0% 13.46%      9.50s 10.51%  runtime.gcDrainMarkWorkerFractional (inline)
+     0.32s  0.35% 13.81%      9.32s 10.31%  github.com/prometheus/common/expfmt.(*TextParser).readingValue
+     0.12s  0.13% 13.95%      7.36s  8.14%  github.com/prometheus/common/expfmt.(*TextParser).readingMetricName
+     2.13s  2.36% 16.30%      7.02s  7.76%  runtime.mapassign_faststr
+     4.11s  4.55% 20.85%      5.96s  6.59%  runtime.findObject
+     0.17s  0.19% 21.04%      5.73s  6.34%  github.com/vllm-project/aibrix/pkg/metrics.(*familyLineFilter).apply
+     1.07s  1.18% 22.22%      5.15s  5.70%  github.com/prometheus/common/expfmt.(*TextParser).readTokenAsMetricName
+     1.63s  1.80% 24.02%      5.14s  5.69%  gcWriteBarrier
+     0.22s  0.24% 24.27%      5.05s  5.59%  github.com/vllm-project/aibrix/pkg/metrics.(*familyLineFilter).keep
+     0.01s 0.011% 24.28%      4.99s  5.52%  github.com/vllm-project/aibrix/pkg/metrics.(*EngineMetricsFetcher).parseModelMetricsFromFamily
+     0.03s 0.033% 24.31%      4.92s  5.44%  github.com/vllm-project/aibrix/pkg/metrics.(*EngineMetricsFetcher).parseMetricInstance
+     0.15s  0.17% 24.48%      4.71s  5.21%  github.com/vllm-project/aibrix/pkg/metrics.GetHistogramValue
+     1.88s  2.08% 26.56%      4.61s  5.10%  github.com/prometheus/common/expfmt.(*TextParser).readTokenAsLabelValue
+     0.27s   0.3% 26.86%      4.15s  4.59%  github.com/prometheus/common/model.LabelsToSignature
+     4.01s  4.44% 31.29%      4.01s  4.44%  bufio.(*Reader).ReadByte
+     0.01s 0.011% 31.30%      3.67s  4.06%  runtime.wbBufFlush
+     0.02s 0.022% 31.32%      3.64s  4.03%  runtime.wbBufFlush.func1
+     0.92s  1.02% 32.34%      3.62s  4.00%  runtime.wbBufFlush1
+     0.51s  0.56% 32.91%      3.52s  3.89%  runtime.heapSetType
+     0.42s  0.46% 33.37%      3.47s  3.84%  runtime.slicebytetostring
+     0.07s 0.077% 33.45%      3.22s  3.56%  fmt.Sprintf
+     3.16s  3.50% 36.94%      3.16s  3.50%  runtime.nextFreeFast (inline)
+     1.53s  1.69% 38.64%      3.13s  3.46%  runtime.mapaccess1_faststr
+     3.10s  3.43% 42.06%      3.10s  3.43%  aeshashbody
+     2.48s  2.74% 44.81%         3s  3.32%  runtime.(*mspan).writeHeapBitsSmall
+     0.11s  0.12% 44.93%      2.81s  3.11%  github.com/prometheus/common/expfmt.(*TextParser).readingLabels
+     0.14s  0.15% 45.08%      2.79s  3.09%  bytes.(*Buffer).String (inline)
+     2.69s  2.98% 48.06%      2.69s  2.98%  runtime.(*mspan).base (inline)
+     0.22s  0.24% 48.30%      2.63s  2.91%  fmt.(*pp).doPrintf
+         0     0% 48.30%      2.59s  2.86%  github.com/vllm-project/aibrix/pkg/metrics.SetGaugeMetric (inline)
+     0.02s 0.022% 48.32%      2.59s  2.86%  github.com/vllm-project/aibrix/pkg/metrics.defaultSetGaugeMetric
+     0.14s  0.15% 48.48%      2.55s  2.82%  github.com/vllm-project/aibrix/pkg/metrics.buildMetricLabels
+     1.90s  2.10% 50.58%      2.49s  2.75%  bytes.(*Buffer).WriteByte
+     0.24s  0.27% 50.85%      2.48s  2.74%  runtime.growslice
+     0.71s  0.79% 51.63%      2.37s  2.62%  runtime.greyobject
+     0.13s  0.14% 51.78%      2.35s  2.60%  fmt.(*pp).printArg
+     0.16s  0.18% 51.95%      2.33s  2.58%  github.com/prometheus/common/expfmt.(*TextParser).setOrCreateCurrentMF
+     1.14s  1.26% 53.21%      2.33s  2.58%  runtime.mapaccess2_faststr
+     0.04s 0.044% 53.26%      2.28s  2.52%  github.com/prometheus/common/expfmt.parseFloat
+     0.01s 0.011% 53.27%      2.28s  2.52%  github.com/vllm-project/aibrix/pkg/metrics.mergeEngineSeries (inline)
+     0.03s 0.033% 53.30%      2.28s  2.52%  strconv.ParseFloat
+     0.51s  0.56% 53.87%      2.27s  2.51%  github.com/prometheus/common/expfmt.(*TextParser).readTokenAsLabelName
+     0.10s  0.11% 53.98%      2.25s  2.49%  strconv.parseFloatPrefix
+     0.10s  0.11% 54.09%      2.24s  2.48%  runtime.(*mcache).nextFree
+     0.02s 0.022% 54.11%      2.22s  2.46%  github.com/vllm-project/aibrix/pkg/metrics.mergeFamilyEngines
+     0.17s  0.19% 54.30%      2.15s  2.38%  strconv.atof64
+     0.13s  0.14% 54.44%         2s  2.21%  github.com/vllm-project/aibrix/pkg/metrics.(*familyLineFilter).family
+     0.11s  0.12% 54.56%         2s  2.21%  runtime.(*mcache).refill
+     0.02s 0.022% 54.58%      1.97s  2.18%  fmt.(*pp).fmtFloat
+     0.01s 0.011% 54.60%      1.96s  2.17%  github.com/vllm-project/aibrix/pkg/metrics.SetHistogramMetric
+     0.10s  0.11% 54.71%      1.95s  2.16%  fmt.(*fmt).fmtFloat
+     0.12s  0.13% 54.84%      1.95s  2.16%  runtime.gcmarknewobject
+     0.05s 0.055% 54.89%      1.92s  2.12%  github.com/vllm-project/aibrix/pkg/metrics.(*histogramCollector).Set
+     0.08s 0.088% 54.98%      1.80s  1.99%  github.com/vllm-project/aibrix/pkg/metrics.parseHistogramBuckets
+     1.05s  1.16% 56.14%      1.80s  1.99%  runtime.mapiternext
+     1.74s  1.92% 58.07%      1.74s  1.92%  runtime/internal/syscall.Syscall6
+         0     0% 58.07%      1.73s  1.91%  internal/poll.ignoringEINTRIO (inline)
+     0.02s 0.022% 58.09%      1.72s  1.90%  github.com/prometheus/common/expfmt.(*TextParser).startComment
+     0.01s 0.011% 58.10%      1.72s  1.90%  net/http.(*conn).serve
