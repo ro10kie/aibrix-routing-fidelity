@@ -40,6 +40,8 @@ PAYLOAD = "bench/testdata/metrics/payload-load.txt"
 BENCH_FILE = "pkg/cache/pod_metrics_scrape_benchmark_test.go"
 SAMPLE = "pkg/metrics/testdata/vllm_metrics.txt"
 BENCH_TEXT = b"package cache\n// fake benchmark\n"
+# The benchmark file as upstream's #3832 left it: a second benchmark added.
+BENCH_TEXT_3832 = b"package cache\n// fake benchmark\n// fake second benchmark\n"
 SAMPLE_TEXT = b"# fake sample\nvllm:num_requests_running 1\n"
 URL = "https://github.com/example/aibrix.git"
 UPSTREAM = "https://github.com/vllm-project/aibrix.git"
@@ -55,11 +57,12 @@ def sha(b):
     return hashlib.sha256(b).hexdigest()
 
 
-def runner_text(bench_sum=None, sample_sum=None):
+def runner_text(bench_sum=None, sample_sum=None, bench_sum_3832=None):
     """The real runner, with the pinned checksums of the fake upstream files.
-    Only the two checksum lines change, so the maker reads the real form."""
+    Only the three checksum lines change, so the maker reads the real form."""
     text = RUNNER.read_text()
     for name, value in (("BENCH_FILE_SHA256", bench_sum or sha(BENCH_TEXT)),
+                        ("BENCH_FILE_SHA256_3832", bench_sum_3832 or sha(BENCH_TEXT_3832)),
                         ("SAMPLE_SHA256", sample_sum or sha(SAMPLE_TEXT))):
         text, n = re.subn(rf"^{name}=[0-9a-f]{{64}}$", f"{name}={value}", text, flags=re.M)
         assert n == 1, name
@@ -393,8 +396,53 @@ def test_pr_refuses_a_commit_whose_pinned_file_differs(repo, env, tmp_path, role
     res = make(repo, "pr", "pr1", c1, c2, URL, AIBRIX_REPO=str(r))
     assert res.returncode == 2
     c = c1 if role == "base" else c2
-    assert (f"the {role} {c[:8]} changes upstream's {kind} {path}: its sha256 is not the one "
+    assert (f"the {role} {c[:8]} changes upstream's {kind} {path}: its sha256 is not one that "
             "bench/run-scrape-bench.sh pins") in res.stderr
+    assert no_bundle(repo)
+
+
+def test_pr_refuses_a_pinned_path_that_is_not_a_file(repo, env, tmp_path):
+    """A tree where the benchmark file should be: refused with exit 2 and the
+    maker's own message, not git's."""
+    r = tmp_path / "aibrix2"
+    r.mkdir()
+    git(r, "-c", "init.defaultBranch=main", "init", "-q", env=env)
+    c1 = commit_files(r, {BENCH_FILE + "/inner": "x\n", SAMPLE: SAMPLE_TEXT}, "one", env)
+    c2 = commit_files(r, {"x": "y\n"}, "two", env)
+    res = make(repo, "pr", "pr1", c1, c2, URL, AIBRIX_REPO=str(r))
+    assert res.returncode == 2, res.stderr
+    assert f"the base {c1[:8]} changes upstream's benchmark file {BENCH_FILE}" in res.stderr
+    assert no_bundle(repo)
+
+
+def fork_with_bench_texts(tmp_path, env, base_text, head_text):
+    """A fresh fork stand-in whose base and head hold the given benchmark
+    files and upstream's sample. Returns (path, base, head)."""
+    r = tmp_path / "aibrix-bench"
+    r.mkdir()
+    git(r, "-c", "init.defaultBranch=main", "init", "-q", env=env)
+    base = commit_files(r, {BENCH_FILE: base_text, SAMPLE: SAMPLE_TEXT}, "base", env)
+    head = commit_files(r, {BENCH_FILE: head_text, "x": "y\n"}, "head", env)
+    return r, base, head
+
+
+@pytest.mark.parametrize("text", [BENCH_TEXT, BENCH_TEXT_3832], ids=["pin", "3832"])
+def test_pr_accepts_either_pinned_benchmark_file_at_both_commits(repo, env, tmp_path, text):
+    r, base, head = fork_with_bench_texts(tmp_path, env, text, text)
+    res = make(repo, "pr", "pr1", base, head, URL, AIBRIX_REPO=str(r))
+    assert res.returncode == 0, res.stderr
+    assert (repo[0] / BUNDLE_OUT).exists()
+
+
+@pytest.mark.parametrize("base_text,head_text", [(BENCH_TEXT, BENCH_TEXT_3832), (BENCH_TEXT_3832, BENCH_TEXT)],
+                         ids=["pin-3832", "3832-pin"])
+def test_pr_refuses_a_base_and_head_with_different_pinned_benchmark_files(repo, env, tmp_path,
+                                                                         base_text, head_text):
+    r, base, head = fork_with_bench_texts(tmp_path, env, base_text, head_text)
+    res = make(repo, "pr", "pr1", base, head, URL, AIBRIX_REPO=str(r))
+    assert res.returncode == 2
+    assert (f"the base {base[:8]} and the head {head[:8]} have different pinned forms of upstream's "
+            f"benchmark file {BENCH_FILE}: the runner needs the same one at both") in res.stderr
     assert no_bundle(repo)
 
 
@@ -419,7 +467,7 @@ def test_pr_reads_the_checksums_from_the_committed_runner(repo, fork):
     assert f"the base {base[:8]} changes upstream's benchmark file" in res.stderr
     # The maker holds no copy of the hex itself.
     text = MAKER.read_text()
-    for name in ("BENCH_FILE_SHA256", "SAMPLE_SHA256"):
+    for name in ("BENCH_FILE_SHA256", "BENCH_FILE_SHA256_3832", "SAMPLE_SHA256"):
         value = re.search(rf"^{name}=([0-9a-f]{{64}})$", RUNNER.read_text(), re.M).group(1)
         assert value not in text
 
@@ -438,6 +486,12 @@ def test_pr_refuses_a_runner_without_a_single_pinned_line(repo, fork):
     res = make(repo, "pr", "pr1", base, head, URL)
     assert res.returncode == 2
     assert "no single BENCH_FILE= line" in res.stderr
+    bad = text.replace("BENCH_FILE_SHA256_3832=", "BENCH_FILE_SHA256_3832=X", 1)
+    (r / "bench/run-scrape-bench.sh").write_text(bad)
+    git(r, "commit", "-q", "-a", "-m", "bad form", env=env)
+    res = make(repo, "pr", "pr1", base, head, URL)
+    assert res.returncode == 2
+    assert "no single BENCH_FILE_SHA256_3832= line in the expected form" in res.stderr
 
 
 def snapshot(path):

@@ -10,7 +10,8 @@ pull-request bundle, and bench/run-scrape-bench.sh labelling the two commits.
   tests do not depend on bench/make-scrape-bundle.sh's `pr` mode.
 - run-scrape-bench.sh runs to its end against stand-ins on PATH (uname, go,
   git, sha256sum, date) and a stand-in common.sh. Its outputs are then
-  compared with and without M1_ROLES.
+  compared with and without M1_ROLES. Its check of upstream's benchmark file
+  runs against a sha256sum that answers per commit.
 """
 
 import hashlib
@@ -705,3 +706,76 @@ def test_the_runner_refuses_bad_roles_and_repeated_commits_before_any_work(stand
     assert res.returncode == 2, res.stderr
     assert message in res.stderr
     assert not (stand_ins / "out").exists() and not (stand_ins / "work-out").exists()
+
+
+# The benchmark file's two pinned forms (docs/design.md 5.22, P2-B): either
+# is accepted, but every commit of a run must have the same one.
+
+def answer_bench_sums(base: Path, pin_sum: str, main_sum: str):
+    """sha256sum answers pin_sum for PIN's benchmark file and main_sum for
+    MAIN's (the runner exports commit c to $WORK/src/<c[:8]>)."""
+    real = shutil.which("sha256sum")
+    bench = runner_value("BENCH_FILE")
+    (base / "stub" / "sha256sum").write_text(
+        "#!/bin/bash\n"
+        'case "$1" in\n'
+        f'  */src/{PIN[:8]}/{bench}) echo "{pin_sum}  $1" ;;\n'
+        f'  */src/{MAIN[:8]}/{bench}) echo "{main_sum}  $1" ;;\n'
+        f'  */{runner_value("SAMPLE")}) echo "{runner_value("SAMPLE_SHA256")}  $1" ;;\n'
+        f'  *) exec "{real}" "$@" ;;\n'
+        'esac\n')
+
+
+@pytest.mark.parametrize("name", ["BENCH_FILE_SHA256", "BENCH_FILE_SHA256_3832"])
+def test_the_runner_accepts_either_benchmark_file_at_every_commit(stand_ins, name):
+    answer_bench_sums(stand_ins, runner_value(name), runner_value(name))
+    res = run_m1(stand_ins, "out")
+    assert res.returncode == 0, res.stderr
+    # Nothing else changes: meta.txt is today's.
+    out = stand_ins / "out"
+    assert (out / f"m1-{PIN[:8]}/meta.txt").read_text() == expected_meta(PIN, MAIN)
+    assert (out / f"m1-{MAIN[:8]}/meta.txt").read_text() == expected_meta(MAIN, PIN)
+
+
+@pytest.mark.parametrize("first,second", [("BENCH_FILE_SHA256", "BENCH_FILE_SHA256_3832"),
+                                          ("BENCH_FILE_SHA256_3832", "BENCH_FILE_SHA256")])
+def test_the_runner_refuses_commits_with_different_benchmark_files_before_any_build(stand_ins, first, second):
+    answer_bench_sums(stand_ins, runner_value(first), runner_value(second))
+    res = run_m1(stand_ins, "out")
+    assert res.returncode == 2, res.stderr
+    assert (f"run-scrape-bench: upstream's benchmark file at {MAIN[:8]} is not the one at {PIN[:8]}; "
+            "every commit of a run must have the same one") in res.stderr
+    assert "building" not in res.stderr
+    assert not any((stand_ins / "work-out" / "bin").iterdir())
+
+
+@pytest.mark.parametrize("which", ["first", "second"])
+def test_the_runner_refuses_an_unknown_benchmark_file_before_any_build(stand_ins, which):
+    known = runner_value("BENCH_FILE_SHA256")
+    if which == "first":
+        answer_bench_sums(stand_ins, "0" * 64, known)
+    else:
+        answer_bench_sums(stand_ins, known, "0" * 64)
+    res = run_m1(stand_ins, "out")
+    assert res.returncode == 2, res.stderr
+    c = PIN if which == "first" else MAIN
+    assert f"run-scrape-bench: upstream's benchmark changed at {c[:8]} ({runner_value('BENCH_FILE')})" in res.stderr
+    assert "building" not in res.stderr
+    assert not any((stand_ins / "work-out" / "bin").iterdir())
+
+
+def test_the_runner_refuses_a_commit_without_the_benchmark_file(stand_ins):
+    """sha256sum fails on the missing file; the runner refuses with exit 2, as
+    before, not with the failed command's status."""
+    (stand_ins / "tree" / runner_value("BENCH_FILE")).unlink()
+    real = shutil.which("sha256sum")
+    (stand_ins / "stub" / "sha256sum").write_text(
+        "#!/bin/bash\n"
+        'case "$1" in\n'
+        f'  */{runner_value("SAMPLE")}) echo "{runner_value("SAMPLE_SHA256")}  $1" ;;\n'
+        f'  *) exec "{real}" "$@" ;;\n'
+        'esac\n')
+    res = run_m1(stand_ins, "out")
+    assert res.returncode == 2, res.stderr
+    assert f"run-scrape-bench: upstream's benchmark changed at {PIN[:8]} ({runner_value('BENCH_FILE')})" in res.stderr
+    assert "building" not in res.stderr

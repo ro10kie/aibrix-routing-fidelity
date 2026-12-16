@@ -7,9 +7,10 @@
 # what this script writes.
 #
 # - Exports each commit from AIBRIX with `git archive`.
-# - Checks that upstream's benchmark file is the one the protocol was written
-#   for, and the payload: upstream's sample, or with PAYLOAD a captured payload
-#   copied over the sample (the benchmark reads only that file).
+# - Checks that upstream's benchmark file is one of the two the protocol
+#   accepts, the same one at every commit, and the payload: upstream's
+#   sample, or with PAYLOAD a captured payload copied over the sample (the
+#   benchmark reads only that file).
 # - Builds the pkg/cache test binary of each commit with go1.22.6 and -trimpath.
 # - Calls the bootstrap's identity check on the binaries, the payloads and the
 #   machine files, before any timed work.
@@ -77,11 +78,17 @@
 set -euo pipefail
 
 # Fixed by the protocol. The checksums were taken at the pin (1d3b1b00) and at
-# main (20865462), where both files are the same.
+# main (20865462), where both files are the same. Upstream's #3832 (fdc7b0eb)
+# later added BenchmarkUpdatePodMetricsSaturated and an import of fmt to the
+# benchmark file and left BenchmarkPodMetricsScrape, the one measured, as it
+# was: BENCH_FILE_SHA256_3832 was taken at fdc7b0eb, where the sample is still
+# the same. Either is accepted, but every commit of a run must have the same
+# one (docs/design.md 5.22, P2-B).
 SAMPLE=pkg/metrics/testdata/vllm_metrics.txt
 SAMPLE_SHA256=b6120c7923c6d6cba6116b0c49f2bd28e42812e3a5fc44ce3e352a28c2baf9d5
 BENCH_FILE=pkg/cache/pod_metrics_scrape_benchmark_test.go
 BENCH_FILE_SHA256=b924210bec6a47e44374a928f2cc2441a244b8d918ffcf5dc12a37bc742e47c3
+BENCH_FILE_SHA256_3832=d44e8daef9c7d307fade625572f5a4cd73e4d22bce4dbc0443cad223246b47bc
 BENCH='^BenchmarkPodMetricsScrape$'
 # The worker's own goroutine; the same literal as FOCUS in harness/scrapebench.py.
 FOCUS='/pkg/cache\.\(\*Store\)\.worker$'
@@ -237,8 +244,13 @@ for c in "${COMMIT_LIST[@]}"; do
   src="$(src_of "$c")"
   mkdir "$src"
   git -C "$AIBRIX" archive "$c" | tar -x -C "$src"
-  [ "$(sha256 "$src/$BENCH_FILE")" = "$BENCH_FILE_SHA256" ] \
+  # A missing file gives an empty sum, which the check below refuses.
+  bench_sum="$(sha256 "$src/$BENCH_FILE" || true)"
+  [ "$bench_sum" = "$BENCH_FILE_SHA256" ] || [ "$bench_sum" = "$BENCH_FILE_SHA256_3832" ] \
     || fail 2 "upstream's benchmark changed at ${c:0:8} ($BENCH_FILE)"
+  [ "$c" != "${COMMIT_LIST[0]}" ] || FIRST_BENCH_SUM="$bench_sum"
+  [ "$bench_sum" = "$FIRST_BENCH_SUM" ] \
+    || fail 2 "upstream's benchmark file at ${c:0:8} is not the one at ${COMMIT_LIST[0]:0:8}; every commit of a run must have the same one ($BENCH_FILE)"
   if [ -n "$PAYLOAD" ]; then
     cp "$PAYLOAD" "$src/$SAMPLE"
   else

@@ -23,9 +23,9 @@
 #   refs/pull/<N>/head in upstream, for a draft), else by its hash. Before it
 #   writes anything, the maker checks, read-only, in the fork clone
 #   (AIBRIX_REPO) that both commits exist there (the import exports them
-#   from there) and that upstream's benchmark file and sample are at both the
-#   ones bench/run-scrape-bench.sh pins (else the paid run would stop at the
-#   runner's input check).
+#   from there) and that upstream's benchmark file and sample have, at both,
+#   checksums that bench/run-scrape-bench.sh pins, the benchmark file's the
+#   same at both (else the paid run would stop at the runner's input check).
 # - A session bundle holds several measurement steps, which the machine runs
 #   one after another in one start (bench/vm/bootstrap.sh session). Its steps,
 #   in order (the default; --steps picks some of them):
@@ -338,9 +338,10 @@ if [ "$M" = m3 ]; then
 fi
 
 # A pull request: both commits must be in the fork clone, and upstream's
-# benchmark file and sample at both must have the checksums that the bundled
-# runner pins (read from it at HEAD, so the two cannot drift apart). Only
-# git cat-file there: the clone is read-only to this script.
+# benchmark file and sample at both must have checksums that the bundled
+# runner pins (read from it at HEAD, so the two cannot drift apart), the
+# benchmark file's the same at both. Only git cat-file there: the clone is
+# read-only to this script.
 if [ -n "$PR_NAME" ]; then
   AIBRIX_REPO="${AIBRIX_REPO:-../aibrix}"
   [ -d "$AIBRIX_REPO" ] || { echo "$AIBRIX_REPO (AIBRIX_REPO) is not a directory: the fork clone is needed" >&2; exit 2; }
@@ -359,6 +360,7 @@ if [ -n "$PR_NAME" ]; then
   BENCH_PATH="$(pinned BENCH_FILE '[A-Za-z0-9._/-]+')"
   SAMPLE_PATH="$(pinned SAMPLE '[A-Za-z0-9._/-]+')"
   BENCH_SUM="$(pinned BENCH_FILE_SHA256 '[0-9a-f]{64}')"
+  BENCH_SUM_3832="$(pinned BENCH_FILE_SHA256_3832 '[0-9a-f]{64}')"
   SAMPLE_SUM="$(pinned SAMPLE_SHA256 '[0-9a-f]{64}')"
   for role in base head; do
     if [ "$role" = base ]; then c="$PR_BASE"; else c="$PR_HEAD"; fi
@@ -371,14 +373,24 @@ if [ -n "$PR_NAME" ]; then
       exit 2
     fi
     for kind in "benchmark file" sample; do
-      if [ "$kind" = sample ]; then f="$SAMPLE_PATH" want="$SAMPLE_SUM"; else f="$BENCH_PATH" want="$BENCH_SUM"; fi
+      if [ "$kind" = sample ]; then f="$SAMPLE_PATH" want="$SAMPLE_SUM"; else f="$BENCH_PATH" want="$BENCH_SUM $BENCH_SUM_3832"; fi
       if ! git -C "$AIBRIX_REPO" cat-file -e "$c:$f" 2> /dev/null; then
         echo "the $role ${c:0:8} has no upstream $kind $f: the runner would stop at its input check" >&2
         exit 2
       fi
-      if [ "$(git -C "$AIBRIX_REPO" cat-file blob "$c:$f" | sha256_stdin)" != "$want" ]; then
-        echo "the $role ${c:0:8} changes upstream's $kind $f: its sha256 is not the one bench/run-scrape-bench.sh pins, so the runner would stop at its input check" >&2
+      # A path that is not a blob gives the sum of nothing, which no pin matches.
+      got="$(git -C "$AIBRIX_REPO" cat-file blob "$c:$f" 2> /dev/null | sha256_stdin || true)"
+      if [[ " $want " != *" $got "* ]]; then
+        echo "the $role ${c:0:8} changes upstream's $kind $f: its sha256 is not one that bench/run-scrape-bench.sh pins, so the runner would stop at its input check" >&2
         exit 2
+      fi
+      if [ "$kind" = "benchmark file" ]; then
+        if [ "$role" = base ]; then
+          BASE_BENCH_SUM="$got"
+        elif [ "$got" != "$BASE_BENCH_SUM" ]; then
+          echo "the base ${PR_BASE:0:8} and the head ${c:0:8} have different pinned forms of upstream's $kind $f: the runner needs the same one at both, so it would stop at its input check" >&2
+          exit 2
+        fi
       fi
     done
   done
