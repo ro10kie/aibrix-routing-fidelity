@@ -1,0 +1,65 @@
+# The engines of cluster/vllm as one pod with one engine beside one pod with two
+# engines (--data-parallel-size=2), for the live-cluster evidence of
+# docs/design.md, section 5.22, P2-C (b).
+#
+# Differences from ../vllm:
+# - vllm-smollm2 (the one-engine pod): replicas 2 -> 1, and its KV cache from
+#   1 GiB (VLLM_CPU_KVCACHE_SPACE=1) to 128 MiB (--kv-cache-memory-bytes), to
+#   save memory. The variable is removed, not set to 0: when it is present and
+#   not empty it overwrites the flag (vllm/platforms/cpu.py:339-343, v0.34.0).
+# - vllm-smollm2-dp2 (vllm-dp2.yaml): one pod with two engines, no KV events.
+# The Service is unchanged and sends to both pods; nothing here goes through it.
+#
+# Memory, in the trial of 2026-12-16 on a node of 11.6 GiB (Docker's limit at
+# 12 GB): the two-engine pod held 4.1 GiB of anonymous memory and the one-engine
+# pod 2.2 GiB, and the node used at most 8.7 GiB.
+#
+# The selector of vllm-smollm2 (app=vllm-smollm2) matches the two-engine pod as
+# well. That does no harm: a Deployment counts only the pods of its own
+# ReplicaSets.
+#
+# Start the pods one after the other, so that their startup peaks do not meet,
+# the two-engine pod first:
+#   kubectl --context kind-aibrix-rf -n default scale deployment/vllm-smollm2 --replicas=0
+#   kubectl --context kind-aibrix-rf -n default wait --for=delete pod -l 'app=vllm-smollm2,vllm-variant!=dp2' --timeout=5m
+#   kubectl --context kind-aibrix-rf apply -k cluster/vllm-dp2 -l vllm-variant=dp2
+#   kubectl --context kind-aibrix-rf -n default rollout status deployment/vllm-smollm2-dp2 --timeout=20m
+#   kubectl --context kind-aibrix-rf apply -k cluster/vllm-dp2 -l 'vllm-variant!=dp2'
+#   kubectl --context kind-aibrix-rf -n default rollout status deployment/vllm-smollm2 --timeout=20m
+#
+# While this is applied, every tool that selects app=vllm-smollm2 sees both
+# pods, and the two-engine pod has no KV events. Go back before any other
+# experiment:
+#   kubectl --context kind-aibrix-rf -n default delete deployment/vllm-smollm2-dp2
+#   kubectl --context kind-aibrix-rf -n default wait --for=delete pod -l vllm-variant=dp2 --timeout=5m
+#   kubectl --context kind-aibrix-rf apply -f cluster/vllm/vllm.yaml
+#   kubectl --context kind-aibrix-rf -n default rollout status deployment/vllm-smollm2 --timeout=20m
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../vllm
+  - vllm-dp2.yaml
+
+patches:
+  - target:
+      kind: Deployment
+      name: vllm-smollm2
+    patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 1
+  # The one-engine pod's KV cache. The test stops the build if the base's env
+  # changes order.
+  - target:
+      kind: Deployment
+      name: vllm-smollm2
+    patch: |-
+      - op: test
+        path: /spec/template/spec/containers/0/env/1/name
+        value: VLLM_CPU_KVCACHE_SPACE
+      - op: remove
+        path: /spec/template/spec/containers/0/env/1
+      - op: add
+        path: /spec/template/spec/containers/0/args/-
+        value: --kv-cache-memory-bytes=134217728

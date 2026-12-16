@@ -1,0 +1,112 @@
+# One vLLM pod with two engines, applied through kustomization.yaml beside the
+# one-engine pod. It is the Deployment of cluster/vllm/vllm.yaml with these
+# differences (vLLM's files and lines at v0.34.0):
+#
+# - Its name, replicas 1, and the pod label vllm-variant: dp2. The pod keeps
+#   app=vllm-smollm2, by which harness/gatewayexport.py finds the engine pods,
+#   and the model.aibrix.ai labels that the gateway reads.
+# - The Deployment itself has no model.aibrix.ai labels: AIBrix makes and
+#   deletes the model's HTTPRoute by a Deployment's labels
+#   (pkg/controller/modelrouter/modelrouter_controller.go:234-236 at
+#   1d3b1b005a06), and that route stays with vllm-smollm2.
+# - No KV events: not the flag, not the two ports, not the label. vLLM adds an
+#   engine's rank to the port of both endpoints
+#   (vllm/distributed/kv_events.py:362-365, :572), so engine 1 would publish on
+#   5558, where engine 0 answers replay requests.
+# - --data-parallel-size=2, and --api-server-count=1. The count follows the
+#   number of engines otherwise (vllm/entrypoints/cli/serve.py:125).
+# - 128 MiB of KV cache per engine, and two variables that let both engines use
+#   the one memory node; see the comments there.
+# - CPU and memory for two engines.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vllm-smollm2-dp2
+  namespace: default
+  labels:
+    vllm-variant: dp2
+spec:
+  replicas: 1
+  # Recreate, as the base: a second copy of this pod does not fit in memory.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: vllm-smollm2
+      vllm-variant: dp2
+  template:
+    metadata:
+      labels:
+        app: vllm-smollm2
+        vllm-variant: dp2
+        model.aibrix.ai/name: smollm2-135m
+        model.aibrix.ai/port: "8000"
+        model.aibrix.ai/engine: vllm
+    spec:
+      containers:
+        - name: vllm
+          image: vllm/vllm-openai-cpu:v0.34.0-arm64
+          imagePullPolicy: IfNotPresent
+          args:
+            - HuggingFaceTB/SmolLM2-135M-Instruct
+            - --served-model-name=smollm2-135m
+            - --port=8000
+            - --max-model-len=2048
+            # No torch.compile: it raised peak memory past the limit at startup.
+            - --compilation-config={"mode":0}
+            # Per-request prefix-cache hits in the response, as in the base.
+            - --enable-prompt-tokens-details
+            - --data-parallel-size=2
+            - --api-server-count=1
+            # 128 MiB of KV cache per engine. A block of 128 tokens takes 2,949,120
+            # bytes: 30 layers, 3 KV heads, head size 64, K and V, 2 bytes each. So
+            # this is 45 blocks; vLLM needs 17 to start, one request of
+            # --max-model-len and a spare block.
+            - --kv-cache-memory-bytes=134217728
+          env:
+            - name: HF_HOME
+              value: /hf-cache
+            # On CPU, vLLM gives each engine the memory node of its own index
+            # (vllm/platforms/interface.py:318-326), and this node has only node
+            # 0. The list maps both engines to node 0, and each engine gets its
+            # own CPUs (vllm/utils/ompmultiprocessing.py:155-162). By reading, the
+            # second engine does not start without the two (:217-224).
+            - name: CPU_VISIBLE_MEMORY_NODES
+              value: "0,0"
+            - name: VLLM_CPU_OMP_THREADS_BIND
+              value: "0-3|4-7"
+          ports:
+            - name: http
+              containerPort: 8000
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            periodSeconds: 5
+            failureThreshold: 3
+          startupProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            periodSeconds: 10
+            failureThreshold: 90
+          resources:
+            requests:
+              cpu: "4"
+              memory: 4608Mi
+            limits:
+              memory: 6Gi
+          volumeMounts:
+            - name: hf-cache
+              mountPath: /hf-cache
+            - name: shm
+              mountPath: /dev/shm
+      volumes:
+        - name: hf-cache
+          hostPath:
+            path: /var/lib/hf-cache
+            type: DirectoryOrCreate
+        - name: shm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Gi
