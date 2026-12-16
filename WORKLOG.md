@@ -4,6 +4,18 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-16 — #3893 merged
+
+Read on 2026-12-16T14:07Z through `gh api`.
+
+- **The review** of `018cc673` came at 05:07Z. It found the change correct, and it agreed that leaving out `TimestampMs` and `Summary` is no regression. Its one suggestion: say in the doc comment of `mergeEngineSeries` or `mergeFamilyEngines` that merged series may share values with the parsed ones, so that no later caller writes into them.
+- **The second commit,** `299e046c`, adds that sentence to `mergeEngineSeries`: two comment lines, no code. The benchmark and the cluster comparison were not repeated. They stand for `018cc673`, and the pull request's text says so.
+- **One writer more than the review names.** It calls `addSeries` the only writer into a merged series. The mean of a gauge is written there too (`pkg/metrics/engine_series.go:88` at `018cc673`), only for a group of more than one engine and therefore after `copyValue`. In the other files of `pkg/metrics` nothing writes into a parsed or merged value: `sglang_series.go` builds new ones, and the rest only reads.
+- **The merge.** Approved and merged at 06:04Z, by squash, as `41c10195` on upstream main: two files, +489 −10, the same blobs as at `299e046c`. Its message is a shortened form of the pushed one.
+- **The checks** at `299e046c`: DCO, the Go lint and unit tests, the Go integration tests, the Helm installation smoke, the installation end-to-end tests and the Envoy contracts passed. The Docker image build was skipped, and "AIBrix Bot" ended in `startup_failure` again.
+- #3818 stays open for its third and fourth changes, which are not started. The third waits for #3653, which is still open.
+- **Records.** The README's status line and contribution table, the blog draft's state paragraph and sections 5.19 and 5.22 of `docs/design.md` now say merged. The README's results table has no row for this change.
+
 ## 2026-12-15 — #3818, second change: the pull request is open, vllm-project/aibrix#3893
 
 Opened on 2026-12-16 at 03:50Z, ready for review, from `018cc673` on `b443880f`: one commit, two files, +487 −10. The text says "Part of #3818 (change 2 of 4)" and carries the table of `results/scrape/pr2/` and that of `results/gateway-export/pr2/`. Upstream main has one commit more than the base, an end-to-end test, and none of the 71 other open pull requests changes the merge.

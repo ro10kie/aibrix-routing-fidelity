@@ -2333,6 +2333,8 @@ Each pull request refers to the issue as "Part of #3818". A closing keyword in t
 
 *Amended on 2026-12-15:* the first is merged and the second is taken up; its options are in section 5.22. The third still waits for #3653, which is open.
 
+*Amended on 2026-12-16:* the second is merged too, as #3893. The third and the fourth are not started, and #3653 is still open.
+
 **How each pull request is prepared.** One at a time, in the order above.
 
 1. The options for the change are written here, and one of each is chosen.
@@ -2820,7 +2822,7 @@ Recommendation: (a). Chosen on 2026-12-10: (a). The draft goes to `docs/blog.md`
 
 ### 5.22 The second pull request for #3818: the one-engine merge without the copy
 
-Status: **confirmed on 2026-12-15: P2-A (a), P2-B (a), and P2-C (b), or (a) if its trial fails. The change and its tests are built on an export of `b443880f` and checked there (`WORKLOG.md`, 2026-12-15; "As built" below). They are one commit in the fork, `018cc673`, on `b443880f`, pushed to the fork. P2-B ran and its result is placed (`results/scrape/pr2/`, under P2-B below). P2-C ran as (b) and passed: both states valid, no difference (`results/gateway-export/pr2/`, under P2-C below). The pull request is open since 2026-12-16, 03:50Z, as vllm-project/aibrix#3893, at the head `018cc673`, ready for review.** Change 2 of the four agreed on vllm-project/aibrix#3818, prepared by the steps of section 5.19. This section holds its options, P2-A to P2-C, what its tests compare, and the particulars of its base and branch.
+Status: **confirmed on 2026-12-15: P2-A (a), P2-B (a), and P2-C (b), or (a) if its trial fails. The change and its tests are built on an export of `b443880f` and checked there (`WORKLOG.md`, 2026-12-15; "As built" below). They are one commit in the fork, `018cc673`, on `b443880f`, pushed to the fork. P2-B ran and its result is placed (`results/scrape/pr2/`, under P2-B below). P2-C ran as (b) and passed: both states valid, no difference (`results/gateway-export/pr2/`, under P2-C below). The pull request was opened on 2026-12-16 at 03:50Z as vllm-project/aibrix#3893, at the head `018cc673`. A second commit, `299e046c`, added a sentence to a doc comment, and it was merged the same day at 06:04Z as `41c10195` ("As merged" below).** Change 2 of the four agreed on vllm-project/aibrix#3818, prepared by the steps of section 5.19. This section holds its options, P2-A to P2-C, what its tests compare, and the particulars of its base and branch.
 
 **What was read first.** On 2026-12-15, by reading only: upstream through `gh api` at main `b443880f`, 34 commits after `5303a54b`; the parser of `prometheus/common` v0.55.0 (`expfmt/text_parse.go`); vLLM v0.34.0. Line numbers of AIBrix are those of `b443880f`.
 
@@ -2968,6 +2970,8 @@ Recommendation: (b), and (a) if the trial fails. Chosen on 2026-12-15: (b).
 - *Title prefix.* `[Misc]`, as #3828. The text says "Part of #3818", change 2 of 4, and names the controller manager and the pod autoscaler beside the gateway.
 
 **Steps.** Those of section 5.19: the change and its tests on an export of the base; the review line by line; the commit in the fork; P2-B; the trial and P2-C; the text. Each run starts on its own go-ahead.
+
+*As merged on 2026-12-16* (`WORKLOG.md`, 2026-12-16). The review found the change correct and suggested one sentence: merged series may share values with the parsed ones, so callers must not write into them. `299e046c` adds it to the doc comment of `mergeEngineSeries`, two lines and no code, so P2-B and P2-C were not repeated and stand for `018cc673`. The pull request was approved and merged at 06:04Z, by squash, as `41c10195` on upstream main: two files, +489 −10.
 
 **Not covered.**
 
