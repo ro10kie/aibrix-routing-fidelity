@@ -4,6 +4,19 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-15 — #3818, second change: committed in the fork; the measuring scripts take the newer benchmark file
+
+**The commit.** `018cc673`, one signed-off commit on `b443880f`, pushed to the fork. Its two files are byte for byte those of the checked patch (entry below): +487 −10. Upstream main has one commit more since then, `cd2721a6`, which changes an end-to-end test only.
+
+**The scripts.** `bench/run-scrape-bench.sh` and `bench/make-scrape-bundle.sh` stopped on this base, because they pin the checksum of upstream's benchmark file and upstream's #3832 (`fdc7b0eb`) added a second benchmark to it.
+
+- They take either version of the file now, and every commit of one run must have the same version. The older checksum stays, because the README's commands for the first change's numbers need it.
+- `BenchmarkPodMetricsScrape`, the benchmark that is run, has the same text at `5303a54b` and at `018cc673`. The sample it reads is the same file at both.
+- Two trial runs of a few seconds on the laptop finished, one at `5303a54b` and `f93b2311`, one at `b443880f` and `fdc7b0eb`. Their numbers are not results. With one commit of each version the runner stops before it builds anything.
+- 1,473 tests pass and 1 is skipped, which needs Linux.
+
+**Next.** The numbers (P2-B): `b443880f` against `018cc673` on the rented machine, as the run `pr2`.
+
 ## 2026-12-15 — #3818, second change: built on an export and checked
 
 The second change, the one-engine merge without the copy (`docs/design.md`, section 5.22), is built with its tests on an export of upstream main `b443880f`. It exists as a patch outside the fork: `runs/pr3818-2/pr2.patch`, 545 lines, sha256 `71e1cd0f472cd62027a760e8d0e67ee1e93024159432b08e24d95a1f8ace05ef` (`runs/` is not committed). Nothing is committed in the fork, and nothing is posted.
