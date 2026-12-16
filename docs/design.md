@@ -2820,7 +2820,7 @@ Recommendation: (a). Chosen on 2026-12-10: (a). The draft goes to `docs/blog.md`
 
 ### 5.22 The second pull request for #3818: the one-engine merge without the copy
 
-Status: **confirmed on 2026-12-15: P2-A (a), P2-B (a), and P2-C (b), or (a) if its trial fails. The change and its tests are built on an export of `b443880f` and checked there (`WORKLOG.md`, 2026-12-15; "As built" below). They are one commit in the fork, `018cc673`, on `b443880f`, pushed to the fork. P2-B ran and its result is placed (`results/scrape/pr2/`, under P2-B below). The trial of P2-C passed, so the cluster evidence runs as (b); it has not run yet.** Change 2 of the four agreed on vllm-project/aibrix#3818, prepared by the steps of section 5.19. This section holds its options, P2-A to P2-C, what its tests compare, and the particulars of its base and branch.
+Status: **confirmed on 2026-12-15: P2-A (a), P2-B (a), and P2-C (b), or (a) if its trial fails. The change and its tests are built on an export of `b443880f` and checked there (`WORKLOG.md`, 2026-12-15; "As built" below). They are one commit in the fork, `018cc673`, on `b443880f`, pushed to the fork. P2-B ran and its result is placed (`results/scrape/pr2/`, under P2-B below). P2-C ran as (b) and passed: both states valid, no difference (`results/gateway-export/pr2/`, under P2-C below). The pull request is not open.** Change 2 of the four agreed on vllm-project/aibrix#3818, prepared by the steps of section 5.19. This section holds its options, P2-A to P2-C, what its tests compare, and the particulars of its base and branch.
 
 **What was read first.** On 2026-12-15, by reading only: upstream through `gh api` at main `b443880f`, 34 commits after `5303a54b`; the parser of `prometheus/common` v0.55.0 (`expfmt/text_parse.go`); vLLM v0.34.0. Line numbers of AIBrix are those of `b443880f`.
 
@@ -2954,6 +2954,10 @@ Recommendation: (b), and (a) if the trial fails. Chosen on 2026-12-15: (b).
   - two variables without which, by reading, the second engine does not start on a node with one memory node: `CPU_VISIBLE_MEMORY_NODES=0,0` and `VLLM_CPU_OMP_THREADS_BIND=0-3|4-7` (`vllm/platforms/interface.py:318` to `:326`, `vllm/utils/ompmultiprocessing.py:155` to `:162`, `:217`);
   - Docker's memory limit at 12 GB, which gives the node 11.6 GiB. The pods start one after the other, the two-engine pod first.
 - Both engines get requests although the 20 are sent one by one: after each choice vLLM starts at the next engine (`vllm/v1/engine/core_client.py:1873`). In the trial 8 requests went 4 and 4.
+- *Result* (`results/gateway-export/pr2/`; the session `runs/gwexport-3` of 2026-12-16, 03:28Z to 03:29Z, with no repeat).
+  - S0, before any request: valid. Each image's reduction has 470 lines, 235 for each pod, and no percentile line. The two are byte-identical.
+  - S1, after 20 requests that all returned 200, 11 served by the one-engine pod and 9 by the two-engine pod: valid. Each image's reduction has 554 lines, for each pod 241 histogram lines and 36 percentile lines. The two are byte-identical.
+  - The two points above hold: every page of the two-engine pod has both values of `engine`, and in S1 all 16 histogram families of each of its engines have observations.
 - *The cluster* stays installed from `1d3b1b00`, and only the gateway image changes (V1-A (a)). Between that commit and `b443880f` nothing changed under `api/`. The gateway's role gained `get` on nodes (#3824); without it the gateway logs that once and goes on without the lookup (`pkg/cache/pod.go:424` to `:429`). Both images have that code.
 
 **The base, the branch and the references.** Particulars, after the pattern of P1-F.
