@@ -4,6 +4,28 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-15 — #3818, second change: the trial of a two-engine pod passed
+
+The trial of `docs/design.md`, section 5.22, P2-C (b): a vLLM pod with two engines beside one with one engine on the local cluster, from 2026-12-16, 03:01Z to 03:09Z. It shows that the comparison can run this way. It is no result: the gateway kept the image it had, that of `1d3b1b00`.
+
+**The set-up.** `cluster/vllm-dp2/`, with `vllm/vllm-openai-cpu:v0.34.0-arm64`, on the kind node with 10 CPUs and 11.6 GiB. The two pods of `cluster/vllm` were stopped first. The two-engine pod started before the other one.
+
+**What happened.**
+
+- The two-engine pod was Ready after 40 s and the one-engine pod after 31 s. Both stayed up for the 5 minutes that followed. No pod of the cluster restarted, and no process was killed for memory.
+- The two-engine pod held 4,199 MiB of anonymous memory and the one-engine pod 2,216 MiB. The node used at most 8,858 of its 11,902 MiB.
+- The two-engine pod's `/metrics` has 370 sample lines with `engine="0"` and 370 with `engine="1"`. Of 8 requests sent to it one by one, 4 went to each engine, and all 16 histogram families of each engine then had observations.
+- `harness.gatewayexport smoke` read both pods: 219 histogram lines and 33 percentile lines for the two-engine pod, 213 histogram lines for the other. Nothing in it had to change.
+- The gateway's 189 histogram lines of the two-engine pod's vLLM families equal the sums of its two engines' lines, by an ad-hoc script.
+- The two pods of `cluster/vllm` are back, as `cluster/vllm/vllm.yaml` has them.
+
+**Found on the way.**
+
+- Between 2026-12-15, 23:47Z and 2026-12-16, 00:20Z the kernel had killed 111 processes of the cluster for memory, among them both vLLM pods, Redis and Envoy. That was while `golangci-lint` ran in a container of the same virtual machine, with about 3 GiB, and the limit was 9.7 GiB. None was killed afterwards. The limit is 12 GB now, and a build or a lint in Docker and the cluster do not run at the same time.
+- By reading, vLLM's CPU engine does not start a second engine on a node with one memory node without two variables; section 5.22 names them. Starting it without them was not tried.
+
+**Next.** The gateway's images of `b443880f` and `018cc673`, then the comparison (P2-C).
+
 ## 2026-12-15 — #3818, second change: the measurement
 
 P2-B of `docs/design.md`, section 5.22: one scrape of the metric worker at the base `b443880f` and at the change `018cc673`. The result is `results/scrape/pr2/`.
