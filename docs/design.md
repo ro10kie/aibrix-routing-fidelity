@@ -2820,7 +2820,7 @@ Recommendation: (a). Chosen on 2026-12-10: (a). The draft goes to `docs/blog.md`
 
 ### 5.22 The second pull request for #3818: the one-engine merge without the copy
 
-Status: **confirmed on 2026-12-15: P2-A (a), P2-B (a), and P2-C (b), or (a) if its trial fails. Nothing is built.** Change 2 of the four agreed on vllm-project/aibrix#3818, prepared by the steps of section 5.19. This section holds its options, P2-A to P2-C, what its tests compare, and the particulars of its base and branch.
+Status: **confirmed on 2026-12-15: P2-A (a), P2-B (a), and P2-C (b), or (a) if its trial fails. The change and its tests are built on an export of `b443880f` and checked there (`WORKLOG.md`, 2026-12-15; "As built" below). Nothing is committed in the fork, measured or run on a cluster.** Change 2 of the four agreed on vllm-project/aibrix#3818, prepared by the steps of section 5.19. This section holds its options, P2-A to P2-C, what its tests compare, and the particulars of its base and branch.
 
 **What was read first.** On 2026-12-15, by reading only: upstream through `gh api` at main `b443880f`, 34 commits after `5303a54b`; the parser of `prometheus/common` v0.55.0 (`expfmt/text_parse.go`); vLLM v0.34.0. Line numbers of AIBrix are those of `b443880f`.
 
@@ -2904,6 +2904,15 @@ Recommendation: (a). Chosen on 2026-12-15: (a).
 - *Nothing parsed is written.* After the merge the parsed series equal those of a second parse of the same body. This needs a test of its own: a merge that forgets the copy at the second series still gives the right numbers, because the series it spoils is not read again.
 - *Allocations.* `testing.AllocsPerRun` of the new code against the reference: fewer for one engine, not more for four.
 - The package's tests also run under `-race`. Deliberate bugs are tried by hand, and the pull-request text lists each with the test that fails for it.
+
+*As built on 2026-12-15.* `copyWithoutEngine` is split in two. `withoutEngine` makes the new series and shares the value; `copyValue` is the copying code, and `mergeFamilyEngines` calls it when `engines[i]` is 1, just before a second series is added. What differs from the text above, or was not in it:
+
+- The condition of the mean, `engines[i] > 1` (`:82`), has a second task now: it keeps the mean from writing into a value that is still shared.
+- Two more readers look at the merged gauges, `readOmniStageGauge` and `sumModelServingPodGauge` (`engine_fetcher.go:612`, `:634`). They also ask whether a value is nil, so the comparison includes that. The parser always sets it (`text_parse.go:422`).
+- On the one-engine sample the tests also require that no value was copied: each merged series still points at the parsed series' value.
+- "Not more for four" is checked with a margin of 16 allocations. `addSeries` builds a map per histogram, Go seeds each map at random, and the count of either version moves by a few from run to run. A copy at every join would add about 2,200.
+- The reference holds copies of the two functions that changed. `addSeries` and `labelKeyWithoutEngine` are used by both sides, so the comparison would not show a mistake in them. A later change to either copies them into the reference first.
+- Counted on the code, merging the 22 families that the gateway reads takes 175 allocations instead of 948: the 773 fewer that are given above by counting. With every family of the sample it is 581 instead of 1,681, which is what the test prints.
 
 **P2-B. The numbers before and after.**
 
