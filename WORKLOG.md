@@ -4,6 +4,37 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-15 — #3818, second change: the cluster comparison passed
+
+P2-C (b) of `docs/design.md`, section 5.22, by the protocol of section 5.20: the gateway built from the base `b443880f` and the one built from the change `018cc673`, one after the other on the same engines. The result is `results/gateway-export/pr2/`.
+
+**The run**, on 2026-12-16 from 03:26Z to 03:31Z, in one session (`runs/gwexport-3`) with no repeat. The harness was at `3eed539`.
+
+1. The engines were recreated as `cluster/vllm-dp2/` has them: one vLLM pod with two engines and one with one.
+2. S0 under the base's image, then under the head's: 235 histogram lines for each engine pod and no percentile line, both times.
+3. 20 requests with `random`, all 200: 11 served by the one-engine pod, 9 by the two-engine pod. The engines' histogram lines stayed unchanged for 10 s after 10.6 s.
+4. S1 under the head's image, then under the base's: 241 histogram lines and 36 percentile lines for each engine pod, both times.
+5. The gateway was set back to the pinned commit's image and the engines to `cluster/vllm`.
+
+**The result.** Both states are valid and neither has a difference. The two reductions of S0 are byte-identical, 470 lines; so are the two of S1, 554 lines.
+
+**Images**, both built in the fork's checkout for `linux/arm64`: the base's is `sha256:99f4b1de…`, the head's `sha256:c5e3cc06…`. The base's binary names the function `copyWithoutEngine`, the head's `withoutEngine` and `copyValue`. Each reading's gateway pod ran the local image of its tag.
+
+**The cluster.** kind, node image `kindest/node:v1.32.0`, `arm64`, 10 CPUs and 11.6 GiB; AIBrix installed from `1d3b1b00`; engines `vllm/vllm-openai-cpu:v0.34.0-arm64`.
+
+**Checked on the result.**
+
+- Every page of the two-engine pod has series of both engines. In S1 all 16 histogram families of each of its engines have observations.
+- A reduction of the four accepted pages made a second way, by regular expressions and without the harness's code, gives the four placed files line for line.
+- Under both images the two-engine pod's 211 lines of vLLM histograms in S1 equal the sums of its two engines' lines. In 187 of them both engines are above 0.
+- The engine pods' gauges and counters, which the protocol does not compare, have the same labels under both images, and the gauges the same values. Most of those values are 0 at rest, so this shows little.
+- No other pod of the cluster restarted, and none was killed for memory.
+- No placed file holds a user name, a home path, a login or an address.
+
+**What it does not show.** Engines on GPUs, SGLang, the ModelClaim path, `linux/amd64`, the controller manager, and a gateway that routes requests while it is read.
+
+**Next.** The text of the pull request, from `results/scrape/pr2/` and this table.
+
 ## 2026-12-15 — #3818, second change: the trial of a two-engine pod passed
 
 The trial of `docs/design.md`, section 5.22, P2-C (b): a vLLM pod with two engines beside one with one engine on the local cluster, from 2026-12-16, 03:01Z to 03:09Z. It shows that the comparison can run this way. It is no result: the gateway kept the image it had, that of `1d3b1b00`.
