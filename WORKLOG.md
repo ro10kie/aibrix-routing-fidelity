@@ -4,6 +4,26 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-19 — #3818, third change: the reading, and a question to the issue
+
+Change 3 of #3818 is the label work of each export. Its options are in `docs/design.md`, section 5.23. Nothing is chosen and nothing is built.
+
+**Read** on 2026-12-19: upstream at main `d438dc6e`, 14 commits after #3893's merge; #3653 at `2dc9345d`; `client_golang` v1.20.2. `pkg/metrics/custom_metrics.go` is the same file at `018cc673`, the commit of the last measurement, and at main, so that profile is one of today's code (`results/scrape/pr2/m1-018cc673/`).
+
+**What the profile and a count show.**
+
+- `buildMetricLabels` holds 3.81 % of the worker's CPU samples and 5.27 % of its bytes, `orderedGaugeLabelValues` 2.21 % and 5.21 %.
+- Inside `buildMetricLabels` the cost is the map that `DefaultMetricLabels` returns, the sort of its keys, and the slices. The lookups in the pod are 6 of its 286 CPU samples. The benchmark's pod has no containers, so its environment costs nothing there.
+- One scrape of upstream's sample builds the labels 27 times and reorders the values of a gauge 40 times. All 40 times the names already equal the registered ones. 5 of the 27 builds are for metrics of which nothing is then exported. Counted on a scratch copy of `d438dc6e` with counters added.
+
+**What follows.** The issue's sentence for this change is a cache of the pod's labels on the `*Pod`. A cache would save the lookups, which are small. Writing the default labels in their sorted order, without the map and the sort, and passing a gauge's values through when the names equal the registered ones takes out most of both functions without a cache. By arithmetic that is 161 of a scrape's 12,337 allocations, 8.9 % of the worker's bytes and 4.6 to 5 % of its CPU samples. It is not a measurement.
+
+**#3653**, which the triage names as this change's base, is still open and about to change: a review of 2026-12-18 asks for a benchmark, and the author answered on 2026-12-19 that it comes first. It changes no line of the three functions. Its `custom_metrics.go` merges without a conflict with a copy in which all their lines are changed.
+
+**The question.** A comment on #3818 of 2026-12-19, 14:28Z, gives these figures and asks whether the change may be made this way, on main, or whether the cache on top of #3653 is preferred. There was no answer at 14:31Z.
+
+**Next.** The answer on the issue; then the choice of P3-A to P3-C.
+
 ## 2026-12-16 — #3893 merged
 
 Read on 2026-12-16T14:07Z through `gh api`.
