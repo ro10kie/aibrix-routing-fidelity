@@ -4,6 +4,30 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-19 — #3818, third change: the answer on the issue, and what is chosen
+
+**The answer** came on 2026-12-19 at 16:57Z, to the comment of 14:28Z: the simpler change, on main, independently of #3653, with the counters left to #3653. Its conditions:
+
+- one source for the definitions of the default labels;
+- the check of names against registered names shared by the gauge operations, deletion included;
+- differential tests that cover reordered labels, extras that collide with defaults, and no pod;
+- a benchmark on a pod with several containers and 50 to 100 environment variables, to show what the lookups in the pod still cost. A cache per pod is deferred unless that benchmark shows a benefit.
+
+**Chosen,** as `docs/design.md`, section 5.23, records it:
+
+- P3-A (a) with these conditions. Both delete functions take the shared check.
+- The labels are built only when something is exported, which takes out 5 of the 27 builds of a scrape of the sample. This is not known on the issue. The pull request's text says it.
+- P3-B (a) and (b): the scrape's benchmark as before, and a benchmark of `buildMetricLabels` alone on four pods: one without containers; one with three containers and 50 variables, none a role variable; the same with 100; and one as the RoleSet controller renders it, with the role variables first in every container (`pkg/controller/roleset/utils.go:236` at `d438dc6e`).
+- P3-C (a): the protocol of section 5.20 as it is.
+
+No reply was posted on the issue.
+
+**Counted for the expected effect,** with `testing.AllocsPerRun` on an untouched export of `d438dc6e`: a build makes 5 allocations without extras and 6 with them, a reordering 2. The 5 builds that export nothing have one extra each. With the counts of the entry below, a scrape of the sample should make 176 allocations fewer of its 12,337. This is arithmetic, not a measurement.
+
+**Upstream main** is at `a430c7e2`, three commits past `d438dc6e`. None of them changes a file under `pkg/metrics`.
+
+**Next.** The scripts for the second benchmark; then the change, its tests and its benchmark.
+
 ## 2026-12-19 — #3818, third change: the reading, and a question to the issue
 
 Change 3 of #3818 is the label work of each export. Its options are in `docs/design.md`, section 5.23. Nothing is chosen and nothing is built.
