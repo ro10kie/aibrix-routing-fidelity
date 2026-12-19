@@ -32,7 +32,7 @@ Schedule: two checkpoints, 2026-11-28 to 12-04 and 12-05 to 12-13. Until 2026-11
 | 1 | 11-28 to 12-04 | AIBrix runs locally; vLLM CPU spike done; harness replays shared-prefix requests and injects restarts; the two candidate defects (section 7) verified or rejected; issues filed for the confirmed ones |
 | 2 | 12-05 to 12-13 | Harness injects event replay and eviction; fixes for accepted issues submitted; validated against real engines on two small GPUs; one or two measured optimisations; routing overhead versus fleet size using mock instances; draft of the blog post |
 
-The order of the fault work in checkpoint 2, and one measurement added to its GPU run, are in section 5.4. Section 5.9 (decided on 2026-12-07) sets the AIBrix commit checkpoint 2 runs on, how each of its items is done and in what order, and what is left narrower than this table says. Sections 5.10 to 5.16 are the protocols of its items and of the partition trigger of the half-open subscription. Section 5.17 (confirmed on 2026-12-09) chooses the path of the optimisation item, the gateway's metric scrape path, and is its protocol. Section 5.19 (confirmed on 2026-12-10) sets how its pull requests are prepared and holds the options for the first one. Section 5.20 (confirmed on 2026-12-10) is the protocol of the first one's live-cluster evidence. Section 5.22 (confirmed on 2026-12-15) holds the options for the second one. Section 5.23 (proposed on 2026-12-19, not chosen) holds the options for the third one.
+The order of the fault work in checkpoint 2, and one measurement added to its GPU run, are in section 5.4. Section 5.9 (decided on 2026-12-07) sets the AIBrix commit checkpoint 2 runs on, how each of its items is done and in what order, and what is left narrower than this table says. Sections 5.10 to 5.16 are the protocols of its items and of the partition trigger of the half-open subscription. Section 5.17 (confirmed on 2026-12-09) chooses the path of the optimisation item, the gateway's metric scrape path, and is its protocol. Section 5.19 (confirmed on 2026-12-10) sets how its pull requests are prepared and holds the options for the first one. Section 5.20 (confirmed on 2026-12-10) is the protocol of the first one's live-cluster evidence. Section 5.22 (confirmed on 2026-12-15) holds the options for the second one. Section 5.23 (confirmed on 2026-12-19) holds the options for the third one.
 
 ## 3. How the gateway learns engine state
 
@@ -2335,7 +2335,7 @@ Each pull request refers to the issue as "Part of #3818". A closing keyword in t
 
 *Amended on 2026-12-16:* the second is merged too, as #3893. The third and the fourth are not started, and #3653 is still open.
 
-*Amended on 2026-12-19:* the third is taken up while #3653 is still open; its options are in section 5.23. The option recommended there needs no base but main, which is not what the table above says, so the issue is asked before anything is built.
+*Amended on 2026-12-19:* the third is taken up while #3653 is still open; its options are in section 5.23. The option recommended there needs no base but main, which is not what the table above says, so the issue is asked before anything is built. The maintainers answered the same day: that option, on main, independently of #3653.
 
 **How each pull request is prepared.** One at a time, in the order above.
 
@@ -2983,7 +2983,7 @@ Recommendation: (b), and (a) if the trial fails. Chosen on 2026-12-15: (b).
 
 ### 5.23 The third pull request for #3818: the label work of each export
 
-Status: **proposed on 2026-12-19; nothing is chosen. P3-A was put to the maintainers on #3818 on 2026-12-19 at 14:28Z, because its recommended option is not the mechanism the issue names and does not need the base its triage names. The choice waits for their answer. P3-B and P3-C carry a recommendation and are not chosen either. Nothing is built.** Change 3 of the four agreed on vllm-project/aibrix#3818, prepared by the steps of section 5.19. This section holds its options, P3-A to P3-C, what its tests would compare, and the particulars of its base and branch.
+Status: **confirmed on 2026-12-19: P3-A (a), with the labels built only when something is exported; P3-B (a) and (b); P3-C (a). P3-A was put to the maintainers on #3818 on 2026-12-19 at 14:28Z, because (a) is not the mechanism the issue names and does not need the base its triage names. They answered at 16:57Z: (a), on main, with the conditions under P3-A and the benchmark of P3-B (b). Nothing is built.** Change 3 of the four agreed on vllm-project/aibrix#3818, prepared by the steps of section 5.19. This section holds its options, P3-A to P3-C, what its tests would compare, and the particulars of its base and branch.
 
 **What was read first.** On 2026-12-19, by reading only: upstream through `gh api` and the fork's clone at main `d438dc6e`, 14 commits after #3893's merge `41c10195`; `client_golang` v1.20.2, the version of `go.mod`; #3653 at its head `2dc9345d`. Line numbers of AIBrix are those of `d438dc6e`, and a line without a file is of `pkg/metrics/custom_metrics.go`.
 
@@ -3022,11 +3022,12 @@ Status: **proposed on 2026-12-19; nothing is chosen. P3-A was put to the maintai
 - Its state on 2026-12-19: no approval of its head. A maintainer's review of 2026-12-18 makes three suggestions, which it calls non-blocking, and asks for a benchmark. One of them is the check of `SetHistogramMetric`, names against registered names, before `orderedGaugeLabelValues` in the counter's delete. The author answered on 2026-12-19 that the benchmark comes first. So it will change again.
 - Its `custom_metrics.go` merges without a conflict with a copy of main's in which every line of `DeleteGaugeMetric` (`:128` to `:144`), of `orderedGaugeLabelValues` and the three gauge functions (`:199` to `:233`) and of `buildMetricLabels` (`:543` to `:576`) is changed (`git merge-file`, exit 0).
 
-**What "unchanged" means for this change.** As it would be under P3-A (a); it is confirmed with the choice.
+**What "unchanged" means for this change.** Confirmed with the choice of 2026-12-19.
 
 - `buildMetricLabels` returns the same names and the same values, in the same order, as the code it replaces. This holds for every pod, routing context and set of extras: without a pod, without a context, with an extra that has a default's name, with an extra whose name is empty, with the role in the pod's label or in its environment.
-- After the same calls, a registry gathers the same families: the same series with the same label names, label values and sample values. The calls are those of the gauge functions (set, add one, take one, delete), with names in the registered order, in another order, and with fewer and with more names than registered.
+- After the same calls, a registry gathers the same families: the same series with the same label names, label values and sample values. The calls are those of the gauge functions (set, add one, take one, and the two deletes), with names in the registered order, in another order, and with fewer and with more names than registered.
 - No slice handed to these functions is written into. `buildMetricLabels` returns new slices on every call, as today, because the first histogram call of a metric keeps the names it is given (`:301`, `:333`).
+- The export of a metric that has neither a gauge's, a counter's nor a histogram's value leaves the registry as it was, as today.
 
 **P3-A. How the label work is cut.**
 
@@ -3037,13 +3038,24 @@ Status: **proposed on 2026-12-19; nothing is chosen. P3-A was put to the maintai
 | (c) Wait until #3653 is merged, then choose | No rebase | Open since 2026-11-28 and about to change again. Nothing in (a) depends on it |
 | (d) A cache inside `pkg/metrics`, keyed by the pod object | No new function for the callers | Nothing tells `pkg/metrics` that a pod object was replaced. Its entries would need a rule of their own to be dropped, or they collect |
 
-Recommendation: (a). Not chosen: put to the maintainers on #3818 on 2026-12-19 at 14:28Z.
+Recommendation: (a). Chosen on 2026-12-19: (a), after the maintainers' answer.
 
-*How (a) would work.*
+*The answer on the issue,* 2026-12-19 at 16:57Z, from the maintainer who accepted the RFC: "I prefer the simpler approach you proposed for change 3. Please proceed directly against `main`, independently of #3653. Keep the counter changes in #3653 as proposed." Its conditions:
+
+- "a single source of truth for the default label definitions": step 1 below.
+- "share the matching-order fast path across gauge operations, including deletion": one function holds the check, and every gauge operation calls it (step 3). `DeleteGaugeMetricForPod` is one of the deletions, so it takes the check too.
+- "The differential tests should cover reordered labels, extras that collide with defaults, and nil pods": all three are among the inputs of the tests below.
+- A benchmark on "a realistic pod spec containing multiple containers and 50–100 environment variables", which "should tell us how much time the lookups still take": P3-B (b).
+- A cache per pod is deferred "unless those measurements show a meaningful benefit": option (b) above stays out.
+
+No reply was posted. Two points are not known on the issue, and the pull request's text states them: the labels built only when something is exported (step 4), and the four pods of P3-B (b).
+
+*How (a) works.*
 
 1. One function gives the default labels as names and values in sorted order: `engine_type`, `gateway_pod`, `lora_adapter`, `model`, `namespace`, `pod`, `role`, `role_replica_index`, `roleset` with a pod, and `gateway_pod`, `lora_adapter`, `model` without one. `DefaultMetricLabels` builds its map from it and keeps its signature, so the names are in one place.
 2. `buildMetricLabels` appends the extras as today: sorted, without an empty name and without a default's name.
-3. `defaultSetGaugeMetric`, `defaultIncGaugeMetric`, `defaultDecGaugeMetric` and `DeleteGaugeMetric` call `orderedGaugeLabelValues` only when `slices.Equal` finds the names different from the registered ones.
+3. One function holds the check: it returns the values as they are when `slices.Equal` finds the names equal to the registered ones, and reorders them with `orderedGaugeLabelValues` otherwise. `defaultSetGaugeMetric`, `defaultIncGaugeMetric`, `defaultDecGaugeMetric`, `DeleteGaugeMetric` and `DeleteGaugeMetricForPod` call it. `DeleteGaugeMetricForPod` loses the map it builds by hand (`:161` to `:168`), which does what `orderedGaugeLabelValues` does.
+4. `EmitMetricToPrometheus` builds the labels only when there is a histogram value to export: the build moves behind the check (`:479`, `:480`).
 
 *What the code has to keep.*
 
@@ -3058,17 +3070,17 @@ Recommendation: (a). Not chosen: put to the maintainers on #3818 on 2026-12-19 a
 
 *Smaller variants.*
 
-- Building the labels only when something is exported: in `EmitMetricToPrometheus` the build would move behind the check for a histogram value (`:479`, `:480`), which saves 5 of the 27 builds of a scrape of the sample. It is not in the comment on the issue. Open: with (a), or left out.
+- Building the labels only when something is exported: in `EmitMetricToPrometheus` the build moves behind the check for a histogram value (`:479`, `:480`), which saves 5 of the 27 builds of a scrape of the sample. Chosen on 2026-12-19, as step 4 above. It is not in the comment on the issue; the pull request's text says it.
 - The same check of names in `defaultIncrementCounterMetric`: left out. #3653 takes the engine counters off this function, and its insertion begins right after it (`:287`).
 - No sort and no slice of keys for a single extra: left out, a special case for one allocation.
-- `DeleteGaugeMetricForPod` (`:146`) builds a map of its own: left as it is. It runs when a pod leaves.
+- `DeleteGaugeMetricForPod` (`:146`) builds a map of its own. This section first left it as it is, because it runs only when a pod leaves; by the maintainers' condition it takes the shared check (step 3).
 
-*Expected effect of (a), by arithmetic; not a measurement.* From the lines of the profile and the counts above.
+*Expected effect, by arithmetic; not a measurement.* From the lines of the profile and the counts above. Counted with `testing.AllocsPerRun` on an untouched export of `d438dc6e`: a build makes 5 allocations without extras and 6 with one or two, and a reordering makes 2 for 9 to 11 names.
 
-- Allocations: 3 fewer for each of the 27 builds, 2 for the map and 1 for the keys, and 2 fewer for each of the 40 gauge calls, the map's buckets and the slice. That is 161 of the 12,337 of a scrape (`results/scrape/pr2/m1-018cc673/raw.txt`: 12,337 in 6 of its 10 rounds at one CPU, 12,336 in 4), 1.3 %.
-- Bytes: the map, the keys and the reordering are 3.00 %, 0.65 % and 5.21 % of the worker's, together 8.9 %.
-- Time: the lines that go hold 0.92 %, 1.48 % and 2.21 % of the worker's CPU samples, and most of the lookups in the 0.81 %: 4.6 to 5 %, less the check of names. What less garbage saves is not in these figures. For the first two changes the same arithmetic gave about 5 % and about 2 %, and 5.2 to 5.4 % and 1.4 to 2.3 % were measured.
-- (b) would add the lookups in the pod: 0.08 % of the CPU samples on the benchmark's pod.
+- Allocations: the map (2) and the keys (1) go from every build, which leaves 2, or 3 with extras. The 5 builds that export nothing go whole; each has one extra. The reordering goes from all 40 gauge calls. For a scrape of the sample that is 161 allocations in the builds today and 65 after, and 80 in the gauge calls today and none after: 176 fewer of 12,337 (`results/scrape/pr2/m1-018cc673/raw.txt`: 12,337 in 6 of its 10 rounds at one CPU, 12,336 in 4), 1.4 %. Without step 4 it would be 161.
+- Bytes: the map, the keys and the reordering are 3.00 %, 0.65 % and 5.21 % of the worker's, together 8.9 %. Step 4 adds 5 of 27 parts of the slices of names and values, about 0.3 %.
+- Time: the lines that go hold 0.92 %, 1.48 % and 2.21 % of the worker's CPU samples, and most of the lookups in the 0.81 %: 4.6 to 5 %, less the check of names. Step 4 adds 5 of 27 parts of what is left of a build, about 0.2 %. What less garbage saves is not in these figures. For the first two changes the same arithmetic gave about 5 % and about 2 %, and 5.2 to 5.4 % and 1.4 to 2.3 % were measured.
+- Option (b) of P3-A would add the lookups in the pod: 0.08 % of the CPU samples on the benchmark's pod. P3-B (b) measures them on pods with an environment.
 
 *What it means for change 4.* Change 4 would reuse the parse of a family whose text has not changed. The export still runs on every scrape, so what this change saves stays whatever change 4 does.
 
@@ -3082,6 +3094,8 @@ Recommendation: (a). Not chosen: put to the maintainers on #3818 on 2026-12-19 a
   - A fuzz target over the pod's fields and the extras.
 - *Comparison.* The three points of "What 'unchanged' means" above. For the gauge functions the same calls go into two registries, one through the reference and one through the new code, and what the two gather is compared.
 - *Allocations.* `testing.AllocsPerRun`: three fewer for a build, two fewer for a gauge call whose names equal the registered ones, and no more than before for one whose names differ.
+- *Nothing exported, nothing built.* For a metric that is read as a label's value, the registry is as before the call, and the call makes no allocation for labels (step 4).
+- The maintainers' three cases are among the inputs: names in another order than the registered one, an extra with a default's name, and no pod.
 - The package's tests also run under `-race`. Deliberate bugs are tried by hand, and the pull-request text lists each with the test that fails for it.
 
 **P3-B. The numbers before and after.**
@@ -3091,7 +3105,21 @@ Recommendation: (a). Not chosen: put to the maintainers on #3818 on 2026-12-19 a
 | (a) As P2-B: `BenchmarkPodMetricsScrape` at the base and at the head on a rented machine of the same type, 10 interleaved rounds at `-cpu=1,2,4`, and one profile per commit | What the triage asks for, with a tool that exists and takes this benchmark file | The benchmark's pod has no containers, so the lookups in the pod cost nothing in it. The machine of the earlier numbers is deleted, so the run is on a new one of the same type, and only its own base and head compare |
 | (b) As (a), and a benchmark of `buildMetricLabels` alone, on a pod with containers and an environment | Says what (b) of P3-A would add on such a pod | A benchmark that is not upstream's. It is needed only if the answer on the issue turns on the lookups |
 
-Recommendation: (a), and (b) only if the maintainers ask for the cache. Not chosen. The run would be named `pr3`.
+Recommendation: (a), and (b) only if the maintainers ask for the cache. Chosen on 2026-12-19: (a) and (b); the maintainers' answer asks for (b), with several containers and 50 to 100 environment variables. The run is named `pr3`.
+
+*The benchmark of (b).* `buildMetricLabels` alone, with `-benchmem`, on four pods. Each call has a model in its routing context and one extra, as 24 of a scrape's 27 builds have.
+
+1. No containers: the pod of `BenchmarkPodMetricsScrape`.
+2. Three containers with 50 environment variables in all, none of them a role variable, and no `role-name` label. Each of the three lookups then scans every variable.
+3. The same with 100.
+4. A pod as the RoleSet controller renders it: with the `role-name` label (`pkg/controller/roleset/utils.go:120`) and the role variables first in every container (`:176`, `:236`), before 100 other variables in all.
+
+*How (b) is run.*
+
+- The benchmark is a file of the pull request in `pkg/metrics` that uses only what the base has too; `buildMetricLabels` keeps its signature. The runner copies the head's file into the base's export, so both commits run the same benchmark.
+- On the machine of (a), after its rounds and profiles: 10 interleaved rounds of the two commits' `pkg/metrics` test binaries, each `-test.count 1 -test.cpu 1 -test.benchmem`, compared with `benchstat` at the import.
+- The time of the lookups at the head is a pod's time less that of the pod without containers. Times the 22 builds of a scrape, it is their time per scrape, to be set beside the scrape's time of (a).
+- The runner, the bundle, the machine's script, the import and the table are extended for it. The part of (a) runs as it did for `pr2`.
 
 **P3-C. The live-cluster evidence.**
 
@@ -3101,20 +3129,20 @@ Recommendation: (a), and (b) only if the maintainers ask for the cache. Not chos
 | (b) As (a), with the label sets of the engine pods' gauges and counters compared too, their values left out | Every kind of series | The comparison code and the rules of section 5.20 change. These labels come from the function that makes the histograms' |
 | (c) As (a), with a third state after an engine pod is deleted: no series of it is left under either image | The delete path on a cluster | A new state and a new rule in the protocol. Under P3-A (a) a delete builds its labels with the function the export uses, and the tests cover it |
 
-Recommendation: (a). Not chosen.
+Recommendation: (a). Chosen on 2026-12-19: (a).
 
 **The base, the branch and the references.** Particulars, after the pattern of P1-F.
 
-- *Base.* Under P3-A (a), upstream main at the commit the fork is synced to, `d438dc6e` or later. If `custom_metrics.go` has changed by then, for example because #3653 is merged, this section is read against it again. Under (b), the head of #3653.
-- *Branch.* `<name>/patch-metric-labels-without-map` under (a).
+- *Base.* Upstream main at the commit the fork is synced to, `d438dc6e` or later. If `custom_metrics.go` has changed by then, for example because #3653 is merged, this section is read against it again. On 2026-12-19 at 17:30Z main is three commits further, at `a430c7e2`, and none of the three changes a file under `pkg/metrics`.
+- *Branch.* `<name>/patch-metric-labels-without-map`.
 - *Files.* `pkg/metrics/custom_metrics.go` and the new test file.
 - *Title prefix.* `[Misc]`, as #3828 and #3893. The text says "Part of #3818", change 3 of 4.
 
-**Steps.** After the answer on the issue and the choice, those of section 5.19: the change and its tests on an export of the base; the review line by line; the commit in the fork; P3-B; P3-C; the text. Each run starts on its own go-ahead.
+**Steps.** Those of section 5.19, with the scripts of P3-B (b) first: the scripts; the change, its tests and its benchmark on an export of the base; the review line by line; the commit in the fork; P3-B; P3-C; the text. Each run starts on its own go-ahead.
 
 **Not covered.**
 
-- What the lookups in the pod cost on a pod with an environment (P3-B (b)).
+- A whole scrape of a pod with an environment: P3-B (b) times the build of the labels alone, and the scrape's benchmark keeps its pod without containers.
 - The reordering inside `defaultIncrementCounterMetric`, which is left to #3653.
 - Engines on GPUs, SGLang, and the ModelClaim path on a cluster. The ModelClaim path exports through the same functions (`pkg/cache/modelclaim.go:401`), which the tests cover.
 
