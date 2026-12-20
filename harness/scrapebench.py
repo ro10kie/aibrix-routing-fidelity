@@ -25,7 +25,12 @@ here:
   P1-D): for each run its heading with its role, its meta.txt lines and its
   table of medians, printed by the same code as in `table`, and nothing of
   the shares. A pull request's import makes no shares.json: its head need not
-  call the functions the groups name.
+  call the functions the groups name. A run with a second benchmark
+  (docs/design.md 5.23, P3-B (b); `raw-<name>.txt` in both run directories)
+  adds a second part (`second_part`): each sub-benchmark's base against its
+  head from `m1-compare-<name>.csv` beside the run directories, and, for a
+  benchmark that SECOND_BENCHMARKS describes, each sub-benchmark's time at
+  the head less its reference's, also times the builds of a scrape.
 
 How a share is counted. A Go profile is a gzipped protocol buffer
 (`perftools.profiles.Profile`). Each sample holds a stack of locations, leaf
@@ -1214,6 +1219,173 @@ def table(dirs: list[Path], roles: list[str] | None = None) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
+# --- A pull request's second benchmark (docs/design.md 5.23, P3-B (b)) --------
+
+class SecondSpec(NamedTuple):
+    """What the table knows of a second benchmark beyond its results."""
+    subs: tuple[str, ...]  # its sub-benchmarks, in the table's order
+    reference: str         # the sub-benchmark the others' extra time is measured against
+    per_scrape: int        # how many times one scrape of upstream's sample runs it
+    what: str              # what the difference is, for the table's text
+
+
+# The second benchmarks the table describes, by name. One not named here is
+# measured, checked and compared all the same; its table has no part of
+# differences. BenchmarkBuildMetricLabels: 5.23, "How (b) is run": the time
+# of the lookups in the pod is a pod's time less that of the pod without
+# containers, and times the 22 builds of a scrape of upstream's sample (the
+# 27 builds less the 5 that export nothing) their time per scrape.
+SECOND_BENCHMARKS = {
+    "BenchmarkBuildMetricLabels": SecondSpec(
+        subs=("no_containers", "plain_50_env", "plain_100_env", "roleset_100_env"),
+        reference="no_containers", per_scrape=22, what="the time of the lookups in the pod"),
+}
+
+
+def second_raw_name(name: str) -> str:
+    """The raw file the runner writes a second benchmark's rounds into."""
+    return f"raw-{name}.txt"
+
+
+def second_compare_name(name: str, suffix: str) -> str:
+    """The comparison of a second benchmark's base and head, next to the run
+    directories: `.txt` (benchstat's text) or `.csv`."""
+    return f"m1-compare-{name}.{suffix}"
+
+
+def second_results(text: str, name: str) -> dict[str, int]:
+    """Sub-benchmark -> how many results a second benchmark's raw file holds
+    for it ("" for a benchmark without sub-benchmarks). Every line that
+    begins with `Benchmark` must be a result of `name` at GOMAXPROCS 1 with
+    -benchmem's three units."""
+    line_re = re.compile(rf"{re.escape(name)}(?:/(\S+))?\s+\d+\s+[\d.]+ ns/op\s+[\d.]+ B/op\s+[\d.]+ allocs/op\s*")
+    out: dict[str, int] = {}
+    for line in text.splitlines():
+        if not line.startswith("Benchmark"):
+            continue
+        m = line_re.fullmatch(line)
+        if not m:
+            raise ValueError(f"not a result of {name} at GOMAXPROCS 1 with -benchmem: {line[:80]!r}")
+        out[m.group(1) or ""] = out.get(m.group(1) or "", 0) + 1
+    return out
+
+
+class Compared(NamedTuple):
+    base: Stat
+    head: Stat
+    change: str  # benchstat's "vs base": "-78.32%" or "~"
+    p: str       # benchstat's "p=0.000 n=10"
+
+
+def parse_compare(text: str, name: str) -> dict[tuple[str, str], Compared]:
+    """(sub-benchmark, unit) -> Compared, from benchstat's CSV of a second
+    benchmark's base against its head. Each block must name its columns
+    base, then head, before its unit row."""
+    prefix = name.removeprefix("Benchmark")
+    out: dict[tuple[str, str], Compared] = {}
+    unit = None
+    columns = False  # this block's column row was read
+    for row in csv.reader(text.splitlines()):
+        if not row or not any(c.strip() for c in row):
+            unit, columns = None, False
+            continue
+        if len(row) == 1:
+            continue
+        if row[0] == "" and not columns:
+            if [c for c in row[1:] if c] != ["base", "head"]:
+                raise ValueError(f"columns {row[1:]}: expected base, then head")
+            columns = True
+            continue
+        if row[0] == "" and len(row) >= 3 and row[2] == "CI":
+            unit = row[1]
+            continue
+        if row[0] == "" or unit is None or row[0] == "geomean":
+            continue
+        if row[0] == prefix:
+            sub = ""
+        elif row[0].startswith(prefix + "/"):
+            sub = row[0][len(prefix) + 1:]
+        else:
+            raise ValueError(f"unexpected benchmark {row[0]!r}")
+        if len(row) < 7:
+            raise ValueError(f"{row[0]} ({unit}): expected base, head, change and p")
+        if (sub, unit) in out:
+            raise ValueError(f"{(sub, unit)} appears twice")
+        out[(sub, unit)] = Compared(Stat(float(row[1]), _ci(row[2])), Stat(float(row[3]), _ci(row[4])),
+                                    row[5].strip(), row[6].strip())
+    return out
+
+
+SECOND_UNITS = (("sec/op", "ns per op"), ("B/op", "bytes per op"), ("allocs/op", "allocs per op"))
+
+
+def _second_value(unit: str, s: Stat) -> str:
+    if unit == "sec/op":
+        return f"{s.value * 1e9:,.1f} ± {s.ci}"
+    return f"{s.value:,.0f} ± {s.ci}"
+
+
+def second_part(dirs: list[Path], name: str) -> list[str]:
+    """The second part of a pull request's table: its second benchmark,
+    from `m1-compare-<name>.csv` next to the run directories (base, then head)
+    and their meta.txt and raw files."""
+    compare = dirs[0].parent / second_compare_name(name, "csv")
+    if not compare.exists():
+        raise FileNotFoundError(f"no {compare.name} beside {dirs[0].name}: not a checked run")
+    stats = parse_compare(compare.read_text(), name)
+    metas = [(d / "meta.txt").read_text() for d in dirs]
+    counts = [second_results((d / second_raw_name(name)).read_text(), name) for d in dirs]
+    subs = list(dict.fromkeys(sub for sub, _ in stats))
+    spec = SECOND_BENCHMARKS.get(name)
+    if spec and sorted(subs) != sorted(spec.subs):
+        raise ValueError(f"{compare.name}: sub-benchmarks {subs}, expected {list(spec.subs)}")
+    if spec:
+        subs = list(spec.subs)
+    lines = [f"## The second benchmark: `{name}`", "",
+             f"From `{compare.name}`, `benchstat` of the base's `{second_raw_name(name)}` against the head's, "
+             "and each run's `meta.txt` (docs/design.md 5.23, P3-B (b)).", ""]
+    for d, meta in zip(dirs, metas):
+        lines.append(f"- {d.name}: {_meta(meta, 'second benchmark') or '?'}")
+    lines += [f"- rounds: {_meta(metas[0], 'second rounds') or '?'}", "",
+              "| Sub-benchmark | n | | base | head | head against base |",
+              "|---|---|---|---:|---:|---|"]
+    for sub in subs:
+        n = "/".join(str(c.get(sub, 0)) for c in counts)
+        for i, (unit, label) in enumerate(SECOND_UNITS):
+            if (sub, unit) not in stats:
+                raise ValueError(f"{compare.name} has no {unit} of {sub or name}")
+            c = stats[(sub, unit)]
+            lines.append(f"| {sub if i == 0 else ''} | {n if i == 0 else ''} | {label} | {_second_value(unit, c.base)} | "
+                         f"{_second_value(unit, c.head)} | {c.change} ({c.p}) |")
+    lines += ["", "n: results in the base's and the head's raw file. After ± `benchstat`'s 95 % confidence "
+              "interval of the median; the change and p are `benchstat`'s.", ""]
+    if spec:
+        ref = stats[(spec.reference, "sec/op")].head.value
+        lines += [f"At the head, {spec.what}: each sub-benchmark's median time less that of `{spec.reference}`, "
+                  f"and that times the {spec.per_scrape} builds of a scrape (docs/design.md 5.23). A difference "
+                  "of two medians has no interval of its own.", "",
+                  f"| Sub-benchmark | ns per op, head | less `{spec.reference}`, ns | "
+                  f"times {spec.per_scrape}, µs per scrape |",
+                  "|---|---:|---:|---:|"]
+        for sub in subs:
+            t = stats[(sub, "sec/op")].head.value
+            lines.append(f"| {sub} | {t * 1e9:,.1f} | {(t - ref) * 1e9:,.1f} | {(t - ref) * spec.per_scrape * 1e6:,.2f} |")
+        lines.append("")
+    return lines
+
+
+def second_name_of(dirs: list[Path]) -> str | None:
+    """The second benchmark both run directories hold (`raw-<name>.txt`),
+    or None if neither holds one."""
+    found = [sorted(p.name for p in d.glob("raw-*.txt")) for d in dirs]
+    if not any(found):
+        return None
+    if len(found[0]) != 1 or any(f != found[0] for f in found):
+        raise ValueError(f"raw files {found} of {[d.name for d in dirs]}: a second benchmark needs one "
+                         "raw-<name>.txt, the same in every run directory")
+    return found[0][0].removeprefix("raw-").removesuffix(".txt")
+
+
 def pr_table(dirs: list[Path]) -> str:
     """A pull request's table over its base's and head's run directories, in
     that order (docs/design.md 5.19, P1-D): for each run its heading with the
@@ -1249,6 +1421,9 @@ def pr_table(dirs: list[Path]) -> str:
              "n is the number of results in `raw.txt`.",
              "- Each run directory holds `benchstat`'s output and the pprof reports of its profiles.", "",
              "The commits are compared with `benchstat` in `m1-compare.txt`.", ""]
+    second = second_name_of(dirs)
+    if second:
+        sections += second_part(dirs, second)
     return "\n".join(lines + sections).rstrip() + "\n"
 
 

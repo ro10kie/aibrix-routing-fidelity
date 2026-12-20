@@ -27,6 +27,17 @@
 #   at GOMAXPROCS 1 for PROFILE_TIME with CPU and memory profiles. go1.22.6's
 #   pprof counts the CPU samples under the worker's focus into floor.txt, and
 #   the run stops (exit 3) below 2,000.
+# - With M1_SECOND_BENCH_FILE and M1_SECOND_BENCH, a pull request's second
+#   benchmark (docs/design.md 5.23, P3-B (b)): the head's file of that name is
+#   copied into the base's export, unless the base has the same file there
+#   (another file there, or none in the head, stops the run), so that both
+#   commits run the same benchmark; the file's sha256 is recorded for each
+#   commit. Each commit's test binary of the file's package is built as the
+#   pkg/cache one and passes the same identity check. After the profiles:
+#   SECOND_ROUNDS interleaved rounds (odd rounds the base first), each
+#   -test.count 1 -test.cpu 1 -test.benchmem of that benchmark alone, with the
+#   machine's state recorded before each round. A smoke runs them at
+#   -test.benchtime 100x.
 # - benchstat, pprof's text and -list reports, the shares and the table are
 #   made on the laptop by harness/scrapeimport.py, from the files below.
 #
@@ -36,7 +47,8 @@
 #   raw.txt, because benchstat reads `key: value` lines as configuration),
 #   lscpu.txt, raw.txt,
 #   startup-log.txt (what the binary logged in round 1), bench-profile.txt,
-#   profile-stderr.txt, floor.txt, cpu.pprof and mem.pprof.
+#   profile-stderr.txt, floor.txt, cpu.pprof and mem.pprof; with a second
+#   benchmark also raw-<its name>.txt, its rounds' output.
 #
 # Env (bench/vm/bootstrap.sh sets these in its run step):
 #   AIBRIX          git directory holding the commits (bare on the machine)
@@ -61,6 +73,11 @@
 #                   empty: the pin and main, as before.
 #   M1_HEAD_SOURCE  with M1_ROLES: where the head came from, as its "aibrix:"
 #                   line says it after "<commit>, " (from bench/vm/bootstrap.sh)
+#   M1_SECOND_BENCH_FILE, M1_SECOND_BENCH
+#                   optional, together and with M1_ROLES only: a second
+#                   benchmark, by the repository path of its _test.go file in
+#                   the head and its name (Benchmark...). The file's package
+#                   must not be BENCH_FILE's. Unset or empty: none, as before.
 #   SMOKE           1: a development smoke of a few seconds, on Linux or macOS:
 #                   1 round of -test.benchtime 100x, profiles of 2s, the floor
 #                   recorded but not enforced, no idle wait; on macOS linked by
@@ -90,6 +107,8 @@ BENCH_FILE=pkg/cache/pod_metrics_scrape_benchmark_test.go
 BENCH_FILE_SHA256=b924210bec6a47e44374a928f2cc2441a244b8d918ffcf5dc12a37bc742e47c3
 BENCH_FILE_SHA256_3832=d44e8daef9c7d307fade625572f5a4cd73e4d22bce4dbc0443cad223246b47bc
 BENCH='^BenchmarkPodMetricsScrape$'
+# A pull request's second benchmark: its rounds, also in a smoke.
+SECOND_ROUNDS=10
 # The worker's own goroutine; the same literal as FOCUS in harness/scrapebench.py.
 FOCUS='/pkg/cache\.\(\*Store\)\.worker$'
 MIN_FOCUS_SAMPLES=2000
@@ -103,6 +122,8 @@ PAYLOAD="${PAYLOAD:-}"
 PAYLOAD_NAME="${PAYLOAD_NAME:-}"
 M1_ROLES="${M1_ROLES:-}"
 M1_HEAD_SOURCE="${M1_HEAD_SOURCE:-}"
+SECOND_FILE="${M1_SECOND_BENCH_FILE:-}"
+SECOND_NAME="${M1_SECOND_BENCH:-}"
 
 fail() {  # $1: exit status; the rest: the reason
   local code="$1"
@@ -167,6 +188,25 @@ if [ -n "$M1_ROLES" ]; then
   [ "${#COMMIT_LIST[@]}" = 2 ] || fail 2 "M1_ROLES needs exactly 2 commits in COMMITS, the base first"
   [ -n "$M1_HEAD_SOURCE" ] || fail 2 "M1_ROLES needs M1_HEAD_SOURCE, the head's source text"
 fi
+# The second benchmark: a _test.go file by its repository path, every part
+# beginning with a letter or a digit (no "." or ".." part, no "//", no name the
+# go tool ignores) and no ".." inside one, in a package other than the first
+# benchmark's, whose test binary the copy into the base would otherwise change.
+if [ -n "$SECOND_FILE$SECOND_NAME" ]; then
+  [ -n "$SECOND_FILE" ] && [ -n "$SECOND_NAME" ] || fail 2 "M1_SECOND_BENCH_FILE and M1_SECOND_BENCH go together"
+  [ -n "$M1_ROLES" ] || fail 2 "a second benchmark is for a pull request only (M1_ROLES)"
+  [ "$M1_ORDER" = interleaved ] || fail 2 "a second benchmark runs with M1_ORDER=interleaved only"
+  second_file_re='^([A-Za-z0-9][A-Za-z0-9_.-]*/)+[A-Za-z0-9][A-Za-z0-9_.-]*_test\.go$'
+  second_name_re='^Benchmark[A-Za-z0-9_]+$'
+  if ! [[ "$SECOND_FILE" =~ $second_file_re ]] || [[ "$SECOND_FILE" == *..* || "$SECOND_FILE" == *//* ]]; then
+    fail 2 "M1_SECOND_BENCH_FILE must be the repository path of a _test.go file in a package directory: $SECOND_FILE"
+  fi
+  [[ "$SECOND_NAME" =~ $second_name_re ]] || fail 2 "M1_SECOND_BENCH must be a benchmark's name, Benchmark<name>: $SECOND_NAME"
+  SECOND_PKG="$(dirname "$SECOND_FILE")"
+  [ "$SECOND_PKG" != "$(dirname "$BENCH_FILE")" ] \
+    || fail 2 "the second benchmark's package is $SECOND_PKG, the first's: its copy into the base would change the first benchmark's binary"
+  SECOND_RAW="raw-$SECOND_NAME.txt"
+fi
 for c in "${COMMIT_LIST[@]}"; do
   [[ "$c" =~ ^[0-9a-f]{40}$ ]] || fail 2 "COMMITS must hold full 40-character hashes: $c"
   [ "$(git -C "$AIBRIX" rev-parse -q --verify "$c^{commit}" || true)" = "$c" ] || fail 2 "AIBRIX lacks $c"
@@ -206,6 +246,7 @@ OUT_PARENT="$(cd "$OUT_PARENT" && pwd)"
 dir_of() { echo "$OUT_PARENT/m1-${1:0:8}$SUFFIX"; }
 src_of() { echo "$WORK/src/${1:0:8}"; }
 bin_of() { echo "$WORK/bin/cache-${1:0:8}.test"; }
+second_bin_of() { echo "$WORK/bin/second-${1:0:8}.test"; }
 meta() {  # $1: commit; the rest: one line for its meta.txt
   local c="$1"
   shift
@@ -263,6 +304,32 @@ P_BYTES="$(wc -c < "$P_FILE" | tr -d ' ')"
 P_LINES="$(wc -l < "$P_FILE" | tr -d ' ')"
 P_SHA="$(sha256 "$P_FILE")"
 
+# The second benchmark: the head's file, in the base's export too. The base
+# may have it already, but only as the same file.
+if [ -n "$SECOND_FILE" ]; then
+  base_c="${COMMIT_LIST[0]}"
+  head_c="${COMMIT_LIST[1]}"
+  head_f="$(src_of "$head_c")/$SECOND_FILE"
+  base_f="$(src_of "$base_c")/$SECOND_FILE"
+  [ -f "$head_f" ] && [ ! -L "$head_f" ] || fail 2 "the head ${head_c:0:8} has no file $SECOND_FILE (the second benchmark)"
+  grep -q -E "^func $SECOND_NAME\(b \*testing\.B\) \{" "$head_f" \
+    || fail 2 "the head's $SECOND_FILE defines no func $SECOND_NAME(b *testing.B)"
+  SECOND_SUM="$(sha256 "$head_f")"
+  if [ -e "$base_f" ] || [ -L "$base_f" ]; then
+    [ -f "$base_f" ] && [ ! -L "$base_f" ] && [ "$(sha256 "$base_f")" = "$SECOND_SUM" ] \
+      || fail 2 "the base ${base_c:0:8} has another file at $SECOND_FILE than the head: both commits must run the same benchmark"
+    SECOND_BASE_ORIGIN="the base's own, the same as the head's"
+  else
+    [ -d "$(dirname "$base_f")" ] || fail 2 "the base ${base_c:0:8} has no package $SECOND_PKG for the second benchmark"
+    cp "$head_f" "$base_f"
+    SECOND_BASE_ORIGIN="copied from the head ${head_c:0:8}"
+  fi
+  for c in "${COMMIT_LIST[@]}"; do
+    [ "$(sha256 "$(src_of "$c")/$SECOND_FILE")" = "$SECOND_SUM" ] \
+      || fail 2 "the second benchmark's file at ${c:0:8} is not the head's ($SECOND_FILE)"
+  done
+fi
+
 # --- build -----------------------------------------------------------------------
 
 for c in "${COMMIT_LIST[@]}"; do
@@ -277,6 +344,20 @@ for c in "${COMMIT_LIST[@]}"; do
   # `go version <binary>` prints the toolchain that built it.
   [[ "$(go version "$bin")" == *": go1.22.6" ]] || fail 2 "${c:0:8}: the binary was not built by go1.22.6"
 done
+# The second benchmark's test binaries, built the same way.
+if [ -n "$SECOND_FILE" ]; then
+  for c in "${COMMIT_LIST[@]}"; do
+    bin="$(second_bin_of "$c")"
+    log="$WORK/build-second-${c:0:8}.log"
+    echo "building ${c:0:8}'s ./$SECOND_PKG/ for $SECOND_NAME ($(date -u +%H:%M:%SZ))" >&2
+    if ! (cd "$(src_of "$c")" && go test -c -trimpath ${LDFLAGS:+-ldflags=$LDFLAGS} -o "$bin" "./$SECOND_PKG/") \
+        > "$log" 2>&1; then
+      tail -n 30 "$log" >&2
+      fail 1 "the build of ${c:0:8}'s ./$SECOND_PKG/ failed"
+    fi
+    [[ "$(go version "$bin")" == *": go1.22.6" ]] || fail 2 "${c:0:8}: the second benchmark's binary was not built by go1.22.6"
+  done
+fi
 
 # --- identity check --------------------------------------------------------------
 
@@ -286,6 +367,9 @@ done
 if [ -n "$IDENTITY_CHECK" ]; then
   checked=()
   for c in "${COMMIT_LIST[@]}"; do checked+=("$(bin_of "$c")" "$(src_of "$c")/$SAMPLE"); done
+  if [ -n "$SECOND_FILE" ]; then
+    for c in "${COMMIT_LIST[@]}"; do checked+=("$(second_bin_of "$c")"); done
+  fi
   bash "$IDENTITY_CHECK" --identity-check "${checked[@]}" "$MACHINE_FILE" "$LSCPU_FILE" \
     || fail 2 "the identity check failed (see above)"
 fi
@@ -312,6 +396,13 @@ if [ "$SMOKE" = 1 ]; then
 else
   SOURCE_TEXT="fetched from https://github.com/vllm-project/aibrix.git (depth 1), exported with git archive"
   FLOOR_TEXT="floor $MIN_FOCUS_SAMPLES"
+fi
+if [ "$SMOKE" = 1 ]; then
+  SECOND_BENCHTIME=100x
+  SECOND_BENCHTIME_TEXT="-test.benchtime 100x (smoke)"
+else
+  SECOND_BENCHTIME=""
+  SECOND_BENCHTIME_TEXT="default -test.benchtime (1s)"
 fi
 
 # With M1_ROLES, the commits' roles in their order (base, head).
@@ -342,6 +433,13 @@ for i in "${!COMMIT_LIST[@]}"; do
     [ "$SMOKE" = 0 ] || echo "mode: smoke (SMOKE=1); not a result"
     echo "rounds: $ROUNDS; each: -test.count 1 -test.cpu 1,2,4 -test.benchmem, $BENCHTIME_TEXT; order $ORDER_TEXT"
     echo "profile: -test.cpu 1 -test.benchtime $PROFILE_TIME, -test.cpuprofile, -test.memprofile at the default rate (524288 B), after all rounds, in the order $(c8s "${COMMIT_LIST[@]}"); focus $FOCUS, -relative_percentages; $FLOOR_TEXT"
+    if [ -n "$SECOND_FILE" ]; then
+      origin="the head's own"
+      [ "$role" != base ] || origin="$SECOND_BASE_ORIGIN"
+      echo "second benchmark: $SECOND_NAME in $SECOND_FILE, sha256 $SECOND_SUM, $origin"
+      echo "second binary: ${c:0:8} ./$SECOND_PKG/ $(go version "$(second_bin_of "$c")" | sed 's/^.*: //'), sha256 $(sha256 "$(second_bin_of "$c")")"
+      echo "second rounds: $SECOND_ROUNDS; each: -test.run '^\$' -test.bench '^$SECOND_NAME\$' -test.count 1 -test.cpu 1 -test.benchmem, $SECOND_BENCHTIME_TEXT; order $ORDER_TEXT; after the profiles; into $SECOND_RAW"
+    fi
   } > "$d/meta.txt"
   cp "$LSCPU_FILE" "$d/lscpu.txt"
 done
@@ -446,6 +544,39 @@ for c in "${COMMIT_LIST[@]}"; do
     fail 3 "profile ${c:0:8}: ${n:-0} CPU samples under the focus, fewer than $MIN_FOCUS_SAMPLES"
   fi
 done
+
+# --- the second benchmark ----------------------------------------------------------
+
+# One run of the second benchmark: every result it prints goes into its own raw
+# file, and every run must print as many results as the first (the
+# benchmark's sub-benchmarks, the same file at every commit).
+second_timing() {  # $1: commit, $2: round, $3: the round's order as text
+  local c="$1" r="$2" d before after
+  d="$(dir_of "$c")"
+  meta "$c" "second round $r: $(state); order $3"
+  before="$(count_results "$d/$SECOND_RAW")"
+  if ! (cd "$(src_of "$c")/$SECOND_PKG" && "$(second_bin_of "$c")" -test.run '^$' -test.bench "^$SECOND_NAME\$" \
+        -test.benchmem -test.count 1 -test.cpu 1 -test.timeout 10m ${SECOND_BENCHTIME:+-test.benchtime "$SECOND_BENCHTIME"}) \
+        >> "$d/$SECOND_RAW" 2>> "$WORK/second-stderr.log"; then
+    tail -n 30 "$d/$SECOND_RAW" >&2
+    tail -n 10 "$WORK/second-stderr.log" >&2
+    fail 1 "second benchmark, round $r, ${c:0:8}: the benchmark failed"
+  fi
+  after="$(count_results "$d/$SECOND_RAW")"
+  [ $((after - before)) -gt 0 ] || fail 1 "second benchmark, round $r, ${c:0:8}: no result"
+  [ -n "$SECOND_PER_RUN" ] || SECOND_PER_RUN=$((after - before))
+  [ $((after - before)) = "$SECOND_PER_RUN" ] \
+    || fail 1 "second benchmark, round $r, ${c:0:8}: expected $SECOND_PER_RUN results, got $((after - before))"
+}
+
+if [ -n "$SECOND_FILE" ]; then
+  SECOND_PER_RUN=""
+  for r in $(seq 1 "$SECOND_ROUNDS"); do
+    echo "second benchmark $SECOND_NAME, round $r of $SECOND_ROUNDS ($(date -u +%H:%M:%SZ))" >&2
+    if [ $((r % 2)) = 1 ]; then order=("${COMMIT_LIST[@]}"); else order=("${REVERSED[@]}"); fi
+    for c in "${order[@]}"; do second_timing "$c" "$r" "$(c8s "${order[@]}")"; done
+  done
+fi
 
 for c in "${COMMIT_LIST[@]}"; do meta "$c" "done: $(date -u +%Y-%m-%dT%H:%M:%SZ)"; done
 echo "done: $(for c in "${COMMIT_LIST[@]}"; do basename "$(dir_of "$c")"; done | paste -sd ' ' -)" >&2
