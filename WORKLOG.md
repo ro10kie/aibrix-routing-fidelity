@@ -4,6 +4,38 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-19 — #3818, third change: built and checked, with the tooling for its second benchmark
+
+**The change** is a patch on an export of `d438dc6e`, `runs/pr3818-3/pr3.patch` (sha256 `bf5c6642…`). It is not a commit yet. It changes `pkg/metrics/custom_metrics.go` (+60 −46) and adds `metric_labels_test.go` (797 lines) and `metric_labels_benchmark_test.go` (95 lines). `go doc -all ./pkg/metrics` prints the same 1,777 lines at the base and with the patch, so no exported name is added. How it is built, and where that differs from the design, is in `docs/design.md`, section 5.23, "As built".
+
+**Checks on the patch.**
+
+- It applies to a fresh export, and the result is the built tree file for file.
+- `gofmt`, `go vet` and `go build ./...` are clean. `go test` of `./pkg/metrics/... ./pkg/cache/... ./pkg/plugins/... ./pkg/controller/podautoscaler/...` passes in all 38 packages, plain and with `-race`.
+- The new tests pass 30 times plain and 10 times under `-race`. The fuzz target ran 180 s, 2,407,323 executions, without a failure.
+- The eight reference copies are the base's functions, once their renaming is undone.
+- 23 deliberate bugs each fail a test. Two passed at first. The role read from the environment before the label passed because the function that reads it has no copy; a delete for a pod that always reorders passed because its test asked only for fewer allocations than before. Each got a test.
+- Its `custom_metrics.go` merges with #3653's at `2dc9345d` without a conflict.
+- `golangci-lint` has not run: Docker was not running.
+
+**A second comparison,** apart from the patch's own tests: one test file put into the base's tree and into the patched tree, and what the two write compared.
+
+- 300,000 random pods, routing contexts and extras: `buildMetricLabels` and `DefaultMetricLabels` give the same names, values and map (600,000 lines).
+- 60 gauges through 120 calls each, with names in the registered order, in another order, fewer, more and repeated: the registry gathers the same (577,860 lines).
+- 30,000 exports and deletes over every defined metric: the same (235,251 lines).
+- Two scrapes of upstream's sample for three pods, then the replica gauges, then one pod leaving: the three gathers are the same (995, 1,000 and 712 lines).
+- Four bugs put into the patched tree each change these files: two values swapped; values passed through whenever the number of names fits; an extra with a default's name kept; the role from the environment first.
+
+**Allocations,** as the tests count them: a build of the labels makes 2 and 3 where it made 5 and 6; a gauge call with the registered names makes 2 fewer; a delete for a pod makes 3 where it made 8; the export of a metric that is read as a label's value makes none where it made 6. A smoke of `BenchmarkPodMetricsScrape` on the laptop (`-benchtime 100x`, one CPU) printed 12,338 allocations at the base and 12,160 with the patch; 176 fewer were expected. It is a smoke, not a result.
+
+**The tooling** for P3-B (b) is in `2df713a`. `bench/make-scrape-bundle.sh pr ... --second-bench <file> <benchmark>` has the machine run that benchmark of the head's file at both commits, after the profiles, and the import and the table take its files.
+
+- `uv run pytest` went from 1,473 to 1,879 tests, all passing.
+- Without the option, the bundle of `pr2` is the same as before but for the lines that name this repository's commit and the two changed scripts.
+- A smoke of the whole way on the laptop passes: bundle, runner in smoke mode, import into a scratch folder, table. Its numbers are not results. The import of a laptop's archive needed five of its checks of the machine relaxed in the smoke's driver; none of them is a check of the second benchmark.
+
+**Next.** The lint; the commit in the fork; then P3-B on a new rented machine, since the one of the earlier runs is deleted.
+
 ## 2026-12-19 — #3818, third change: the answer on the issue, and what is chosen
 
 **The answer** came on 2026-12-19 at 16:57Z, to the comment of 14:28Z: the simpler change, on main, independently of #3653, with the counters left to #3653. Its conditions:
