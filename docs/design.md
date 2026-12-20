@@ -2983,7 +2983,7 @@ Recommendation: (b), and (a) if the trial fails. Chosen on 2026-12-15: (b).
 
 ### 5.23 The third pull request for #3818: the label work of each export
 
-Status: **confirmed on 2026-12-19: P3-A (a), with the labels built only when something is exported; P3-B (a) and (b); P3-C (a). P3-A was put to the maintainers on #3818 on 2026-12-19 at 14:28Z, because (a) is not the mechanism the issue names and does not need the base its triage names. They answered at 16:57Z: (a), on main, with the conditions under P3-A and the benchmark of P3-B (b). Nothing is built.** Change 3 of the four agreed on vllm-project/aibrix#3818, prepared by the steps of section 5.19. This section holds its options, P3-A to P3-C, what its tests would compare, and the particulars of its base and branch.
+Status: **confirmed on 2026-12-19: P3-A (a), with the labels built only when something is exported; P3-B (a) and (b); P3-C (a). P3-A was put to the maintainers on #3818 on 2026-12-19 at 14:28Z, because (a) is not the mechanism the issue names and does not need the base its triage names. They answered at 16:57Z: (a), on main, with the conditions under P3-A and the benchmark of P3-B (b). The change, its tests and its benchmark are built on an export of `d438dc6e` and checked there ("As built" below); they are a patch and not yet a commit. The tooling for P3-B (b) is built.** Change 3 of the four agreed on vllm-project/aibrix#3818, prepared by the steps of section 5.19. This section holds its options, P3-A to P3-C, what its tests would compare, and the particulars of its base and branch.
 
 **What was read first.** On 2026-12-19, by reading only: upstream through `gh api` and the fork's clone at main `d438dc6e`, 14 commits after #3893's merge `41c10195`; `client_golang` v1.20.2, the version of `go.mod`; #3653 at its head `2dc9345d`. Line numbers of AIBrix are those of `d438dc6e`, and a line without a file is of `pkg/metrics/custom_metrics.go`.
 
@@ -3098,6 +3098,22 @@ No reply was posted. Two points are not known on the issue, and the pull request
 - The maintainers' three cases are among the inputs: names in another order than the registered one, an extra with a default's name, and no pod.
 - The package's tests also run under `-race`. Deliberate bugs are tried by hand, and the pull-request text lists each with the test that fails for it.
 
+*As built on 2026-12-19,* on an export of `d438dc6e` (`WORKLOG.md`, 2026-12-19). The patch adds 60 lines to `custom_metrics.go` and removes 46, and it adds two files: the tests (797 lines) and the benchmark (95 lines).
+
+- `defaultMetricLabels` returns the default labels' names and values in sorted order, in new slices. The names are two package variables, one with a pod and one without. `DefaultMetricLabels` builds its map from it. `buildMetricLabels` uses it directly, and asks `slices.Contains` of the default names whether an extra has a default's name.
+- `canonicalGaugeLabelValues` holds the check of step 3, and the five gauge functions call it.
+- `EmitMetricToPrometheus` builds the labels inside the check for a histogram value.
+
+What differs from the text above, or was not in it:
+
+- The reference holds copies of the eight functions whose bodies change. `EmitMetricToPrometheus` is one of them, for step 4. `orderedGaugeLabelValues`, which the text above names, does not change and is not copied.
+- `DefaultMetricLabels` makes 4 allocations where it made 2, because it builds its map from the two slices. It is not on the scrape's path: it runs once when the cache's package starts (`pkg/cache/collectors.go:34`), once for each pod object (`:54`), and when a pod of a ModelClaim is updated (`pkg/cache/modelclaim.go:317`).
+- `resolvePodRole` does not change and has no copy, so a comparison with the reference cannot show a role read from the wrong place. A test states the expected roles outright.
+- The fuzz target also runs the gauge functions, whenever the names it built can be registered.
+- A delete for a pod whose names equal the registered ones must allocate exactly what the build of its labels does, not only less than before.
+- 23 deliberate bugs were tried, and each fails a test.
+- Allocations as the tests count them: a build 2 and 3, where the reference makes 5 and 6; a gauge call with the registered names 2 fewer than the reference; a delete for a pod 3, where the reference makes 8; the export of each of the five metrics that are read as a label's value none, where the reference makes 6.
+
 **P3-B. The numbers before and after.**
 
 | Option | For | Against |
@@ -3121,6 +3137,16 @@ Recommendation: (a), and (b) only if the maintainers ask for the cache. Chosen o
 - The time of the lookups at the head is a pod's time less that of the pod without containers. Times the 22 builds of a scrape, it is their time per scrape, to be set beside the scrape's time of (a).
 - The runner, the bundle, the machine's script, the import and the table are extended for it. The part of (a) runs as it did for `pr2`.
 
+*The tooling as built on 2026-12-19* (`2df713a`: `bench/make-scrape-bundle.sh`, `bench/run-scrape-bench.sh`, `bench/vm/bootstrap.sh`, `harness/scrapeimport.py`, `harness/scrapebench.py`).
+
+- The second benchmark is asked for when the bundle is made: `bench/make-scrape-bundle.sh pr <name> <base> <head> <head url> [<head ref>] --second-bench <file> <benchmark>`. BUNDLE then has a line `second benchmark: <file> <benchmark>`, which the machine's script and the import read. Without the option a bundle, a run and its placed files are what they were.
+- A run writes `raw-<benchmark>.txt` into each run directory. `meta.txt` gets the file's sha256, where the base's copy came from, the binary, and the machine's state before each round.
+- The import requires the same file at both commits and 10 results of every sub-benchmark. It places `m1-compare-<benchmark>.txt` and `.csv` beside `m1-compare.txt`, and `m1-table.md` gets a second part.
+- The file may not be in `pkg/cache`, the package of upstream's benchmark file: its copy into the base would change that benchmark's binary.
+- The table's part of differences, each pod's time less that of `no_containers` and that times 22, is written down for this benchmark by its name (`SECOND_BENCHMARKS` in `harness/scrapebench.py`). Another second benchmark is run, checked and compared, without that part.
+- The table prints the lookups' time per scrape, not its share of the scrape's time. The pull request's text sets it beside the time of (a).
+- A smoke runs all 10 rounds, at `-test.benchtime 100x`, where the smoke of (a) runs one.
+
 **P3-C. The live-cluster evidence.**
 
 | Option | For | Against |
@@ -3138,7 +3164,7 @@ Recommendation: (a). Chosen on 2026-12-19: (a).
 - *Files.* `pkg/metrics/custom_metrics.go` and the new test file.
 - *Title prefix.* `[Misc]`, as #3828 and #3893. The text says "Part of #3818", change 3 of 4.
 
-**Steps.** Those of section 5.19, with the scripts of P3-B (b) first: the scripts; the change, its tests and its benchmark on an export of the base; the review line by line; the commit in the fork; P3-B; P3-C; the text. Each run starts on its own go-ahead.
+**Steps.** Those of section 5.19, with the scripts of P3-B (b) added: the change, its tests and its benchmark on an export of the base; the scripts; the review line by line; the commit in the fork; P3-B; P3-C; the text. Each run starts on its own go-ahead. *Amended on 2026-12-19:* this line first put the scripts before the change; the change was built first, because the scripts need its benchmark file.
 
 **Not covered.**
 
