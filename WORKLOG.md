@@ -4,6 +4,50 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-21 — #3818, third change: on the new main, with every check again
+
+**The base** is `f4472fdc` now: the fork's main was synced on 2026-12-21, 17 commits past `d438dc6e`. The three commits after `92ab8332` change nothing under `pkg/metrics` or `pkg/cache`. `Makefile`, `.golangci.yml`, `go.mod`, `go.sum`, upstream's benchmark file and its sample are the same blobs at both commits.
+
+**The patch** was made again from an export of `f4472fdc` with the patch file of 2026-12-19 applied: `runs/pr3818-3/f4472fdc/pr3.patch`, sha256 `adfc1675…`. The two files differ in the `index` line of `custom_metrics.go` and in its ten hunk headers, and in nothing else: 952 lines added and 46 removed, the same lines. No line of the change was touched. The two choices behind that are in `docs/design.md`, section 5.23, "Read again on 2026-12-21".
+
+**Checks on the new base,** the list of 2026-12-19 again.
+
+- The new patch applies to a fresh export and gives the built tree file for file. The eight reference copies are the new base's functions, once their renaming is undone.
+- `gofmt`, `go vet` and `go build ./...` are clean at the base and with the patch.
+- `go test` of the four package trees, plain and with `-race`, at the base and with the patch: the 36 packages that have tests pass each time.
+- The new tests pass 30 times plain and 10 times under `-race`. The fuzz target ran 180 s, 2,405,064 executions, without a failure.
+- The 23 deliberate bugs each fail a test, the tests of 2026-12-19. The names slice shared between calls now also fails upstream's new `TestDeleteEngineCounterReorderedLabels` (`pkg/metrics/custom_metrics_test.go:492` at `f4472fdc`), which reverses in place what `buildMetricLabels` returns (`:497` to `:499`).
+- `golangci-lint` v2.13.1 on the patched export: 0 issues, exit status 0. The licence check passes. `go doc -all ./pkg/metrics` prints the same 1,785 lines at the base and with the patch.
+- Allocations as the tests count them are those of 2026-12-19. `BenchmarkBuildMetricLabels` runs in a copy of the base, with 6 allocations in each sub-benchmark, and with the patch, with 3.
+
+**A failed attempt.** The script of the deliberate bugs stopped at the ninth. The failing test prints a histogram's key, whose separator is the byte `0xff`, and the script read the output as UTF-8. With undecodable bytes replaced, all 23 ran again from the first.
+
+**The 17 commits read against the patch,** by reading; the diffs outside `pkg/metrics` and `pkg/cache` were searched and not all read. Lines are those of `f4472fdc`.
+
+- `EmitEngineMetricToPrometheus` builds a counter's labels with `buildMetricLabels` (`pkg/metrics/custom_metrics.go:614`), and the snapshot copies the names and the values before it keeps them (`:306`, `:371`). Nothing keeps or writes into a slice or a map that the changed functions return, but for the upstream test above.
+- An upstream benchmark writes down the nine default names in sorted order (`custom_metrics_test.go:507`): the order of the patch's `podMetricLabelNames`.
+- The patch's two new files declare no name that the new base's package has: the package compiles with them and its tests run.
+- None of the patch's comments became untrue. Three are loose and stay as they are:
+  - The copy of `EmitMetricToPrometheus` says `emitGaugeMetric` and `emitCounterMetric` are left as they are. Their bodies are, but they call the changed `buildMetricLabels`. So in that test a gauge's and a counter's labels come from the new code on both sides, and what the new code builds is compared with the copy by the test of `buildMetricLabels` itself.
+  - The benchmark's comment calls the lookups those of `DefaultMetricLabels`; with the patch they are in `defaultMetricLabels`.
+  - `benchmarkPod` says it returns the pod of `BenchmarkPodMetricsScrape`. It has that pod's name, namespace and label, not its UID, status or port label.
+
+**The second comparison,** apart from the patch's own tests, again at `f4472fdc`, with a part for the new entry point: one test file put into the base's tree and into the patched tree, and what the two write compared.
+
+- Labels of 300,000 random cases (600,000 lines), the gauge functions (577,860), exports and deletes through `EmitMetricToPrometheus` (235,251) and through `EmitEngineMetricToPrometheus` (30,000 calls, 266,541 lines), and three gathers around two scrapes of three pods through the worker (1,000, 1,005 and 710 lines): the same at the base and with the patch, and at the base twice.
+- Four bugs put into the patched tree each change these files: two values swapped; values passed through whenever the number of names fits; an extra with a default's name kept; the role from the environment first.
+- Through the new entry point a counter's export makes 7 allocations where it made 10, or 4 where it made 7 when the value has not changed; a gauge's 3 where it made 8; that of a metric read as a label's value none where it made 6.
+
+**Counted again** on a scratch copy of `f4472fdc`, as on 2026-12-19: one scrape of the sample calls `buildMetricLabels` 28 times, for 4 gauges, 7 counters, 12 histograms and the 5 metrics that export nothing. The seventh counter is `http_requests_total` (`pkg/metrics/metrics.go:270`). 23 builds remain with the patch, counted too. By the arithmetic of section 5.23 a scrape should make 179 allocations fewer. Two smokes of `BenchmarkPodMetricsScrape` on the laptop (`-benchtime 100x`, one CPU) printed 12,477 and 12,296, and 12,476 and 12,297. They are smokes, not results.
+
+**The tooling** multiplies by 23 since `22d6c4e` (`per_scrape` in `harness/scrapebench.py`). A smoke of the whole way passes on the new base: bundle, runner in smoke mode, import into a scratch folder, table, with the five checks of the machine relaxed that the smoke of 2026-12-19 relaxed. `uv run pytest`: 1,879 passed, 1 skipped.
+
+- Left as it is: the list of functions for the line-level reports (`LIST` in `harness/scrapeimport.py`). It names neither the patch's `defaultMetricLabels` and `canonicalGaugeLabelValues` nor upstream's `SetCounterSnapshotMetric` and `mergeByEngineLabel`. It is written into the `list-meta.txt` of every placed run, so another list would change what an import of an earlier archive writes. A run places its raw profiles, so a listing of these functions is one `go tool pprof -list` on a placed file.
+
+**A correction.** The entry of 2026-12-19 says the tests pass "in all 38 packages". The four patterns hold 39 packages at either base; 36 have tests and passed, then as now, and 3 have no test files.
+
+**Next.** The commit in the fork, on a branch from `f4472fdc`; then P3-B and P3-C.
+
 ## 2026-12-21 — #3818, third change: the lint has run, and main has moved under the patch
 
 **The lint** that was still open. `golangci-lint` v2.13.1, the version of upstream's `Makefile`, in Docker on `linux/arm64`, on an export of `d438dc6e` with `runs/pr3818-3/pr3.patch` (sha256 `bf5c6642…`) applied: 0 issues, exit status 0, after 69 s with empty caches. The tree it ran on is the built tree file for file.
