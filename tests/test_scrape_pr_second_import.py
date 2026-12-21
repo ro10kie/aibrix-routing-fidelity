@@ -252,8 +252,8 @@ def test_a_pull_request_with_a_second_benchmark_is_imported_and_placed(tmp_path,
     assert [x for x in text.splitlines() if x.startswith("#")][1:] == [
         f"### {BASE_RUN} (base)", f"### {HEAD_RUN} (head)", f"## The second benchmark: `{SECOND}`"]
     assert f"- {BASE_RUN}: {SECOND} in {FILE}, sha256 {FILE_SUM}, {COPIED}\n" in text
-    assert "| plain_50_env | 254.6 | 103.4 | 2.27 |\n" in text
-    assert text.endswith("| roleset_100_env | 401.2 | 250.0 | 5.50 |\n")
+    assert "| plain_50_env | 254.6 | 103.4 | 2.38 |\n" in text
+    assert text.endswith("| roleset_100_env | 401.2 | 250.0 | 5.75 |\n")
     capsys.readouterr()
     sb.main(["pr-table", str(placed / BASE_RUN), str(placed / HEAD_RUN)])
     assert capsys.readouterr().out == text
@@ -716,7 +716,7 @@ def _second_runs(tmp_path, name=SECOND, file=FILE, subs=SUBS, csv_text=CSV) -> l
 
 def test_the_second_part_of_the_table_with_its_differences(tmp_path):
     """The whole second part, on benchstat's CSV: base, head, change and p
-    per unit, then each head time less no_containers' in ns and times 22 in
+    per unit, then each head time less no_containers' in ns and times 23 in
     µs per scrape."""
     dirs = _second_runs(tmp_path)
     text = sb.pr_table(dirs)
@@ -751,17 +751,17 @@ def test_the_second_part_of_the_table_with_its_differences(tmp_path):
         "median; the change and p are `benchstat`'s.",
         "",
         "At the head, the time of the lookups in the pod: each sub-benchmark's median time less that of "
-        "`no_containers`, and that times the 22 builds of a scrape (docs/design.md 5.23). A difference of two "
+        "`no_containers`, and that times the 23 builds of a scrape (docs/design.md 5.23). A difference of two "
         "medians has no interval of its own.",
         "",
-        "| Sub-benchmark | ns per op, head | less `no_containers`, ns | times 22, µs per scrape |",
+        "| Sub-benchmark | ns per op, head | less `no_containers`, ns | times 23, µs per scrape |",
         "|---|---:|---:|---:|",
         "| no_containers | 151.2 | 0.0 | 0.00 |",
-        "| plain_50_env | 254.6 | 103.4 | 2.27 |",
-        "| plain_100_env | 351.2 | 200.0 | 4.40 |",
-        "| roleset_100_env | 401.2 | 250.0 | 5.50 |",
+        "| plain_50_env | 254.6 | 103.4 | 2.38 |",
+        "| plain_100_env | 351.2 | 200.0 | 4.60 |",
+        "| roleset_100_env | 401.2 | 250.0 | 5.75 |",
     ]
-    assert text.endswith("| roleset_100_env | 401.2 | 250.0 | 5.50 |\n")
+    assert text.endswith("| roleset_100_env | 401.2 | 250.0 | 5.75 |\n")
     # The first part is the table without the second benchmark's files.
     for d in dirs:
         (d / RAW).unlink()
@@ -770,7 +770,7 @@ def test_the_second_part_of_the_table_with_its_differences(tmp_path):
 
 def test_second_benchmarks_describes_build_metric_labels_only():
     assert sb.SECOND_BENCHMARKS == {SECOND: sb.SecondSpec(
-        subs=SUBS, reference="no_containers", per_scrape=22, what="the time of the lookups in the pod")}
+        subs=SUBS, reference="no_containers", per_scrape=23, what="the time of the lookups in the pod")}
 
 
 def test_the_second_part_keeps_second_benchmarks_order_whatever_the_csvs(tmp_path):

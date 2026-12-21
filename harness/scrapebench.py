@@ -1233,12 +1233,13 @@ class SecondSpec(NamedTuple):
 # measured, checked and compared all the same; its table has no part of
 # differences. BenchmarkBuildMetricLabels: 5.23, "How (b) is run": the time
 # of the lookups in the pod is a pod's time less that of the pod without
-# containers, and times the 22 builds of a scrape of upstream's sample (the
-# 27 builds less the 5 that export nothing) their time per scrape.
+# containers, and times the 23 builds of a scrape of upstream's sample (the
+# 28 builds of a scrape at f4472fdc less the 5 that export nothing) their
+# time per scrape.
 SECOND_BENCHMARKS = {
     "BenchmarkBuildMetricLabels": SecondSpec(
         subs=("no_containers", "plain_50_env", "plain_100_env", "roleset_100_env"),
-        reference="no_containers", per_scrape=22, what="the time of the lookups in the pod"),
+        reference="no_containers", per_scrape=23, what="the time of the lookups in the pod"),
 }
 
 
