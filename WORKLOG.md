@@ -4,6 +4,29 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-21 — #3818, third change: the lint has run, and main has moved under the patch
+
+**The lint** that was still open. `golangci-lint` v2.13.1, the version of upstream's `Makefile`, in Docker on `linux/arm64`, on an export of `d438dc6e` with `runs/pr3818-3/pr3.patch` (sha256 `bf5c6642…`) applied: 0 issues, exit status 0, after 69 s with empty caches. The tree it ran on is the built tree file for file.
+
+- A control, on a scratch copy of that tree with one violation put into each of the patch's three files: an unchecked error in `custom_metrics.go`, an assignment without effect in each of the two test files. The same command reports the three and exits with 1.
+- The kind node was stopped first. It had started with Docker and held 8.6 GiB of the virtual machine's 11.6 GiB, and a lint beside it is what ran that machine out of memory on 2026-12-15 (entry of that day).
+
+**Upstream main has moved.** Read on 2026-12-21 between 15:46Z and 15:52Z through `gh api`: main is at `92ab8332`, 14 commits past `d438dc6e`, the base of the patch. `custom_metrics.go` is blob `bcedf847…` there, +132 −9 against the base's `072a794d…`, and all of that is one commit:
+
+- #3653, merged on 2026-12-20 at 14:33Z as `db6b3253`. Its head was `907356d3`, not the `2dc9345d` that was read on 2026-12-19. It adds `SetCounterSnapshotMetric` with a collector of its own, and `EmitEngineMetricToPrometheus`, which the scrape worker calls at `92ab8332` in place of `EmitMetricToPrometheus`. There a counter builds its labels and sets a snapshot, and every other metric goes on to `EmitMetricToPrometheus`. The snapshot's set and its delete compare the names with the registered ones before they reorder, written in place, as the histogram's set already was.
+- #3927, merged on 2026-12-20 at 20:24Z as `420d394d`, changes other files of the package: `http_requests_total` becomes one counter for the pod.
+
+**What that does to the patch.** By `git apply`, `git merge-file` and `git diff --no-index` on copies of the three versions of the file; nothing was compiled or run on the new main.
+
+- The patch file applies to the new `custom_metrics.go` as it is, with no whitespace error. The result is the file a three-way merge gives, and that merge has no conflict.
+- It adds 60 lines and removes 46 on either base, and they are the same 106 lines.
+- Of the 34 functions the file had at `d438dc6e`, one differs at `92ab8332`, `DeleteEngineMetricFromPrometheus`, which the patch does not change, and 7 are new. The eight functions whose bodies the patch changes are the same text at both commits, so the tests' reference copies are copies of the new base as well.
+- None of the 14 commits adds a caller of `DefaultMetricLabels` outside tests. Two new upstream tests call `DefaultMetricLabels` and `buildMetricLabels`.
+
+**Not known** until it runs on the new main: whether the package's tests pass there with the patch, the new upstream ones included; and the counts of a scrape, 27 builds and 12,337 allocations at `d438dc6e`, now that a scrape's counters take the snapshot's path.
+
+**What follows.** `docs/design.md`, section 5.23, has this case under "Base": the section is read against the new file again. The fork's main is at `d438dc6e`, so an export of the new main needs it synced first. The checks of 2026-12-19 and the lint are then repeated on that export, and P3-B and P3-C take the new base.
+
 ## 2026-12-19 — #3818, third change: built and checked, with the tooling for its second benchmark
 
 **The change** is a patch on an export of `d438dc6e`, `runs/pr3818-3/pr3.patch` (sha256 `bf5c6642…`). It is not a commit yet. It changes `pkg/metrics/custom_metrics.go` (+60 −46) and adds `metric_labels_test.go` (797 lines) and `metric_labels_benchmark_test.go` (95 lines). `go doc -all ./pkg/metrics` prints the same 1,777 lines at the base and with the patch, so no exported name is added. How it is built, and where that differs from the design, is in `docs/design.md`, section 5.23, "As built".
