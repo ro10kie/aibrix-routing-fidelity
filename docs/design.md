@@ -2983,7 +2983,7 @@ Recommendation: (b), and (a) if the trial fails. Chosen on 2026-12-15: (b).
 
 ### 5.23 The third pull request for #3818: the label work of each export
 
-Status: **confirmed on 2026-12-19: P3-A (a), with the labels built only when something is exported; P3-B (a) and (b); P3-C (a). P3-A was put to the maintainers on #3818 on 2026-12-19 at 14:28Z, because (a) is not the mechanism the issue names and does not need the base its triage names. They answered at 16:57Z: (a), on main, with the conditions under P3-A and the benchmark of P3-B (b). The change, its tests and its benchmark are built on an export of `d438dc6e` and checked there ("As built" below); they are a patch and not yet a commit. The tooling for P3-B (b) is built.** Change 3 of the four agreed on vllm-project/aibrix#3818, prepared by the steps of section 5.19. This section holds its options, P3-A to P3-C, what its tests would compare, and the particulars of its base and branch.
+Status: **confirmed on 2026-12-19: P3-A (a), with the labels built only when something is exported; P3-B (a) and (b); P3-C (a). P3-A was put to the maintainers on #3818 on 2026-12-19 at 14:28Z, because (a) is not the mechanism the issue names and does not need the base its triage names. They answered at 16:57Z: (a), on main, with the conditions under P3-A and the benchmark of P3-B (b). The change, its tests and its benchmark are built on an export of `d438dc6e` and checked there ("As built" below); they are a patch and not yet a commit. The tooling for P3-B (b) is built. On 2026-12-21 the patch was made again on `f4472fdc`, upstream's main after #3653 was merged, with its content unchanged ("Read again on 2026-12-21" below).** Change 3 of the four agreed on vllm-project/aibrix#3818, prepared by the steps of section 5.19. This section holds its options, P3-A to P3-C, what its tests would compare, and the particulars of its base and branch.
 
 **What was read first.** On 2026-12-19, by reading only: upstream through `gh api` and the fork's clone at main `d438dc6e`, 14 commits after #3893's merge `41c10195`; `client_golang` v1.20.2, the version of `go.mod`; #3653 at its head `2dc9345d`. Line numbers of AIBrix are those of `d438dc6e`, and a line without a file is of `pkg/metrics/custom_metrics.go`.
 
@@ -3134,7 +3134,7 @@ Recommendation: (a), and (b) only if the maintainers ask for the cache. Chosen o
 
 - The benchmark is a file of the pull request in `pkg/metrics` that uses only what the base has too; `buildMetricLabels` keeps its signature. The runner copies the head's file into the base's export, so both commits run the same benchmark.
 - On the machine of (a), after its rounds and profiles: 10 interleaved rounds of the two commits' `pkg/metrics` test binaries, each `-test.count 1 -test.cpu 1 -test.benchmem`, compared with `benchstat` at the import.
-- The time of the lookups at the head is a pod's time less that of the pod without containers. Times the 22 builds of a scrape, it is their time per scrape, to be set beside the scrape's time of (a).
+- The time of the lookups at the head is a pod's time less that of the pod without containers. Times the 22 builds of a scrape, it is their time per scrape, to be set beside the scrape's time of (a). *At `f4472fdc` it is 23 builds ("Read again on 2026-12-21" below).*
 - The runner, the bundle, the machine's script, the import and the table are extended for it. The part of (a) runs as it did for `pr2`.
 
 *The tooling as built on 2026-12-19* (`2df713a`: `bench/make-scrape-bundle.sh`, `bench/run-scrape-bench.sh`, `bench/vm/bootstrap.sh`, `harness/scrapeimport.py`, `harness/scrapebench.py`).
@@ -3143,7 +3143,7 @@ Recommendation: (a), and (b) only if the maintainers ask for the cache. Chosen o
 - A run writes `raw-<benchmark>.txt` into each run directory. `meta.txt` gets the file's sha256, where the base's copy came from, the binary, and the machine's state before each round.
 - The import requires the same file at both commits and 10 results of every sub-benchmark. It places `m1-compare-<benchmark>.txt` and `.csv` beside `m1-compare.txt`, and `m1-table.md` gets a second part.
 - The file may not be in `pkg/cache`, the package of upstream's benchmark file: its copy into the base would change that benchmark's binary.
-- The table's part of differences, each pod's time less that of `no_containers` and that times 22, is written down for this benchmark by its name (`SECOND_BENCHMARKS` in `harness/scrapebench.py`). Another second benchmark is run, checked and compared, without that part.
+- The table's part of differences, each pod's time less that of `no_containers` and that times 22, is written down for this benchmark by its name (`SECOND_BENCHMARKS` in `harness/scrapebench.py`). Another second benchmark is run, checked and compared, without that part. *Since `22d6c4e` it is times 23, the builds of a scrape at `f4472fdc`.*
 - The table prints the lookups' time per scrape, not its share of the scrape's time. The pull request's text sets it beside the time of (a).
 - A smoke runs all 10 rounds, at `-test.benchtime 100x`, where the smoke of (a) runs one.
 
@@ -3159,10 +3159,27 @@ Recommendation: (a). Chosen on 2026-12-19: (a).
 
 **The base, the branch and the references.** Particulars, after the pattern of P1-F.
 
-- *Base.* Upstream main at the commit the fork is synced to, `d438dc6e` or later. If `custom_metrics.go` has changed by then, for example because #3653 is merged, this section is read against it again. On 2026-12-19 at 17:30Z main is three commits further, at `a430c7e2`, and none of the three changes a file under `pkg/metrics`.
+- *Base.* Upstream main at the commit the fork is synced to, `d438dc6e` or later. If `custom_metrics.go` has changed by then, for example because #3653 is merged, this section is read against it again. On 2026-12-19 at 17:30Z main is three commits further, at `a430c7e2`, and none of the three changes a file under `pkg/metrics`. *On 2026-12-21:* #3653 is merged and the file has changed. The fork is synced to `f4472fdc`, and the reading is "Read again on 2026-12-21" below.
 - *Branch.* `<name>/patch-metric-labels-without-map`.
 - *Files.* `pkg/metrics/custom_metrics.go` and the new test file.
 - *Title prefix.* `[Misc]`, as #3828 and #3893. The text says "Part of #3818", change 3 of 4.
+
+**Read again on 2026-12-21, against `f4472fdc`.** Upstream main moved 17 commits past `d438dc6e` in two days, and #3653 was merged among them (`db6b3253`, on 2026-12-20): the case that "Base" above names. The fork's main is at `f4472fdc`. In this paragraph line numbers are those of `f4472fdc`; everywhere else in the section they stay those of `d438dc6e`.
+
+- *What moved on the scrape's path.* The worker and the ModelClaim path call `EmitEngineMetricToPrometheus` (`:609`; `pkg/cache/cache_metrics.go:445`, `:469`; `pkg/cache/modelclaim.go:385`). For a counter it builds the labels with `buildMetricLabels` (`:614`) and sets a snapshot (`SetCounterSnapshotMetric`, `:293`), which copies the names when it registers (`:306`) and the values when it stores them (`:371`); `defaultIncrementCounterMetric` is no longer on a scrape's path. Every other metric goes on to `EmitMetricToPrometheus` (`:618`). The snapshot's set (`:314`) and its delete (`:638`) compare the names with the registered ones before they reorder, written in place, as the histogram's set is (`:409`). #3927 (`420d394d`) makes `http_requests_total` a counter of the pod (`pkg/metrics/metrics.go:270`), and upstream's sample has that family.
+- *Counted again,* the same way, on a scratch copy of `f4472fdc`: one scrape calls `buildMetricLabels` 28 times, for 4 gauges, 7 counters, 12 histograms and the same 5 metrics that are read as a label's value. 24 calls have one extra, 2 have two and 2 have none. The gauge path runs 40 times, all 40 with the registered names. With the change 23 builds remain, where 22 remained at `d438dc6e`.
+- *The shares* under "What the export does today" are of the profile at `018cc673`. `custom_metrics.go` is no longer that blob, so they are that commit's shares and not today's; the profiles of P3-B give today's.
+- *The patch is the same change.* The patch file of 2026-12-19 applies to the new `custom_metrics.go` as it is. Made again from an export of `f4472fdc` (`runs/pr3818-3/f4472fdc/pr3.patch`, sha256 `adfc1675…`), it differs from that file in its `index` line and its ten hunk headers and in nothing else: 952 lines added and 46 removed, the same lines. The eight functions it changes are the same text at `d438dc6e` and at `f4472fdc`, so the reference copies are copies of the new base's functions. Their comments name `d438dc6e`, the commit they were taken at, and stay true.
+- *Two points the new code raises,* each with its options. Chosen on 2026-12-21: (a) for both, so the content stays what it was.
+
+  | Point | (a) | (b) |
+  |---|---|---|
+  | The two checks that #3653 writes in place, in the snapshot's set and delete | Left as they are. The maintainers' answer leaves the counters to #3653; the histogram's set has the same check in place and the patch never touched it; the patch stays the lines that were read | They call `canonicalGaugeLabelValues` too: one definition for the five gauge functions and both counter paths. It changes lines another author merged a day before, on the path this change was told to leave, with a function whose name says gauge |
+  | A test through `EmitEngineMetricToPrometheus` | None. The function's body is not changed; it calls `buildMetricLabels` and `EmitMetricToPrometheus`, and the tests compare each with its copy. Upstream's own tests of it run on the patched code. The second comparison of `WORKLOG.md` covers it, over 30,000 calls and through the worker | A differential test of it, with a copy of it that calls the copies. The patch's tests would then go through the function the worker calls; the patch grows, and so does what is read line by line |
+
+- *Expected effect at `f4472fdc`, by arithmetic; not a measurement.* The 23 builds that remain make 3 allocations fewer each (69), the 5 that export nothing go whole (30), and the 40 gauge calls make 2 fewer each (80): 179 fewer in a scrape of the sample, where it was 176. Two laptop smokes at one CPU printed 12,477 allocations at the base and 12,296 with the patch, and 12,476 and 12,297; they are smokes, not results.
+- *P3-B (b).* The lookups' time is multiplied by the 23 builds of a scrape (`per_scrape` in `harness/scrapebench.py`, changed in `22d6c4e`). The whole way was smoked again on the new base: bundle, runner, import, table.
+- *Checks.* All of 2026-12-19 were repeated on an export of `f4472fdc`, and the lint ran there (`WORKLOG.md`, 2026-12-21).
 
 **Steps.** Those of section 5.19, with the scripts of P3-B (b) added: the change, its tests and its benchmark on an export of the base; the scripts; the review line by line; the commit in the fork; P3-B; P3-C; the text. Each run starts on its own go-ahead. *Amended on 2026-12-19:* this line first put the scripts before the change; the change was built first, because the scripts need its benchmark file.
 
