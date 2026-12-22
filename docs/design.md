@@ -2983,7 +2983,7 @@ Recommendation: (b), and (a) if the trial fails. Chosen on 2026-12-15: (b).
 
 ### 5.23 The third pull request for #3818: the label work of each export
 
-Status: **confirmed on 2026-12-19: P3-A (a), with the labels built only when something is exported; P3-B (a) and (b); P3-C (a). P3-A was put to the maintainers on #3818 on 2026-12-19 at 14:28Z, because (a) is not the mechanism the issue names and does not need the base its triage names. They answered at 16:57Z: (a), on main, with the conditions under P3-A and the benchmark of P3-B (b). The change, its tests and its benchmark are built on an export of `d438dc6e` and checked there ("As built" below). The tooling for P3-B (b) is built. On 2026-12-21 the patch was made again on `f4472fdc`, upstream's main after #3653 was merged, with its content unchanged ("Read again on 2026-12-21" below). It is one commit in the fork, `aa91798f`, on `f4472fdc`, pushed to the fork on 2026-12-21. P3-B ran on 2026-12-22 and its result is placed (`results/scrape/pr3/`, under P3-B below). P3-C ran on 2026-12-22 and passed: both states valid, no difference (`results/gateway-export/pr3/`, under P3-C below). The pull request was opened on 2026-12-22 at 03:04Z as vllm-project/aibrix#3973, at the head `aa91798f`, ready for review.** Change 3 of the four agreed on vllm-project/aibrix#3818, prepared by the steps of section 5.19. This section holds its options, P3-A to P3-C, what its tests would compare, and the particulars of its base and branch.
+Status: **confirmed on 2026-12-19: P3-A (a), with the labels built only when something is exported; P3-B (a) and (b); P3-C (a). P3-A was put to the maintainers on #3818 on 2026-12-19 at 14:28Z, because (a) is not the mechanism the issue names and does not need the base its triage names. They answered at 16:57Z: (a), on main, with the conditions under P3-A and the benchmark of P3-B (b). The change, its tests and its benchmark are built on an export of `d438dc6e` and checked there ("As built" below). The tooling for P3-B (b) is built. On 2026-12-21 the patch was made again on `f4472fdc`, upstream's main after #3653 was merged, with its content unchanged ("Read again on 2026-12-21" below). It is one commit in the fork, `aa91798f`, on `f4472fdc`, pushed to the fork on 2026-12-21. P3-B ran on 2026-12-22 and its result is placed (`results/scrape/pr3/`, under P3-B below). P3-C ran on 2026-12-22 and passed: both states valid, no difference (`results/gateway-export/pr3/`, under P3-C below). The pull request was opened on 2026-12-22 at 03:04Z as vllm-project/aibrix#3973, at the head `aa91798f`, ready for review. Its CI passed, and its first review, of 2026-12-22, asks for simpler tests before it approves and offers one optional cleanup; the options are at the end of this section ("The first review round"), and none is chosen yet.** Change 3 of the four agreed on vllm-project/aibrix#3818, prepared by the steps of section 5.19. This section holds its options, P3-A to P3-C, what its tests would compare, and the particulars of its base and branch.
 
 **What was read first.** On 2026-12-19, by reading only: upstream through `gh api` and the fork's clone at main `d438dc6e`, 14 commits after #3893's merge `41c10195`; `client_golang` v1.20.2, the version of `go.mod`; #3653 at its head `2dc9345d`. Line numbers of AIBrix are those of `d438dc6e`, and a line without a file is of `pkg/metrics/custom_metrics.go`.
 
@@ -3205,6 +3205,68 @@ Recommendation: (a). Chosen on 2026-12-19: (a).
 - A whole scrape of a pod with an environment: P3-B (b) times the build of the labels alone, and the scrape's benchmark keeps its pod without containers.
 - The reordering inside `defaultIncrementCounterMetric`, which is left to #3653.
 - Engines on GPUs, SGLang, and the ModelClaim path on a cluster. The ModelClaim path exports through the same functions (`pkg/cache/modelclaim.go:401`), which the tests cover.
+
+**The first review round, 2026-12-22.** Status: **options put on 2026-12-22; none chosen yet.** The pull request is #3973 at the head `aa91798f`. Every check of its CI passed on 2026-12-22: DCO, the Go lint and unit tests, the Go integration tests, the installation tests and smoke, and the Envoy contracts. That is the first run of the change's tests on `linux/amd64`. Upstream main is one commit past the base, `27ee9413` (#3976), which changes nothing under `pkg/metrics` or `pkg/cache`.
+
+*The review,* by the maintainer who accepted the RFC, on 2026-12-22 at 03:22Z, submitted as a comment:
+
+- "The reported 5.5% reduction in scrape time and 9.6% reduction in allocated bytes look worthwhile. I'd keep the pre-sorted labels, the gauge fast path and the benchmarks."
+- "Before approval, could we simplify `metric_labels_test.go`? Much of the 797-line file recreates the old implementation, including gauge operations and metric export. That leaves us maintaining two versions of the same logic. Please replace those copies with focused table-driven tests using explicit expected labels and series. Cover nil pods, extra labels that collide with defaults, reordered or missing labels, and gauge updates and deletion. Keep the allocation comparisons in the benchmarks so compiler changes or further improvements don't break CI over an exact count."
+- "One optional cleanup — could the equal-names fast path live in `orderedGaugeLabelValues` itself? Only consolidate the helpers if the counter callers preserve their current behavior and slice ownership. I'd keep the counter work from #3653 out of scope."
+
+An automated review of 03:05Z has no comment.
+
+*What was read for it,* in `pkg/metrics/custom_metrics.go` at `aa91798f`. `orderedGaugeLabelValues` (`:193`) has six callers:
+
+- `canonicalGaugeLabelValues` (`:213`), this change's helper, after its own comparison of the names.
+- Three that compare the names themselves and call it only when they differ: the counter snapshot's set (`:317`), the histogram's set (`:412`) and the snapshot's delete (`:643`).
+- Two that call it every time and only read what it returns: the delete of a counter of the older kind (`:652`, into `DeleteLabelValues`) and the histogram's delete (`:659`, into `strings.Join`). Both lines are older than #3653 (`:525` and `:532` at `d438dc6e`).
+- The two collectors copy the values they keep (`counterCollector.Set`, `histogramCollector.Set`).
+
+So with the comparison inside `orderedGaugeLabelValues`, the first three never reach it, the last two get their own slice back and only read it, and nothing keeps a slice it was handed.
+
+**R3-A. The tests.**
+
+| Option | For | Against |
+|---|---|---|
+| (a) As asked. The eight copies go, and with them every comparison against them. Table-driven tests state the expected names and values of `buildMetricLabels`, the expected map of `DefaultMetricLabels`, and the expected series after gauge calls, for the cases the review names and for what the code has to keep (above, "What the code has to keep") | What the review asks before it approves. One version of the logic in the tree | The comparison with the old code on generated inputs goes, so a case that nobody wrote down is no longer covered. The expected values are written by hand |
+| (b) Keep the copies, and say why in the thread | The comparison on generated inputs stays | Against a request that the review ties to its approval |
+
+Recommendation: (a).
+
+**R3-B. The fuzz target.** It compares with the copies, so it cannot stay as it is.
+
+| Option | For | Against |
+|---|---|---|
+| (a) It goes with the copies | The file the review wants smaller gets smaller. The review asks for focused tables | No generated inputs |
+| (b) It stays and checks properties instead: the defaults first and in their order, the extras sorted, no empty name, no default's name twice, new slices on every call | Generated inputs stay | Code that the review did not ask for, in the file it asks to simplify |
+
+Recommendation: (a).
+
+**R3-C. The allocation checks.** `TestMetricLabelsAllocations` and the count in `TestExportOfLabelValueMetricBuildsNoLabels` require exact numbers.
+
+| Option | For | Against |
+|---|---|---|
+| (a) They go. `BenchmarkBuildMetricLabels` reports the allocations of a build as before, and the scrape's benchmark those of a scrape. The test that a metric read as a label's value leaves the registry as it was stays, without its count | The review's last sentence | A change that only brings allocations back passes the tests, and only a benchmark shows it. Of the 23 deliberate bugs that holds for at least two, 16 and 23 |
+| (b) As (a), with sub-benchmarks for a gauge call with the registered names and with reordered ones, and for the export of a label-valued metric | Each saving is visible in a benchmark of its own | More benchmark code than the review asks for |
+
+Recommendation: (a).
+
+**R3-D. The optional cleanup.**
+
+| Option | For | Against |
+|---|---|---|
+| (a) Take it. `orderedGaugeLabelValues` returns the values as they are when the names are equal. `canonicalGaugeLabelValues` goes; the gauge's set, increment and decrement and `DeleteGaugeMetric` are the base's lines again; `DeleteGaugeMetricForPod` calls `orderedGaugeLabelValues` | One helper and four changed lines fewer. The review's condition holds, by the reading above. The two deletes that call it every time stop allocating for equal names as well | The gateway's code changes after it was measured and compared on a cluster, so both are repeated at the new head (R3-E). Two delete paths outside the gauge functions change what they allocate, though not what they do |
+| (b) Leave it, and say why in the thread: only test files change in this round, so the measured code stays the head's code | No new measurement and no new cluster run: a test file is not in the gateway's binary | The second helper beside `orderedGaugeLabelValues` stays, which the reviewer would rather not have |
+
+Recommendation: (a). The reviewer names the condition, and it holds.
+
+**R3-E. The evidence at the new head.** Follows from R3-D.
+
+- With R3-D (b): P3-B and P3-C are not repeated. The description says that no code of the gateway changed after the measured head, as #3893's did for its second commit.
+- With R3-D (a): P3-B and P3-C are repeated at the new head, on a new rented machine and on the local cluster, and the description's numbers and tables are replaced by the new ones.
+
+**R3-F. How the branch gets it.** One more commit on the branch and one push, without a force-push, as in #3893's round; upstream squashes at the merge. The 23 deliberate bugs are run again on the new tests, and the reply says how many still fail one and names those that only a benchmark shows.
 
 ## 6. Risks
 
