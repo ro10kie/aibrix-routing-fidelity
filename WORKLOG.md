@@ -4,6 +4,37 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-22 — #3973, first review round: built and checked
+
+The round's change as chosen (`docs/design.md`, section 5.23, R3-A to R3-D), on an export of the head `aa91798f`: `runs/pr3818-3/r1/r1.patch`, sha256 `5c381f60…`. Not a commit yet.
+
+**The code.** `orderedGaugeLabelValues` returns the values as they are when the names equal the registered ones, and its comment says that the result can be the slice it was given. `canonicalGaugeLabelValues` is gone. The gauge's set, increment and decrement and `DeleteGaugeMetric` are the base's text again, and `DeleteGaugeMetricForPod` calls `orderedGaugeLabelValues`. No line of the counter or histogram code changed. Against the base `custom_metrics.go` is +51 −42, where it was +60 −46.
+
+**The tests.** `metric_labels_test.go` has 386 lines, where it had 797: no copy of an old function, no fuzz target, no allocation count. Four tests with 28 subtests state every expected name, value and series.
+
+- `TestBuildMetricLabels`, ten rows: no pod; a pod; the role from the label and from the environment; a model and a LoRA adapter; extras sorted after the defaults; extras with a default's name or an empty name.
+- `TestMetricLabelsBelongToTheCaller`, three rows: writing into a result, and later calls, change no later result.
+- `TestGaugeSeries`, thirteen rows of steps with the series after each step: the registered order, another order, other names, fewer and more names, different lengths, a gauge without names, the deletes. After every step the names and values that were handed in are what they were.
+- `TestEmitMetricToPrometheus_Labels`: a histogram is exported with the default labels and the extras, and a metric read as a label's value changes nothing.
+
+The benchmark file is unchanged. The pull request is +532 −42 over its three files, where it was +952 −46.
+
+**Checked,** on the final tree.
+
+- The expectations are the old code's: put into a copy of the base, and into the head, the four tests pass.
+- `gofmt`, `go vet` and `go build ./...` are clean. `go test` of the four package trees, plain and with `-race`: the 36 packages that have tests pass. The new tests pass 30 times plain and 10 times under `-race`. `golangci-lint` v2.13.1: 0 issues. The licence check passes. `go doc -all ./pkg/metrics` prints the base's 1,785 lines.
+- The patch applies to a fresh export of the head and gives the built tree.
+- The second comparison (entry of 2026-12-21) on three fresh exports, base, head and work: its seven files are the same at the base and at the work, and at the head and at the work.
+- Allocations: the 20 counts of the second comparison are the head's. The two deletes that call `orderedGaugeLabelValues` every time make 2 fewer for registered names: a counter of the older kind 3 where it made 5, a histogram with its three percentiles 4 where it made 6. A smoke of the scrape's benchmark on the laptop printed 12,297 at the head and 12,296 at the work.
+
+**Deliberate bugs.** The 23 of 2026-12-19 put onto the new code, and 12 new ones for the new place of the comparison. 32 of the 35 fail a test. The three that fail none change allocations only, which the review leaves to the benchmarks: the labels built before the check for a histogram value, a delete for a pod that always reorders, and the comparison of the names taken out. Eight bugs of a second, separate set each fail a test too, and each change the files of the second comparison.
+
+**Found on the way.** The first version of the new tests, 373 lines, let through one bug that changes behaviour: the reordered values written back into the caller's slice. A row and a check after every step were added for it. A second addition is an extra named `roleset` without a pod, which the PD router passes (`pkg/plugins/gateway/algorithms/pd/router/router.go:774` at `aa91798f`).
+
+**Not pinned by the new tests,** by reading: the labels of the gauge and counter branches of `EmitMetricToPrometheus`; `DeleteGaugeMetricForPod` with a LoRA adapter or without a routing context; an extra with an empty value; a first call that adds or takes one. These are code the round does not change, or one mechanism that another row pins.
+
+**Next.** The commit in the fork, then P3-B and P3-C at the new head, the description, one push and the answer in the thread.
+
 ## 2026-12-22 — #3973: the checks passed, and the first review
 
 **The checks.** Read once on 2026-12-22 at 15:19Z: DCO, the Go lint and unit tests, the Go integration tests, the installation tests, the installation smoke and the Envoy contracts all ended in success between 03:04Z and 03:43Z. It is the first run of the change's tests on `linux/amd64`. The head is still `aa91798f`. Upstream main is one commit past the base, `27ee9413` (#3976), with no file under `pkg/metrics` or `pkg/cache`.
