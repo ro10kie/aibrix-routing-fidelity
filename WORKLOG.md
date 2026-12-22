@@ -4,6 +4,20 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-22 — #3973: the checks passed, and the first review
+
+**The checks.** Read once on 2026-12-22 at 15:19Z: DCO, the Go lint and unit tests, the Go integration tests, the installation tests, the installation smoke and the Envoy contracts all ended in success between 03:04Z and 03:43Z. It is the first run of the change's tests on `linux/amd64`. The head is still `aa91798f`. Upstream main is one commit past the base, `27ee9413` (#3976), with no file under `pkg/metrics` or `pkg/cache`.
+
+**The review,** of 03:22Z, by the maintainer who accepted the RFC, submitted as a comment. An automated review of 03:05Z has no comment.
+
+- It finds the reduction worthwhile and keeps the pre-sorted labels, the gauge fast path and the benchmarks.
+- Before it approves, it asks for a simpler `metric_labels_test.go`: the copies of the old code go, and table-driven tests with explicit expected labels and series take their place, for nil pods, extras that collide with defaults, reordered or missing labels, and gauge updates and deletion. The allocation comparisons are to stay in the benchmarks, so that an exact count cannot break CI.
+- One optional cleanup: the comparison of the names inside `orderedGaugeLabelValues` itself, if the counter callers keep their behaviour and their slices, with #3653's counter work left out.
+
+**Read for the cleanup,** at `aa91798f`: `orderedGaugeLabelValues` has six callers. One is this change's helper. Three compare the names themselves and call it only when they differ, so they would never reach a comparison inside it. Two call it every time and only read what it returns, the delete of a counter of the older kind and the histogram's delete; both lines are older than #3653. The two collectors copy the values they keep. So the review's condition holds.
+
+**Next.** The choices of `docs/design.md`, section 5.23, "The first review round": R3-A to R3-F. Then the change on an export of the head, one commit, one push, and the answer in the thread.
+
 ## 2026-12-21 — #3818, third change: the pull request is open, vllm-project/aibrix#3973
 
 Opened on 2026-12-22 at 03:04Z, ready for review, from `aa91798f` on `f4472fdc`: one commit, three files, +952 −46. The text says "Part of #3818 (change 3 of 4)" and carries the two comparisons of `results/scrape/pr3/` and the table of `results/gateway-export/pr3/`. It states what the comment on the issue had not: that the labels are built only when something is exported, and the four pods of the second benchmark. Upstream main was still the base, and none of the 26 open pull requests updated since 2026-12-19 changes a file under `pkg/metrics`.
