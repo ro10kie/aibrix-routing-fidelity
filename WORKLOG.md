@@ -4,6 +4,18 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-21 — #3818, third change: the pull request is open, vllm-project/aibrix#3973
+
+Opened on 2026-12-22 at 03:04Z, ready for review, from `aa91798f` on `f4472fdc`: one commit, three files, +952 −46. The text says "Part of #3818 (change 3 of 4)" and carries the two comparisons of `results/scrape/pr3/` and the table of `results/gateway-export/pr3/`. It states what the comment on the issue had not: that the labels are built only when something is exported, and the four pods of the second benchmark. Upstream main was still the base, and none of the 26 open pull requests updated since 2026-12-19 changes a file under `pkg/metrics`.
+
+**No cache for each pod, and no prototype of one.** The lookups that such a cache would save are 0.06 to 0.53 % of a scrape on the measured pods (entry of the measurement below), and the answer on the issue defers the cache unless a measurement shows a meaningful benefit. A prototype measured against this change could show no more than those figures, so none was built (`docs/design.md`, section 5.23, P3-A). The pull request's text gives the figures.
+
+**Read at 03:05Z.** The DCO check had passed. The Go lint and unit tests, the Go integration tests, the installation tests, the installation smoke and the Envoy contracts were queued. The repository's workflow "AIBrix Bot" ended in `startup_failure`, as on #3828 and #3893; so did its ten other runs for pull requests since 2026-12-21, 21:13Z. The pull request has no label.
+
+**Records.** The README's status line and contribution table, the blog draft's state paragraph and section 5.23 of `docs/design.md` name the pull request. The README's results table has no row for this change.
+
+**Next.** The checks and the review.
+
 ## 2026-12-21 — #3818, third change: the cluster comparison passed
 
 P3-C (a) of `docs/design.md`, section 5.23, by the protocol of section 5.20: the gateway built from the base `f4472fdc` and the one built from the change `aa91798f`, one after the other on the same engines. The result is `results/gateway-export/pr3/`.
