@@ -4,6 +4,41 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-22 — #3973, first review round: the cluster comparison at the new head passed
+
+R3-E of `docs/design.md`, section 5.23: P3-C again, by the protocol of section 5.20, with the gateway built from the base `f4472fdc` and the one built from the round's commit `e40889ef`, one after the other on the same engines. The result is `results/gateway-export/pr31/`.
+
+**The run**, on 2026-12-22 from 20:56Z to 20:57Z, in one session (`runs/gwexport-5`), with no repeat and every command at exit 0. The harness was at `8adeb4d`. The node had been started at 20:53Z.
+
+1. The engines were recreated as `cluster/vllm/vllm.yaml` has them: two new pods, restart count 0.
+2. S0 under the base's image, then under the head's: 235 histogram lines for each engine pod and no percentile line, both times.
+3. 20 requests with `random`, all 200, 11 served by one engine and 9 by the other. The engines' histogram lines stayed unchanged for 10 s after 10.5 s.
+4. S1 under the head's image, then under the base's: 241 histogram lines and 36 percentile lines for each engine pod, both times.
+5. The gateway was set back to the pinned commit's image, and the node was stopped.
+
+**The result.** Both states are valid and neither has a difference. The two reductions of S0 are byte-identical: 470 lines in 11 families, every value 0. So are the two of S1: 554 lines in 12 families, 72 of them percentile lines, 502 with a value other than 0.
+
+**Images.** The base's is the one of the session of 2026-12-21, `sha256:f31c31b2…`; the head's is `sha256:771fc7aa…` (entry below). Under `pkg/metrics` the head's binary has one name more than the base's, `defaultMetricLabels`, and one fewer than the binary of `aa91798f`, `canonicalGaugeLabelValues`. Each reading's gateway pod ran the local image of its tag.
+
+**The cluster** is the one of 2026-12-21: AIBrix installed from `1d3b1b00`, engines `vllm/vllm-openai-cpu:v0.34.0-arm64`.
+
+**Checked on the result,** as on 2026-12-21.
+
+- A reduction of the four accepted pages made a second way, by regular expressions and without the harness's code, gives the four placed files byte for byte. The table and the four reductions made again from the session equal the placed ones.
+- Three gateway pods served the four readings: one under the base for S0, one under the head for S0 and S1, one under the base for S1. No read of the gateway's page failed; each reading was accepted at its second read.
+- Every compared line has the nine default labels.
+- No other pod of the cluster restarted during the session, and the node's kernel killed no process for memory.
+- No placed file holds a user name, a home path, a login or an address.
+
+**Outside the protocol,** by the script of 2026-12-21, from the session's four accepted pages.
+
+- S0: the engine pods' other series, 16 gauge lines and 12 counter lines, have the same names, labels and values under both images.
+- S1: the base's page has 16 gauge lines and 14 counter lines. The head's page has all 30 with the same names and labels, and 28 of them with the same values; the two that differ are the two pods' `realtime_running_requests_drain_rate_1m`. The head's page has 16 lines more, the gateway's own request counters. Both come from which gateway pod routed the 20 requests, as on 2026-12-21.
+
+**What it does not show.** What the entry of 2026-12-21 lists.
+
+**Next.** The pull request's description for the new head, from `results/scrape/pr31/` and this table; then the round's one push.
+
 ## 2026-12-22 — #3973, first review round: the measurement at the new head
 
 R3-E of `docs/design.md`, section 5.23: P3-B again, at the base `f4472fdc` and at the round's commit `e40889ef`. The result is `results/scrape/pr31/`; the name follows `pr11` and `pr12`, because the tooling takes `pr` and digits only.
