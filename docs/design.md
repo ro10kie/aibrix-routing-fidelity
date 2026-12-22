@@ -3206,7 +3206,7 @@ Recommendation: (a). Chosen on 2026-12-19: (a).
 - The reordering inside `defaultIncrementCounterMetric`, which is left to #3653.
 - Engines on GPUs, SGLang, and the ModelClaim path on a cluster. The ModelClaim path exports through the same functions (`pkg/cache/modelclaim.go:401`), which the tests cover.
 
-**The first review round, 2026-12-22.** Status: **chosen on 2026-12-22: R3-A (a), R3-B (a), R3-C (a) and R3-D (a); with R3-D (a), P3-B and P3-C are repeated at the new head (R3-E); the branch gets one more commit and one push (R3-F). Not built yet.** The pull request is #3973 at the head `aa91798f`. Every check of its CI passed on 2026-12-22: DCO, the Go lint and unit tests, the Go integration tests, the installation tests and smoke, and the Envoy contracts. That is the first run of the change's tests on `linux/amd64`. Upstream main is one commit past the base, `27ee9413` (#3976), which changes nothing under `pkg/metrics` or `pkg/cache`.
+**The first review round, 2026-12-22.** Status: **chosen on 2026-12-22: R3-A (a), R3-B (a), R3-C (a) and R3-D (a); with R3-D (a), P3-B and P3-C are repeated at the new head (R3-E); the branch gets one more commit and one push (R3-F). Built and checked on an export of the head on 2026-12-22 ("As built" at the end of this part); not a commit yet.** The pull request is #3973 at the head `aa91798f`. Every check of its CI passed on 2026-12-22: DCO, the Go lint and unit tests, the Go integration tests, the installation tests and smoke, and the Envoy contracts. That is the first run of the change's tests on `linux/amd64`. Upstream main is one commit past the base, `27ee9413` (#3976), which changes nothing under `pkg/metrics` or `pkg/cache`.
 
 *The review,* by the maintainer who accepted the RFC, on 2026-12-22 at 03:22Z, submitted as a comment:
 
@@ -3267,6 +3267,14 @@ Recommendation: (a). Chosen on 2026-12-22: (a). The reviewer names the condition
 - With R3-D (a): P3-B and P3-C are repeated at the new head, on a new rented machine and on the local cluster, and the description's numbers and tables are replaced by the new ones.
 
 **R3-F. How the branch gets it.** One more commit on the branch and one push, without a force-push, as in #3893's round; upstream squashes at the merge. The 23 deliberate bugs are run again on the new tests, and the reply says how many still fail one and names those that only a benchmark shows.
+
+*As built on 2026-12-22,* on an export of `aa91798f` (`runs/pr3818-3/r1/r1.patch`, sha256 `5c381f60…`; `WORKLOG.md`, 2026-12-22).
+
+- `custom_metrics.go` is +51 −42 against the base, where it was +60 −46. The four gauge functions of R3-D (a) are the base's text, and no line of the counter or histogram code changed.
+- The test file has 386 lines, where it had 797: four tests with 28 subtests, every expected name, value and series written out. Put into a copy of the base, they pass there too, so the expectations are the old code's. The benchmark file is unchanged. The pull request is +532 −42 over its three files, where it was +952 −46.
+- Two rows go beyond the review's list. Both pin what "What 'unchanged' means" above has: no slice handed to a gauge function is written into, and without a pod an extra named `roleset` is kept, which the PD router passes (`pkg/plugins/gateway/algorithms/pd/router/router.go:774` at `aa91798f`).
+- Of 35 deliberate bugs, the 23 of 2026-12-19 and 12 for the new place of the comparison, 32 fail a test. The three others change allocations only, which R3-C (a) leaves to the benchmarks: the labels built before the check for a histogram value, a delete for a pod that always reorders, and the comparison of the names taken out.
+- The two deletes that call `orderedGaugeLabelValues` every time make 2 allocations fewer for registered names: a counter of the older kind 3 where it made 5, a histogram with its three percentiles 4 where it made 6.
 
 ## 6. Risks
 
