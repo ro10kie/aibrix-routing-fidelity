@@ -4,6 +4,48 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-22 — #3973, first review round: the measurement at the new head
+
+R3-E of `docs/design.md`, section 5.23: P3-B again, at the base `f4472fdc` and at the round's commit `e40889ef`. The result is `results/scrape/pr31/`; the name follows `pr11` and `pr12`, because the tooling takes `pr` and digits only.
+
+**The run.** The bundle `runs/rf-scrape-bundle-pr31.tar.gz`, made at `c4dd73b`, ran on a rented machine on 2026-12-22 from 20:33:02Z to 20:44:04Z and finished ok.
+
+- Machine: a new GCP `n2-standard-8` in `us-central1-a`, Intel Ice Lake (`Intel(R) Xeon(R) CPU @ 2.60GHz`, family 6, model 106, stepping 6), 4 CPUs online, 1 thread per core, 31.4 GiB; Debian 12, kernel `6.1.0-58-cloud-amd64`; go1.22.6 `linux/amd64`. Its `meta.txt` lines for the machine, the system, the kernel, the image and Go are those of the run of `aa91798f`. The machine was idle before the first round, and no round lost time to another guest.
+- As on 2026-12-21: upstream's `BenchmarkPodMetricsScrape` on upstream's sample, 10 rounds with the two commits interleaved, then one 60 s profile per commit (7,532 and 7,481 CPU samples under the worker); then `BenchmarkBuildMetricLabels`, the head's file at both commits, 10 interleaved rounds at one CPU. The machine fetched the base from upstream and the head from the fork, each by its hash; the head is on a side branch there.
+
+**The numbers of a scrape** (`m1-compare.txt`, n = 10 for each commit). The last column is the first commit's change of the time on its own machine (`results/scrape/pr3/`).
+
+| `GOMAXPROCS` | Time per scrape | Bytes | Allocations | Time at `aa91798f` |
+|---:|---|---|---|---|
+| 1 | 1.778 to 1.658 ms, −6.72 % (p = 0.000) | −9.65 % | −1.44 % | −6.50 % |
+| 2 | 1.592 to 1.511 ms, −5.05 % (p = 0.000) | −9.54 % | −1.44 % | −4.88 % |
+| 4 | 1.541 to 1.467 ms, −4.78 % (p = 0.000) | −9.67 % | −1.44 % | −5.05 % |
+
+Every p of the bytes and the allocations is 0.000. By the table's medians a scrape makes 180 allocations fewer at each setting (12,474 to 12,294 at one CPU). Single results are 12,474 to 12,476 at the base and 12,294 to 12,296 at the head. The head's medians, 12,294, 12,295 and 12,295, are those of `aa91798f` in its run.
+
+In the profiles (`cpu.focus.txt`, `mem.focus.txt`), the build of the labels and the reordering of a gauge's values together take 0.83 % of the worker's CPU samples instead of 5.79 %, and 1.52 % of its allocated bytes instead of 10.74 %. `orderedGaugeLabelValues`, which now holds the comparison of the names, has 0.03 s of the head's 74.81 s and no sampled byte.
+
+**The build of the labels alone** (`m1-compare-BenchmarkBuildMetricLabels.txt`, n = 10, every p = 0.000). On every pod a build makes 3 allocations and 336 bytes where it made 6 and 1,105.
+
+| Pod | Time per build |
+|---|---|
+| No containers | 1,981.0 to 464.1 ns, −76.57 % |
+| 50 variables | 2,231.5 to 695.7 ns, −68.82 % |
+| 100 variables | 2,393.0 to 855.4 ns, −64.25 % |
+| As the RoleSet controller renders it, 100 variables | 2,032.0 to 509.7 ns, −74.92 % |
+
+**The lookups in the pod** (`m1-table.md`). At the head a build takes 231.6 ns, 391.4 ns and 45.6 ns longer on the three pods with an environment than on the pod without containers. Times the 23 builds of a scrape that is 5.33 µs, 9.00 µs and 1.05 µs: 0.32 %, 0.54 % and 0.06 % of the 1,658 µs a scrape takes at one CPU. At the base the differences are 250.5 ns, 412.0 ns and 51.0 ns.
+
+**The import.** It ran in this repository's clean tree at `c4dd73b`. The two AIBrix commits came from a scratch bare repository filled from the fork's clone.
+
+**Checked.** The medians and the changes computed from the four raw files without `benchstat` and without the harness agree with its output. The table regenerates byte for byte from the placed run directories. No placed file, the profiles decompressed included, holds a user name, a home path, a login, a cloud project, an address or a number of the machine.
+
+**What it does not show.** What the entry of 2026-12-21 lists. And the two heads ran on two machines of one type, each against the base on its own machine, so the figures of `aa91798f` and of `e40889ef` are not a comparison of the two commits.
+
+**The image.** The gateway's image of `e40889ef` is built in the fork's checkout with `make docker-build-gateway-plugins IS_MAIN_BRANCH=false`: `aibrix/gateway-plugins:e40889efbc0a4fcd15f2a2de94c073a58532cfc0`, ID `sha256:771fc7aa00c4…`, `linux/arm64`, go1.22.12. Its binary names `defaultMetricLabels` and not `canonicalGaugeLabelValues`; the base's names neither and the image of `aa91798f` both. `:nightly` is still the pinned commit's image.
+
+**Next.** The comparison on the cluster with that image (P3-C again).
+
 ## 2026-12-22 — #3973, first review round: the second commit, and upstream's main
 
 **The commit.** The round's change is a commit in the fork: `e40889ef`, on the head `aa91798f`, made on 2026-12-22 at 20:25Z, with a sign-off. Its tree is `6bfef610…`, the tree that a rehearsal gave on an export of the head with `runs/pr3818-3/r1/r1.patch` (sha256 `5c381f60…`), and its three files under `pkg/metrics` are the checked tree's. Its message names no issue, like the second commit of #3893's round.
