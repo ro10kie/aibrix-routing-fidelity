@@ -4,6 +4,43 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-21 — #3818, third change: the cluster comparison passed
+
+P3-C (a) of `docs/design.md`, section 5.23, by the protocol of section 5.20: the gateway built from the base `f4472fdc` and the one built from the change `aa91798f`, one after the other on the same engines. The result is `results/gateway-export/pr3/`.
+
+**The run**, on 2026-12-22 from 01:55Z to 01:57Z, in one session (`runs/gwexport-4`), with no repeat and every command at exit 0. The harness was at `c4a5ae0`. The node had been started at 01:52Z.
+
+1. The engines were recreated as `cluster/vllm/vllm.yaml` has them: two new pods, restart count 0.
+2. S0 under the base's image, then under the head's: 235 histogram lines for each engine pod and no percentile line, both times.
+3. 20 requests with `random`, all 200, 10 served by each engine. The engines' histogram lines stayed unchanged for 10 s after 10.5 s.
+4. S1 under the head's image, then under the base's: 241 histogram lines and 36 percentile lines for each engine pod, both times.
+5. The gateway was set back to the pinned commit's image, and the node was stopped.
+
+**The result.** Both states are valid and neither has a difference. The two reductions of S0 are byte-identical: 470 lines in 11 families, every value 0. So are the two of S1: 554 lines in 12 families, 72 of them percentile lines, 502 with a value other than 0.
+
+**Images**, both built in the fork's checkout for `linux/arm64`, with go1.22.12: the base's is `sha256:f31c31b2…`, the head's `sha256:9d7ebea6…`. The head's binary names the functions `defaultMetricLabels` and `canonicalGaugeLabelValues` and the base's names neither; no other name under `pkg/metrics` is in one binary only. Each reading's gateway pod ran the local image of its tag.
+
+**The cluster.** kind v0.33.0, node image `kindest/node:v1.32.0`, `arm64`, 10 CPUs and 11.6 GiB; AIBrix installed from `1d3b1b00`; engines `vllm/vllm-openai-cpu:v0.34.0-arm64`. The gateways of `f4472fdc` and of the head started on it (V1-A (a)). Since `b443880f`, the base of the comparison before, `api/` and `config/` changed in the ModelClaim's and the PodAutoscaler's types and CRDs only (#3496, #3910).
+
+**Checked on the result.**
+
+- A reduction of the four accepted pages made a second way, by regular expressions and without the harness's code, gives the four placed files byte for byte. The table and the four reductions made again from the session equal the placed ones.
+- Three gateway pods served the four readings: one under the base for S0, one under the head for S0 and S1, one under the base for S1. No read of the gateway's page failed; each reading was accepted at its second read.
+- Every compared line has the nine default labels, which this change builds: `engine_type`, `gateway_pod`, `lora_adapter`, `model`, `namespace`, `pod`, `role`, `role_replica_index` and `roleset`.
+- No other pod of the cluster restarted during the session, and the node's kernel killed no process for memory.
+- No placed file holds a user name, a home path, a login or an address.
+
+**Outside the protocol,** read from the session's four accepted pages by a script of its own: the engine pods' series that are not compared.
+
+- S0: 16 gauge lines and 12 counter lines, with the same names, labels and values under both images.
+- S1: the base's page has 16 gauge lines and 14 counter lines. The head's page has all 30 with the same names and labels, and 28 of them with the same values. The two that differ are the two pods' `realtime_running_requests_drain_rate_1m`, which a gateway computes from the requests it routed itself (`pkg/cache/cache_metrics.go:968` at `f4472fdc`): 0 under the base's pod, which started after the requests.
+- The head's page of S1 has 16 lines more: the gateway's own request counters (`gateway_…_total`) for the two engine pods. Only the gateway pod that routed the 20 requests has them.
+- The engines' counters are equal under both images because the base has #3653: an engine counter is exported as the engine's value, where the gateway added it again on every scrape (#3649). Section 5.20 leaves the counters out for that reason, which no longer holds at this base. The protocol ran as it is.
+
+**What it does not show.** Engines on GPUs, SGLang, pods with several engines, the ModelClaim path, `linux/amd64`, the controller manager, a gateway that routes requests while it is read, and what is left of a deleted pod's series: the delete path runs in the tests only.
+
+**Next.** The text of the pull request, from `results/scrape/pr3/` and this table.
+
 ## 2026-12-21 — #3818, third change: the measurement
 
 P3-B of `docs/design.md`, section 5.23: one scrape of the metric worker at the base `f4472fdc` and at the change `aa91798f`, and the build of the labels alone on four pods. The result is `results/scrape/pr3/`.
