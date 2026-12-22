@@ -4,6 +4,18 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-21 — #3818, third change: committed in the fork
+
+**The commit.** `aa91798f`, one signed-off commit on `f4472fdc`, pushed to the fork on the branch of `docs/design.md`, section 5.23. Its three files are the blobs of the checked tree (entry below): +952 −46.
+
+- Its tree is `0863a1e1`. The same commands, rehearsed in a scratch repository made from an export of `f4472fdc`, gave that tree; the scratch base's tree was the tree of `f4472fdc`, `a7942beb`.
+- Its diff against the base is the patch file, but for the three `index` lines: the fork's clone abbreviates a hash to 8 digits, and the patch file has 7.
+- A first commit of the same tree, `1b261eb6`, had a longer message. It was amended before anything was pushed. The branch on GitHub is at `aa91798f` (read through GitHub's API).
+
+**Upstream** on 2026-12-22, read between 00:32Z and 01:07Z: main is still `f4472fdc`. #3818 is open with `triage/accepted`, and nothing was posted on it after the answer of 2026-12-19. Of the 74 open pull requests, 26 were updated since 2026-12-19, and none of the 26 changes a file under `pkg/metrics`. Pull requests have a DCO check besides the workflows' (seen on the head of #3893); upstream's `CONTRIBUTING.md`, `AGENTS.md` and `CLAUDE.md` at `f4472fdc` do not name a sign-off.
+
+**Next.** P3-B: `f4472fdc` against `aa91798f` on a rented machine, as the run `pr3`, with the second benchmark; then P3-C.
+
 ## 2026-12-21 — #3818, third change: on the new main, with every check again
 
 **The base** is `f4472fdc` now: the fork's main was synced on 2026-12-21, 17 commits past `d438dc6e`. The three commits after `92ab8332` change nothing under `pkg/metrics` or `pkg/cache`. `Makefile`, `.golangci.yml`, `go.mod`, `go.sum`, upstream's benchmark file and its sample are the same blobs at both commits.
