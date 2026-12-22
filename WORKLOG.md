@@ -4,6 +4,25 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-22 — #3973, first review round: pushed and answered
+
+**The push.** The pull request's branch got the round's commit on 2026-12-22 at about 21:19Z (its checks started at 21:19:22Z), without a force-push. #3973 is at the head `e40889ef` with two commits, +532 −42 over its three files, and GitHub reports it as mergeable with main, which is still `3b2d6d53`. It is the round's one push. The commit's message names no issue, and the RFC's timeline has no new reference.
+
+**The description** was replaced by the one for the new head (`runs/pr3818-3/r1/pr-description.md`), made from the posted one by exact replacements. The body read back from GitHub equals it, with the two boxes of the template ticked. What differs from the description of `aa91798f`:
+
+- What changed: `orderedGaugeLabelValues` holds the comparison of the names, and the gauge's set, increment and decrement and `DeleteGaugeMetric` are unchanged lines. The other callers are named: three compare the names themselves first, and `DeleteEngineMetricFromPrometheus` calls it every time at two places, which for the registered names now get their own slice back and only read it.
+- The benchmark and the lookups: `benchstat`'s output and the figures of `results/scrape/pr31/`.
+- The tests: the four table-driven tests, that the file passes on the base, that allocations are left to the benchmarks, and the 35 deliberate bugs with the tests that fail for each.
+- The verification: the image of `e40889ef` and the tables of `results/gateway-export/pr31/`.
+
+A script checked the description against the files before it was posted: both `benchstat` blocks and every row of the evidence tables verbatim; the lookups, their shares of a scrape and the profile shares computed again; the allocations; the two image IDs against local Docker; the requests against the session's record; the tests and their rows against a verbose run; and the lines of the checks' logs that the description quotes.
+
+**The reply** to the review was posted in the thread at 21:21Z. It says what the round did: the tests as tables with the cases the review names, 386 lines where there were 797; the optional cleanup taken, with what was read for the reviewer's condition; the benchmark and the cluster comparison repeated at the new head (−5.52 % time and −9.62 % bytes for a scrape by `benchstat`'s geometric mean, the same series under both images); and that 32 of 35 deliberate bugs fail a test, the other three changing allocations only.
+
+**The checks of the new head,** read once at 21:24Z: DCO and the Envoy contracts passed, and the build was skipped as before. The Go lint and unit tests, the Go integration tests, the installation tests and the installation smoke were running. They run on GitHub's merge of the pull request with main (the entry on upstream's main, below), which was not tested here.
+
+**Left.** The side branch of the fork still holds the commit and can go. No push follows before a reviewer answers, unless a check fails.
+
 ## 2026-12-22 — #3973, first review round: the cluster comparison at the new head passed
 
 R3-E of `docs/design.md`, section 5.23: P3-C again, by the protocol of section 5.20, with the gateway built from the base `f4472fdc` and the one built from the round's commit `e40889ef`, one after the other on the same engines. The result is `results/gateway-export/pr31/`.
