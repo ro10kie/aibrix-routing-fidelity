@@ -1,0 +1,6 @@
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/cache
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkPodMetricsScrape 	   40657	   1772414 ns/op	  562888 B/op	   12523 allocs/op
+PASS

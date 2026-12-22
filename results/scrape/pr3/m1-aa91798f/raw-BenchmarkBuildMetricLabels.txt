@@ -1,0 +1,90 @@
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/metrics
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkBuildMetricLabels/no_containers         	 2597064	       465.7 ns/op	     336 B/op	       3 allocs/op
+BenchmarkBuildMetricLabels/plain_50_env          	 1715139	       698.1 ns/op	     336 B/op	       3 allocs/op
+BenchmarkBuildMetricLabels/plain_100_env         	 1409287	       861.4 ns/op	     336 B/op	       3 allocs/op
+BenchmarkBuildMetricLabels/roleset_100_env       	 2324331	       512.4 ns/op	     336 B/op	       3 allocs/op
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/metrics
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkBuildMetricLabels/no_containers         	 2590134	       467.6 ns/op	     336 B/op	       3 allocs/op
+BenchmarkBuildMetricLabels/plain_50_env          	 1661937	       718.5 ns/op	     336 B/op	       3 allocs/op
+BenchmarkBuildMetricLabels/plain_100_env         	 1394880	       857.8 ns/op	     336 B/op	       3 allocs/op
+BenchmarkBuildMetricLabels/roleset_100_env       	 2302893	       515.4 ns/op	     336 B/op	       3 allocs/op
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/metrics
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkBuildMetricLabels/no_containers         	 2566323	       470.8 ns/op	     336 B/op	       3 allocs/op
+BenchmarkBuildMetricLabels/plain_50_env          	 1715935	       704.1 ns/op	     336 B/op	       3 allocs/op
+BenchmarkBuildMetricLabels/plain_100_env         	 1402567	       850.8 ns/op	     336 B/op	       3 allocs/op
+BenchmarkBuildMetricLabels/roleset_100_env       	 2339581	       511.1 ns/op	     336 B/op	       3 allocs/op
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/metrics
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkBuildMetricLabels/no_containers         	 2524645	       468.4 ns/op	     336 B/op	       3 allocs/op
+BenchmarkBuildMetricLabels/plain_50_env          	 1718878	       698.6 ns/op	     336 B/op	       3 allocs/op
+BenchmarkBuildMetricLabels/plain_100_env         	 1397008	       859.1 ns/op	     336 B/op	       3 allocs/op
+BenchmarkBuildMetricLabels/roleset_100_env       	 2314507	       513.0 ns/op	     336 B/op	       3 allocs/op
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/metrics
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkBuildMetricLabels/no_containers         	 2604698	       466.2 ns/op	     336 B/op	       3 allocs/op
+BenchmarkBuildMetricLabels/plain_50_env          	 1714514	       694.4 ns/op	     336 B/op	       3 allocs/op
+BenchmarkBuildMetricLabels/plain_100_env         	 1386978	       864.0 ns/op	     336 B/op	       3 allocs/op
+BenchmarkBuildMetricLabels/roleset_100_env       	 2313345	       511.7 ns/op	     336 B/op	       3 allocs/op
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/metrics
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkBuildMetricLabels/no_containers         	 2542726	       466.3 ns/op	     336 B/op	       3 allocs/op
+BenchmarkBuildMetricLabels/plain_50_env          	 1706136	       708.6 ns/op	     336 B/op	       3 allocs/op
+BenchmarkBuildMetricLabels/plain_100_env         	 1395676	       856.4 ns/op	     336 B/op	       3 allocs/op
+BenchmarkBuildMetricLabels/roleset_100_env       	 2314170	       514.4 ns/op	     336 B/op	       3 allocs/op
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/metrics
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkBuildMetricLabels/no_containers         	 2573282	       469.7 ns/op	     336 B/op	       3 allocs/op
+BenchmarkBuildMetricLabels/plain_50_env          	 1719250	       702.3 ns/op	     336 B/op	       3 allocs/op
+BenchmarkBuildMetricLabels/plain_100_env         	 1399110	       855.4 ns/op	     336 B/op	       3 allocs/op
+BenchmarkBuildMetricLabels/roleset_100_env       	 2300361	       514.3 ns/op	     336 B/op	       3 allocs/op
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/metrics
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkBuildMetricLabels/no_containers         	 2595926	       466.7 ns/op	     336 B/op	       3 allocs/op
+BenchmarkBuildMetricLabels/plain_50_env          	 1701242	       711.0 ns/op	     336 B/op	       3 allocs/op
+BenchmarkBuildMetricLabels/plain_100_env         	 1391499	       856.3 ns/op	     336 B/op	       3 allocs/op
+BenchmarkBuildMetricLabels/roleset_100_env       	 2313835	       514.1 ns/op	     336 B/op	       3 allocs/op
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/metrics
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkBuildMetricLabels/no_containers         	 2537188	       469.7 ns/op	     336 B/op	       3 allocs/op
+BenchmarkBuildMetricLabels/plain_50_env          	 1355750	       892.8 ns/op	     336 B/op	       3 allocs/op
+BenchmarkBuildMetricLabels/plain_100_env         	 1385524	       858.1 ns/op	     336 B/op	       3 allocs/op
+BenchmarkBuildMetricLabels/roleset_100_env       	 2329257	       508.4 ns/op	     336 B/op	       3 allocs/op
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/metrics
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkBuildMetricLabels/no_containers         	 2571691	       466.3 ns/op	     336 B/op	       3 allocs/op
+BenchmarkBuildMetricLabels/plain_50_env          	 1716602	       703.7 ns/op	     336 B/op	       3 allocs/op
+BenchmarkBuildMetricLabels/plain_100_env         	 1398478	       852.4 ns/op	     336 B/op	       3 allocs/op
+BenchmarkBuildMetricLabels/roleset_100_env       	 2349354	       507.5 ns/op	     336 B/op	       3 allocs/op
+PASS

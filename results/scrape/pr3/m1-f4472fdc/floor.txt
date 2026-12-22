@@ -1,0 +1,11 @@
+File: cache-f4472fdc.test
+Type: samples
+Time: Dec 22, 2026 at 1:23am (UTC)
+Duration: 90.19s, Total samples = 7484 
+Active filters:
+   focus=/pkg/cache\.\(\*Store\)\.worker$
+Showing nodes accounting for 628, 8.39% of 7484 total
+Dropped 456 nodes (cum <= 37)
+Showing top 1 nodes out of 170
+      flat  flat%   sum%        cum   cum%
+       628  8.39%  8.39%       2163 28.90%  runtime.mallocgc

@@ -1,0 +1,27 @@
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/metrics
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+,base,,head,,,
+,sec/op,CI,sec/op,CI,vs base,P
+BuildMetricLabels/no_containers,1.997e-06,0%,4.6715000000000005e-07,1%,-76.61%,p=0.000 n=10
+BuildMetricLabels/plain_50_env,2.2480000000000003e-06,1%,7.039000000000002e-07,2%,-68.69%,p=0.000 n=10
+BuildMetricLabels/plain_100_env,2.414e-06,1%,8.571e-07,1%,-64.49%,p=0.000 n=10
+BuildMetricLabels/roleset_100_env,2.0514999999999998e-06,1%,5.127e-07,1%,-75.01%,p=0.000 n=10
+geomean,2.1714297802919127e-06,,6.165460684706949e-07,,-71.61%,
+
+,base,,head,,,
+,B/op,CI,B/op,CI,vs base,P
+BuildMetricLabels/no_containers,1105,0%,336,0%,-69.59%,p=0.000 n=10
+BuildMetricLabels/plain_50_env,1105,0%,336,0%,-69.59%,p=0.000 n=10
+BuildMetricLabels/plain_100_env,1105,0%,336,0%,-69.59%,p=0.000 n=10
+BuildMetricLabels/roleset_100_env,1105,0%,336,0%,-69.59%,p=0.000 n=10
+geomean,1104.9999999999998,,336,,-69.59%,
+
+,base,,head,,,
+,allocs/op,CI,allocs/op,CI,vs base,P
+BuildMetricLabels/no_containers,6,0%,3,0%,-50.00%,p=0.000 n=10
+BuildMetricLabels/plain_50_env,6,0%,3,0%,-50.00%,p=0.000 n=10
+BuildMetricLabels/plain_100_env,6,0%,3,0%,-50.00%,p=0.000 n=10
+BuildMetricLabels/roleset_100_env,6,0%,3,0%,-50.00%,p=0.000 n=10
+geomean,6,,2.9999999999999996,,-50.00%,
