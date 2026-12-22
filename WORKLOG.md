@@ -4,6 +4,21 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-22 — #3973, first review round: the second commit, and upstream's main
+
+**The commit.** The round's change is a commit in the fork: `e40889ef`, on the head `aa91798f`, made on 2026-12-22 at 20:25Z, with a sign-off. Its tree is `6bfef610…`, the tree that a rehearsal gave on an export of the head with `runs/pr3818-3/r1/r1.patch` (sha256 `5c381f60…`), and its three files under `pkg/metrics` are the checked tree's. Its message names no issue, like the second commit of #3893's round.
+
+**Where it is.** On a side branch of the fork, not on the pull request's branch, which stays at `aa91798f`. The rented machine fetches the head from GitHub by its hash (`bench/vm/bootstrap.sh:1230`), so the commit has to be there before the measurement. The pull request gets the round's one push after the measurement and the cluster comparison at the new head (`docs/design.md`, section 5.23, R3-E and R3-F), so that its head and its description change together. Read after the push of the side branch: the pull request has one commit, the head `aa91798f` and its last update of 03:22Z, and the RFC's timeline has no new reference.
+
+**Upstream's main moved** on 2026-12-22 at 18:58Z to `3b2d6d53` (#3944, "Retire the 100 ms Redis pod snapshot sync"), two commits past the base `f4472fdc`. It was read through GitHub's API; the fork stays at the base.
+
+- #3944 changes 21 files: 14 under `pkg/cache`, 5 of them tests and 2 removed, and none under `pkg/metrics`. In its diff, no line added or removed outside the tests names `pkg/metrics`; the tests' lines name `RealtimeNumRequestsRunning` and `SimpleMetricValue` and no function that the change touches.
+- GitHub reports the pull request as mergeable with the new main.
+- `CONTRIBUTING.md`, `AGENTS.md`, `CLAUDE.md`, the pull-request template, the three issue templates and the 17 workflow files are the same blobs at `3b2d6d53` as at the base.
+- Not checked: the change's tests on the merge with `3b2d6d53` were not run here. Upstream's lint and unit tests run on `pull_request` and check out without a ref (`.github/workflows/lint-and-tests.yml:24` and `:61` at `f4472fdc`), which for that event is GitHub's merge of the pull request with main, so they run on it at the push.
+
+The measurement and the cluster comparison of the round keep the base `f4472fdc`, the parent of the pull request's first commit.
+
 ## 2026-12-22 — #3973, first review round: built and checked
 
 The round's change as chosen (`docs/design.md`, section 5.23, R3-A to R3-D), on an export of the head `aa91798f`: `runs/pr3818-3/r1/r1.patch`, sha256 `5c381f60…`. Not a commit yet.
