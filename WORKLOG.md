@@ -4,6 +4,46 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-21 — #3818, third change: the measurement
+
+P3-B of `docs/design.md`, section 5.23: one scrape of the metric worker at the base `f4472fdc` and at the change `aa91798f`, and the build of the labels alone on four pods. The result is `results/scrape/pr3/`.
+
+**The run.** The bundle `runs/rf-scrape-bundle-pr3.tar.gz`, made at `36c0127`, ran on a rented machine on 2026-12-22 from 01:17:47Z to 01:28:53Z and finished ok.
+
+- Machine: a new GCP `n2-standard-8` in `us-central1-a`, Intel Ice Lake (`Intel(R) Xeon(R) CPU @ 2.60GHz`, family 6, model 106, stepping 6), 4 CPUs online, 1 thread per core, 31.4 GiB; Debian 12, kernel `6.1.0-58-cloud-amd64`; go1.22.6 `linux/amd64`. The machine was idle before the first round, and no round lost time to another guest.
+- Upstream's `BenchmarkPodMetricsScrape` on upstream's sample: 10 rounds with the two commits interleaved, then one 60 s profile per commit (7,484 and 7,532 CPU samples under the worker). Then `BenchmarkBuildMetricLabels`, the head's file at both commits: 10 interleaved rounds at one CPU. The machine fetched the base from upstream and the head from the fork, each by its hash.
+
+**The numbers of a scrape** (`m1-compare.txt`, n = 10 for each commit):
+
+| `GOMAXPROCS` | Time per scrape | Bytes | Allocations |
+|---:|---|---|---|
+| 1 | 1.800 to 1.683 ms, −6.50 % (p = 0.000) | −9.65 % | −1.45 % |
+| 2 | 1.648 to 1.568 ms, −4.88 % (p = 0.000) | −9.60 % | −1.44 % |
+| 4 | 1.597 to 1.516 ms, −5.05 % (p = 0.000) | −9.67 % | −1.45 % |
+
+Every p of the bytes and the allocations is 0.000. Section 5.23 had expected about 5 % less time, about 9 % fewer bytes and 179 allocations fewer. By the table's medians a scrape makes 12,475 or 12,476 allocations at the base and 12,294 or 12,295 with the change: 180 or 181 fewer. Single results are 12,474 to 12,476 at the base and 12,294 or 12,295 with the change.
+
+In the profiles (`cpu.focus.txt`, `mem.focus.txt`), the build of the labels and the reordering of a gauge's values together take 0.86 % of the worker's CPU samples instead of 6.07 %, and 1.60 % of its allocated bytes instead of 10.95 %. `orderedGaugeLabelValues` has no sample at the head.
+
+**The build of the labels alone** (`m1-compare-BenchmarkBuildMetricLabels.txt`, n = 10, every p = 0.000). On every pod a build makes 3 allocations and 336 bytes where it made 6 and 1,105.
+
+| Pod | Time per build |
+|---|---|
+| No containers | 1,997.0 to 467.2 ns, −76.61 % |
+| 50 variables | 2,248.0 to 703.9 ns, −68.69 % |
+| 100 variables | 2,414.0 to 857.1 ns, −64.49 % |
+| As the RoleSet controller renders it, 100 variables | 2,051.5 to 512.7 ns, −75.01 % |
+
+**The lookups in the pod,** which a cache for each pod would save (`m1-table.md`). At the head a build takes 236.8 ns, 389.9 ns and 45.5 ns longer on the three pods with an environment than on the pod without containers. Times the 23 builds of a scrape that is 5.45 µs, 8.97 µs and 1.05 µs: 0.32 %, 0.53 % and 0.06 % of the 1,683 µs a scrape takes at one CPU. At the base the differences are 251.0 ns, 417.0 ns and 54.5 ns.
+
+**The import.** It ran in this repository's clean tree at `36c0127`. The two AIBrix commits came from a scratch bare repository filled from the fork's clone.
+
+**Checked.** The medians and the changes computed from the four raw files without `benchstat` and without the harness agree with its output. The table regenerates byte for byte from the placed run directories. No placed file, the profiles decompressed included, holds a user name, a home path, a login, a cloud project or an address.
+
+**What it does not show.** The scrape's benchmark has the pod without containers, so the lookups' share is two medians' difference set beside another benchmark's median, not a timed scrape of a pod with an environment. Upstream's sample has one engine. The time is one scrape in a benchmark, not the load of a running gateway.
+
+**Next.** The gateway's images of `f4472fdc` and `aa91798f`, then the comparison on the cluster (P3-C).
+
 ## 2026-12-21 — #3818, third change: committed in the fork
 
 **The commit.** `aa91798f`, one signed-off commit on `f4472fdc`, pushed to the fork on the branch of `docs/design.md`, section 5.23. Its three files are the blobs of the checked tree (entry below): +952 −46.
