@@ -1,0 +1,11 @@
+File: cache-e40889ef.test
+Type: samples
+Time: Dec 22, 2026 at 8:40pm (UTC)
+Duration: 89.77s, Total samples = 7481 
+Active filters:
+   focus=/pkg/cache\.\(\*Store\)\.worker$
+Showing nodes accounting for 656, 8.77% of 7481 total
+Dropped 446 nodes (cum <= 37)
+Showing top 1 nodes out of 167
+      flat  flat%   sum%        cum   cum%
+       656  8.77%  8.77%       2241 29.96%  runtime.mallocgc

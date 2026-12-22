@@ -1,0 +1,27 @@
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/metrics
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+                                  │     base     │                head                 │
+                                  │    sec/op    │   sec/op     vs base                │
+BuildMetricLabels/no_containers     1981.0n ± 1%   464.1n ± 1%  -76.57% (p=0.000 n=10)
+BuildMetricLabels/plain_50_env      2231.5n ± 1%   695.7n ± 2%  -68.82% (p=0.000 n=10)
+BuildMetricLabels/plain_100_env     2393.0n ± 1%   855.4n ± 1%  -64.25% (p=0.000 n=10)
+BuildMetricLabels/roleset_100_env   2032.0n ± 0%   509.7n ± 2%  -74.92% (p=0.000 n=10)
+geomean                              2.153µ        612.5n       -71.55%
+
+                                  │     base     │                head                │
+                                  │     B/op     │    B/op     vs base                │
+BuildMetricLabels/no_containers      1105.0 ± 0%   336.0 ± 0%  -69.59% (p=0.000 n=10)
+BuildMetricLabels/plain_50_env       1105.0 ± 0%   336.0 ± 0%  -69.59% (p=0.000 n=10)
+BuildMetricLabels/plain_100_env      1105.0 ± 0%   336.0 ± 0%  -69.59% (p=0.000 n=10)
+BuildMetricLabels/roleset_100_env    1105.0 ± 0%   336.0 ± 0%  -69.59% (p=0.000 n=10)
+geomean                             1.079Ki        336.0       -69.59%
+
+                                  │    base    │                head                │
+                                  │ allocs/op  │ allocs/op   vs base                │
+BuildMetricLabels/no_containers     6.000 ± 0%   3.000 ± 0%  -50.00% (p=0.000 n=10)
+BuildMetricLabels/plain_50_env      6.000 ± 0%   3.000 ± 0%  -50.00% (p=0.000 n=10)
+BuildMetricLabels/plain_100_env     6.000 ± 0%   3.000 ± 0%  -50.00% (p=0.000 n=10)
+BuildMetricLabels/roleset_100_env   6.000 ± 0%   3.000 ± 0%  -50.00% (p=0.000 n=10)
+geomean                             6.000        3.000       -50.00%
