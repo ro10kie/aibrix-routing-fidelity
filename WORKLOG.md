@@ -4,6 +4,16 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-23 — #3818, fourth change: the deliberate bugs on the final tree, and the numbers of the text
+
+- **The 22 deliberate bugs of the build ran again on the tree of `f7cc36a8`,** twice, with the fuzz target's seeds among the tests (`runs/pr3818-4/verify-4b/run-final.log` and `run-final-2.log`; the build's runner with the target's name added to its list). 20 fail a test in both runs, and each fails the same tests in both. The two that change only the work fail none, as before. The seeds of the fuzz target fail for ten of the 20.
+- **Two things are not the same on every run.** The test in `pkg/cache` failed for the kept lines stored as a view of the scrape buffer in the build's run (the entry on that test, below) and in neither of these two: whether a pooled buffer is used again in time is not fixed. The six tests of `pkg/metrics` that fail for that bug fail in all three. And for the returned family object also being kept, the race detector reports a data race in one of the two runs, while the tests fail in both.
+- **`runs/pr3818-4/work` is the tree of `f7cc36a8`:** its 3,172 files compared blob by blob, none missing, differing or extra. So what was checked there is checked for the head. `make licensecheck` passes on it.
+- **The numbers of the pull request's text** (`runs/pr3818-4/pr-description.md`) are checked by a script against the placed results, the session's files, the logs and the fork's files at the head: 68 checks pass (`runs/pr3818-4/verify-4b/check-description.py`). The two blocks of `benchstat` are the placed files byte for byte, the evidence rows are the rows of `results/gateway-export/pr4/table.md`, and no number of the prose is left without a check.
+- **Upstream** at 21:24Z: main is still `09b0f620`, and #3818 is open with `triage/accepted` and no new comment.
+
+**Next.** The text is read and explained back; then the pull request.
+
 ## 2026-12-23 — #3818, fourth change: the cluster comparison passed
 
 Part 5 of the evidence of section 5.24 (P4-E), by the protocol of section 5.20: the gateway built from the base `09b0f620` and the one built from the branch's head `f7cc36a8`, one after the other on the same engines. The result is `results/gateway-export/pr4/`.
