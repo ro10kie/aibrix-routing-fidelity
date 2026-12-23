@@ -4,6 +4,16 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-23 — #3818, fourth change: the fuzz target is the branch's second commit
+
+- **The commit** is `f7cc36a8`, made on 2026-12-23 at 20:45Z on `457177cf`. It adds the 56 lines of `FuzzParseFamiliesWithCache` to `pkg/metrics/family_reuse_test.go` and changes no other file. Its tree is `49444c96…`: the tree that `runs/pr3818-4/pr4-fuzz.patch` (sha256 `b476203f…`) gave on a new export of `457177cf`, and the one the checks of the entry below ran on. The message is `runs/pr3818-4/commit-message-fuzz.txt` with one sign-off, and no other trailer.
+- **On the fork.** The branch was pushed, and GitHub shows it at `f7cc36a8`, one commit and that one file ahead of `457177cf`. No pull request is open for it.
+- **#3818's timeline has a reference to this commit.** GitHub added it at 20:45:37Z, with the push: the message says "Part of #3818". The entry on the first commit, below, said that this line becomes a reference when a pull request is opened from the branch. That was wrong: this push made one with no pull request open. The first commit, pushed with the new branch, has none to this day. `f93b2311`, pushed onto the branch of the first pull request on 2026-12-12, has one since that push.
+- **Upstream** at 20:47Z: main is still `09b0f620`. `CONTRIBUTING.md`, `AGENTS.md`, `CLAUDE.md` and `.github/PULL_REQUEST_TEMPLATE.md` there are the fork's files at `09b0f620`, blob for blob; they were read again before the commit. #3818 is open and carries `triage/accepted`.
+- **Where the evidence stands.** The measurement ran at `457177cf`. The second commit changes a `_test.go` file only, and such a file is not in the gateway's binary. The pull-request template asks for a cluster run "from the PR head" and for the "PR head SHA and image tag" (`.github/PULL_REQUEST_TEMPLATE.md:37` and `:56` at `09b0f620`). The head is `f7cc36a8` now; the images in local Docker are those of `09b0f620` and `457177cf`.
+
+**Next.** The cluster comparison (section 5.24, P4-E, part 5), which has not run.
+
 ## 2026-12-23 — #3818, fourth change: the fuzz target, built and checked
 
 `FuzzParseFamiliesWithCache` is built on the tree of `457177cf`: 56 added lines in `pkg/metrics/family_reuse_test.go`, and no line of the code changes (`runs/pr3818-4/pr4-fuzz.patch`, sha256 `b476203f…`). It is not in the fork yet.
