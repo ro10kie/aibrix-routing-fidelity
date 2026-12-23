@@ -4,6 +4,18 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-23 — #3818, fourth change: the reference copies leave in a pull request of their own
+
+P4-F of `docs/design.md`, section 5.24, is chosen: (b).
+
+- **What it is about.** Upstream's tests of the first two changes hold copies of the code those changes replaced: `referenceGetPercentile` and the export built on it in `pkg/metrics/histogram_export_test.go`, and `referenceMergeFamilyEngines` and `referenceCopyWithoutEngine` in `pkg/metrics/engine_series_test.go`. Each file has two tests and a fuzz target that compare with them.
+- **What was said.** On #3828 the maintainer asked on 2026-12-11 whether the copies would be trimmed at the end of the series. The answer was that the copy of `GetPercentile` is removed in the last pull request of the series and the edge cases stay as ordinary tests, and the maintainer agreed the same day. The second file says the same in a comment (`engine_series_test.go:36`, `:37`).
+- **Chosen.** The fourth change's pull request stays on its own and says in its text that the copies leave in a test-only pull request after it, which is then the last of the series. It does not close #3818. If its review asks for the copies to go with it, they go in that round.
+- **Upstream main** is at `09b0f620` on 2026-12-23 at 13:40Z, three commits past `52f2f668`. #3967 adds a field to the cache's `Pod`, a file of this change, away from the place this change adds to. Nothing under `pkg/metrics` and no rule file moved. The fork is synced before the build.
+- **Also read.** Upstream already checks that the engine merge writes into no parsed series (`TestMergeEngineSeriesWritesNoParsedSeries`, `engine_series_test.go:405`, from #3893). The fourth change's test of that goes through the whole fetch.
+
+**Next.** The change, its tests and its second benchmark on an export of the synced base.
+
 ## 2026-12-22 — #3818, fourth change: the reading, and what is chosen
 
 Change 4 of #3818 is the parse of families whose text has not changed since the pod's last scrape. Its options are in `docs/design.md`, section 5.24. P4-A to P4-E are chosen, each as (a); P4-F is open. Nothing is built.
