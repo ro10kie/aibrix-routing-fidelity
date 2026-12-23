@@ -4,6 +4,12 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-23 — #3818, fourth change: the cluster comparison takes the second commit as its head
+
+The comparison of section 5.24, P4-E, part 5 runs with `09b0f620` as its base and `f7cc36a8` as its head, with an image built from that commit. The pull-request template asks for the cluster run "from the PR head" and for the "PR head SHA and image tag" (`.github/PULL_REQUEST_TEMPLATE.md:37` and `:56` at `09b0f620`), and the head is the second commit since the entry below. The other option was the image of `457177cf`, which is built: no new image, and a sentence in the text that the head adds a test file only. The measurement stays the one at `457177cf`.
+
+**Next.** The image of `f7cc36a8`, then the comparison.
+
 ## 2026-12-23 — #3818, fourth change: the fuzz target is the branch's second commit
 
 - **The commit** is `f7cc36a8`, made on 2026-12-23 at 20:45Z on `457177cf`. It adds the 56 lines of `FuzzParseFamiliesWithCache` to `pkg/metrics/family_reuse_test.go` and changes no other file. Its tree is `49444c96…`: the tree that `runs/pr3818-4/pr4-fuzz.patch` (sha256 `b476203f…`) gave on a new export of `457177cf`, and the one the checks of the entry below ran on. The message is `runs/pr3818-4/commit-message-fuzz.txt` with one sign-off, and no other trailer.
