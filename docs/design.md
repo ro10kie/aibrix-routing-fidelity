@@ -3301,7 +3301,7 @@ Recommendation: (a). Chosen on 2026-12-22: (a). The reviewer names the condition
 
 ### 5.24 The fourth pull request for #3818: the parse of unchanged families
 
-Status: **chosen on 2026-12-22: P4-A (a), P4-B (a), P4-C (a), P4-D (a) and P4-E (a). Chosen on 2026-12-23: P4-F (b), the reference copies in the tests of the first two changes leave in a pull request after this one. The change, its tests and its two benchmarks are built on an export of `09b0f620` and checked there ("As built" below). Two choices followed the build, on 2026-12-23: a deleted pod's kept scrape stays as built, and the test in `pkg/cache` loses its comparison of allocations; that test file is made again, and the patch is `8ec704ca…` now ("Made again" below). The measuring scripts are built (`aadc663`). The change is not reviewed line by line, not committed in the fork and not measured.** Change 4 of the four agreed on vllm-project/aibrix#3818, the last, prepared by the steps of section 5.19. This section holds its options, what its tests compare, and the particulars of its base and branch.
+Status: **chosen on 2026-12-22: P4-A (a), P4-B (a), P4-C (a), P4-D (a) and P4-E (a). Chosen on 2026-12-23: P4-F (b), the reference copies in the tests of the first two changes leave in a pull request after this one. The change, its tests and its two benchmarks are built on an export of `09b0f620` and checked there ("As built" below). Two choices followed the build, on 2026-12-23: a deleted pod's kept scrape stays as built, and the test in `pkg/cache` loses its comparison of allocations; that test file is made again, and the patch is `8ec704ca…` now ("Made again" below). The measuring scripts are built (`aadc663`). The change is one commit in the fork, `457177cf`, on `09b0f620`, pushed to the fork on 2026-12-23. It is not measured.** Change 4 of the four agreed on vllm-project/aibrix#3818, the last, prepared by the steps of section 5.19. This section holds its options, what its tests compare, and the particulars of its base and branch.
 
 **What was read first.** On 2026-12-22 and 2026-12-23 (UTC), by reading only: upstream through `gh api` and the fork's clone at main `52f2f668`, one commit after #3973's merge `46008965`; `prometheus/common` v0.55.0, the version of `go.mod` (`:31`), in the module cache. Line numbers of AIBrix are those of `52f2f668`.
 
@@ -3488,6 +3488,7 @@ Recommendation: (b). Chosen on 2026-12-23: (b).
 - *Branch.* `<name>/patch-reuse-unchanged-metric-families`.
 - *Files.* `pkg/metrics/family_filter.go` and `engine_fetcher.go`, `pkg/cache/pod.go` and `cache_metrics.go`, a new test file and a new benchmark file.
 - *Title prefix.* `[Misc]`, as the first three. The text says "Part of #3818", change 4 of 4. With P4-F (b) it does not close the issue.
+- *Commit.* `457177cf` on 2026-12-23, with the tree `dbb3ee24…` that a rehearsal on a new export gave, +1,210 −17 over the eight files. Its message is the one of `runs/pr3818-4/commit-message.txt`, with one sign-off. The branch is on the fork; no pull request is open for it.
 
 **Steps.** Those of section 5.19: the change, its tests and its benchmark on an export of the base; the tooling for the second benchmark; the review line by line; the commit in the fork; the measurement; the cluster comparison; the text. Each run starts on its own go-ahead.
 
