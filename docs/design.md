@@ -3301,7 +3301,7 @@ Recommendation: (a). Chosen on 2026-12-22: (a). The reviewer names the condition
 
 ### 5.24 The fourth pull request for #3818: the parse of unchanged families
 
-Status: **chosen on 2026-12-22: P4-A (a), P4-B (a), P4-C (a), P4-D (a) and P4-E (a). Chosen on 2026-12-23: P4-F (b), the reference copies in the tests of the first two changes leave in a pull request after this one. The change, its tests and its two benchmarks are built on an export of `09b0f620` and checked there ("As built" below). Two choices followed the build, on 2026-12-23: a deleted pod's kept scrape stays as built, and the test in `pkg/cache` loses its comparison of allocations; that test file is made again, and the patch is `8ec704ca…` now ("Made again" below). The measuring scripts are built (`aadc663`). The change is one commit in the fork, `457177cf`, on `09b0f620`, pushed to the fork on 2026-12-23. The measurement ran on 2026-12-23 and its result is placed (`results/scrape/pr4/`, under P4-E below): a scrape takes 65 % less time when nothing changes and 4.7 % more when every family changes. Chosen on 2026-12-23: P4-G (a), the change stays as it is and the pull request's text states that worst case. A fuzz target, which the issue names and the tests lacked, is built and checked ("The fuzz target" below); it changes a test file only and is the branch's second commit, `f7cc36a8`, pushed to the fork on 2026-12-23. Chosen on 2026-12-23: the cluster comparison takes that commit as its head ("The head of part 5" under P4-E). The cluster comparison ran on 2026-12-23 and passed: both states are valid and neither has a difference (`results/gateway-export/pr4/`, "Result of part 5" under P4-E). The pull request is vllm-project/aibrix#3993, opened on 2026-12-23 at 21:52Z from `f7cc36a8`.** Change 4 of the four agreed on vllm-project/aibrix#3818, the last, prepared by the steps of section 5.19. This section holds its options, what its tests compare, and the particulars of its base and branch.
+Status: **chosen on 2026-12-22: P4-A (a), P4-B (a), P4-C (a), P4-D (a) and P4-E (a). Chosen on 2026-12-23: P4-F (b), the reference copies in the tests of the first two changes leave in a pull request after this one. The change, its tests and its two benchmarks are built on an export of `09b0f620` and checked there ("As built" below). Two choices followed the build, on 2026-12-23: a deleted pod's kept scrape stays as built, and the test in `pkg/cache` loses its comparison of allocations; that test file is made again, and the patch is `8ec704ca…` now ("Made again" below). The measuring scripts are built (`aadc663`). The change is one commit in the fork, `457177cf`, on `09b0f620`, pushed to the fork on 2026-12-23. The measurement ran on 2026-12-23 and its result is placed (`results/scrape/pr4/`, under P4-E below): a scrape takes 65 % less time when nothing changes and 4.7 % more when every family changes. Chosen on 2026-12-23: P4-G (a), the change stays as it is and the pull request's text states that worst case. A fuzz target, which the issue names and the tests lacked, is built and checked ("The fuzz target" below); it changes a test file only and is the branch's second commit, `f7cc36a8`, pushed to the fork on 2026-12-23. Chosen on 2026-12-23: the cluster comparison takes that commit as its head ("The head of part 5" under P4-E). The cluster comparison ran on 2026-12-23 and passed: both states are valid and neither has a difference (`results/gateway-export/pr4/`, "Result of part 5" under P4-E). The pull request is vllm-project/aibrix#3993, opened on 2026-12-23 at 21:52Z from `f7cc36a8`. It was reviewed the same day and changes are requested; what the round would do is proposed under "The first review round" at the end of this section, and nothing of it is chosen.** Change 4 of the four agreed on vllm-project/aibrix#3818, the last, prepared by the steps of section 5.19. This section holds its options, what its tests compare, and the particulars of its base and branch.
 
 **What was read first.** On 2026-12-22 and 2026-12-23 (UTC), by reading only: upstream through `gh api` and the fork's clone at main `52f2f668`, one commit after #3973's merge `46008965`; `prometheus/common` v0.55.0, the version of `go.mod` (`:31`), in the module cache. Line numbers of AIBrix are those of `52f2f668`.
 
@@ -3550,6 +3550,110 @@ Recommendation: (b). Chosen on 2026-12-23: (b).
 - The ModelClaim path (P4-D).
 - A replay of the capture's 1,200 scrapes through the worker, which would time a real sequence. The second benchmark's patterns stand in for it.
 - The export of an unchanged family, which runs as today.
+
+**The first review round, 2026-12-23.** Status: **proposed on 2026-12-23. Nothing is chosen, and nothing is built.**
+
+*What the review says* (`runs/pr3818-4/review-round-1/reviews.md`; read through `gh api` on 2026-12-23 at 22:07Z). The maintainer who accepted the RFC reviewed #3993 eight minutes after it was opened and asks for changes.
+
+- Two points he ranks first. A bound on what a pod's kept scrape may hold: a scrape over the bound is parsed and published as today and not kept, and what was kept before is released, with a regression test. His figure is the measured 104 KB a pod at 10,000 pods, about 1.04 GB a gateway. And the kept scrape released when its pod is deleted or replaced, so that a scrape in flight cannot put it back; a test of a deletion during a scrape "would be useful", and no new background loop.
+- Two points he ranks second. When no family changed, the kept scrape stays the object it is and no new one is built. And a benchmark of a simpler approach, one comparison of the whole filtered text with reuse of the whole parse on an exact match, to show what keeping by family adds for its bookkeeping. He asks that no adaptive state is added unless a measurement calls for it; the guard that the pull request's text offered is such state.
+- Validation: CPU, live heap and allocations before and after at 100, 500 and 1,000 pods, idle and busy "with frequent request completions". He notes that the pattern of a finished request saves 7.4 % of the time and that the pattern in which all changes is slower, and he wants the net benefit under realistic churn and at scale. A synthetic server for many pods is fine.
+- A second comment, two minutes later, with two points he calls non-blocking. `forEachSampleLine` in the changing benchmark does not advance on a last line without a newline, so the benchmark would hang on such a sample. And the two loops of `parseReusing` over the blocks, the one that copies the changed families' lines out and the one that blanks the unchanged ones, can be one.
+- A bot's review (gemini-code-assist) suggests converting the family's name to a string once, at the top of `addLine`.
+- Neither the review nor the comment names the reference copies of the first two changes (P4-F).
+
+*What was read for it.* AIBrix at `f7cc36a8` with `git show`.
+
+- One place takes a pod's object out of the store: `deletePodLocked` (`pkg/cache/informers.go:661`), which the update handler calls for the old object (`:238`) and the delete handler for the deleted one (`:340`). It keeps the object in `recentlyDeletedPods` (`:663` to `:677`), which the same function prunes when an entry is 60 s old (`:630`, `:686` to `:694`).
+- The worker fetches before it takes the store's lock, and under the lock it drops the result of a pod that is no longer the store's object (`pkg/cache/cache_metrics.go:419`, `:422` to `:427`). The kept scrape is stored inside the fetch, before that check.
+- Upstream has a scale test of the worker, opt-in: `TestMetricFreshnessCollectionScale` (`pkg/cache/metric_freshness_scale_test.go:37`) runs the real queue, scheduler and ten workers against 1,000 to 5,000 pods on one test server, at the 1 s default interval, and reports scrapes a second and stale records. M2 of section 5.17 follows it with the 50 ms interval, a fake engine in a process of its own and one port a pod (`bench/scrape/loop_test.go`).
+- The bot's suggestion was measured outside the tree (`runs/pr3818-4/review-round-1/bot-suggestion/`, go1.22.6): for 40 lines of one family, `addLine` as it is makes 1 allocation and the suggested form 40. The conversion inside the comparison does not allocate, and the one in the `append` runs once for a block.
+
+**R4-A. The bound on a kept scrape.**
+
+| Option | For | Against |
+|---|---|---|
+| (a) A constant bound on the bytes of the read families' lines, which is what a kept scrape holds beside their parse. Over it, the scrape is parsed without reuse, nothing is kept, and the cache is emptied | Bounds what is kept. The sum is known where the blocks are compared | The filter notes the blocks of an oversized scrape on every scrape before it knows |
+| (b) A constant bound on the whole response's size, checked before the filter | One comparison at the top, and no notes for an oversized scrape | A response with many families the gateway does not read is turned away although little of it would be kept |
+| (c) Families are kept until the bound is reached, and the rest is parsed | Part of a large response is still reused | More state and more cases. The review asks for a simple bound and for oversized scrapes to be skipped |
+
+Recommendation: (a).
+
+*The value.* The sample's read lines are 36,190 bytes and its kept scrape holds 104 KB of heap, 2.9 bytes of heap for a byte of lines. Proposed: 256 KiB of read lines, seven times the sample, about 0.75 MB of heap by that ratio. It is a constant in `family_filter.go` beside `maxPooledScrapeBuffer`, not an environment variable. The reply names the value and the ratio and asks whether another is wanted.
+
+*The test.* A generated family larger than the bound: the result is the parse without a cache; nothing is kept afterwards, also when a smaller scrape was kept before; and a smaller scrape after it is kept again.
+
+*What stays.* A body with an unterminated last line still leaves the kept scrape as it was. It is a response that fails to parse, and the issue has the kept scrape replaced only by a parse that succeeded. The reply says so, because the review's words are "when bypassing the cache".
+
+**R4-B. The kept scrape of a pod that is deleted or replaced.** This takes back the choice of 2026-12-23 that left it to the store's grace period.
+
+| Option | For | Against |
+|---|---|---|
+| (a) `ScrapeCache` gets a method that closes it for good: the pointer is set to a marker, a closed cache reuses nothing and keeps nothing, and a scrape stores its next kept scrape with a compare-and-swap against the one it loaded. `deletePodLocked` calls the method | One call at the one place that removes a pod's object, for a delete and for a replacement. A scrape in flight has loaded the old kept scrape, so its swap fails after the close and nothing comes back. No lock and no second call | One more exported method. Two scrapes of one cache at a time, which only a test runs, no longer both store: the second swap fails and its kept scrape is dropped |
+| (b) A method that empties the cache, called in `deletePodLocked` and again by the worker when it finds that its pod is no longer the store's object | No marker | Two calls that have to stay in step, and any other caller of the fetch method would need the second one too |
+| (c) As today, with the reason given again | Nothing to build | The review ranks the point first |
+
+Recommendation: (a).
+
+*The test of a deletion during a scrape* runs in `pkg/cache`, through the worker: the test's server holds its response until the test has deleted the pod, then answers, and afterwards the deleted object's cache must hold nothing. `pkg/cache` cannot see into the type, so the test needs a way to ask: a second exported method that reports whether a cache holds a kept scrape. A test in `pkg/metrics` sets a fetch in flight against a close without the store and needs no such method. Proposed: both tests, and the reporting method with them.
+
+**R4-C. No new kept scrape when nothing changed.** When every read family of the scrape is unchanged and the kept scrape holds no other family, the next kept scrape would hold the same entries. Proposed as the review has it: the kept object stays, and no map is built or stored. A response that carries a read family without series still builds one each time, because that family is never kept. The table of sequences gets the requirement that the kept scrape is the same object after such a step. There is no option beside it: it is the shorter path and changes no result.
+
+**R4-D. One loop over the blocks.** The review's reasoning holds. The loop that blanks writes no further than the end of the unchanged block it is at, so a changed block after it is still whole when the loop reaches it, and one before it has been copied out already. Proposed as asked. The deliberate bugs get one more: a changed block copied out after the blanking has passed it.
+
+**R4-E. `forEachSampleLine` and a sample without a last newline.** Proposed: the loop takes a last line without a newline as a line, so that it cannot hang, and the benchmark requires that the sample ends with a newline and says so if it does not, because its two bodies are built from whole lines.
+
+**R4-F. The bot's suggestion.** Not taken: it turns 1 allocation for a block of 40 lines into 40. The reply gives the two figures.
+
+**R4-G. The simpler approach as a benchmark.** It is option (b) of P4-A. Proposed: a variant that keeps the filtered text and the whole parse and reuses the parse when the text is the same bytes. It is a commit on a branch of the fork that is no part of the pull request, as `exp-3828-v2` was for #3828. It runs in every benchmark of P4-E and in R4-H, beside the base and the head. What the capture already says: under its load 350 of 1,199 scrapes equal the one before as a whole, and 85.0 % of the kept bytes are in unchanged families.
+
+**R4-H. The measurement at 100, 500 and 1,000 pods.**
+
+*The harness.*
+
+| Option | For | Against |
+|---|---|---|
+| (a) M2's loop test with more pods, a fake engine that serves a workload, and the heap and the allocations read beside the CPU | The real scheduler and workers at a real interval, the engine's work in another process on other cores, and tooling that exists | It is outside the pull request: the maintainer reads a table and cannot run it from the tree |
+| (b) A Go benchmark in the pull request: one refresh of N pods against a test server | He can run it | The server's work is counted with the gateway's. A benchmark has no refresh interval, so it cannot show what a scrape finds after a real wait |
+
+Recommendation: (a).
+
+*The interval.* At the shipped 50 ms, 100 pods ask for 2,000 scrapes a second and 1,000 pods for 20,000. M2 found the loop at its limit with 16 to 32 pods on one CPU and with 32 to 64 on two. At these sizes the loop is therefore saturated at the base, both commits use the CPU they are given, and what differs is the scrapes a second and the age of the records. At the 1 s of the Go default, which upstream's scale test requires, both commits keep up, and the CPU can be compared.
+
+| Option | For | Against |
+|---|---|---|
+| (a) 50 ms only | The shipped setting | No CPU comparison: both commits use what they are given |
+| (b) 1 s only | CPU before and after for the same work | Not what is shipped. A busy engine changes most request families within a second, so this is the interval at which the reuse saves least |
+| (c) Both | The shipped setting, and a setting in which the loop keeps up. Shows how the saving depends on the time between two scrapes of a pod | Twice the runs |
+
+Recommendation: (c).
+
+*The workloads.* What changes between two scrapes of a pod depends on the time between them, so a workload is a function of time and not of the number of scrapes.
+
+| Option | For | Against |
+|---|---|---|
+| (a) Idle, and the patterns of the second benchmark by scrape: `generating` and `request_end` | Simple, and the patterns the pull request already has | The share of scrapes that see a finished request is chosen and not observed, and it does not grow when scrapes come further apart |
+| (b) Idle; the capture's load phase played in real time, each pod at its own offset; and, as a bound, a finished request before every scrape, which is `request_end` every time | The churn of a real engine at the interval that is run, with no model of ours, and a bound for "frequent request completions" | The capture is one small CPU engine with 1.57 finished requests a second. The fake engine holds 1,200 bodies |
+| (c) A model of an engine with the rate of finished requests as a parameter | Any rate | A model to build, to justify and to explain |
+
+Recommendation: (b).
+
+*What is reported,* for each number of pods, workload, interval and commit: the scrapes a second and their share of the target; the CPU in cores and for a scrape; the bytes and the allocations for a scrape, from the runtime's counters; the heap in use after a collection at the end of the window; and the age of the records. `GOMAXPROCS` 2, the test and the engine on different cores as in M2, five rounds. With three commits that is about an hour and a half on the rented machine.
+
+**R4-I. The evidence at the new head.** The round changes the gateway's code. So every part of P4-E runs again at the round's commit, on a new rented machine and on the local cluster, as in #3973's round (section 5.23, R3-E), and the text's numbers are replaced. The 22 deliberate bugs run again, with those the round adds.
+
+**R4-J. The reply.**
+
+| Option | For | Against |
+|---|---|---|
+| (a) A short answer now: the points are taken, the bound's value, and how the measurement at scale will be made | He can change the plan before a rented machine runs it | One more message in the thread |
+| (b) Nothing until the push | One message | A plan he would have changed is run first |
+
+Recommendation: (a). The push is one for the round, with the replies to both of his comments and to the bot's. The reference copies stay as the text has them; the reply may ask once whether he wants them in this pull request.
+
+*What the round takes.* Three small changes of the code and their tests; a variant for measuring; an extension of M2's test, of its fake engine, of its runner and of its table, which are core files; one session on a rented machine; one cluster comparison; the text. That is more than the tenth of a week that review follow-ups have. It is listed here whole, and nothing of it is dropped without a choice.
+
+*What the measurement may show.* At 1 s under load the head may gain little, and the simpler variant may gain as much where engines are idle. The review asks for these numbers to decide by, and the pull request may then change to the simpler variant.
 
 ## 6. Risks
 
