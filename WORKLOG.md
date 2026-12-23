@@ -4,6 +4,23 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-23 — #3818, fourth change: the test in `pkg/cache` made again
+
+The patch is `runs/pr3818-4/pr4.patch` with sha256 `8ec704ca…` now, +1,210 −17 over the same eight files. The first one (`d9f21fd8…`) is kept as `pr4-task1.patch`. The trees of the two differ in `pkg/cache/pod_scrape_cache_test.go` only: the four files of the code are the ones that were checked.
+
+**The test,** `TestWorkerStoresUnchangedAndChangedFamiliesOfAPod`, scrapes one pod four times through the worker, with a short vLLM text of two gauges and two histograms: the first body; the same again; a body in which `vllm:num_requests_running` goes from 3 to 5 and `vllm:time_to_first_token_seconds` from 2 observations to 4; the first body again. After each scrape every record of the pod must have been stored again, and the pod's records must equal the values written out for that step. No allocation is counted and nothing is timed.
+
+**What it does not show.** It passes with and without the kept scrape in the worker's hands. Of the build's 22 deliberate bugs, 20 fail a test. The other two change only the work: the worker passing no cache, and an unchanged family parsed again. The benchmark shows them: in a laptop smoke of `BenchmarkPodMetricsScrapeChanging/unchanged`, a scrape makes 2,484 allocations without a bug, 12,299 with the first and 12,362 with the second.
+
+**Checked on the new patch.**
+
+- The build's checks: `gofmt`, `go vet`, `go build ./...`; the 36 packages plain and under `-race`; the new test 30 times plain and 10 times under `-race`; the linter, with the caches of the earlier runs; all 22 deliberate bugs again.
+- A second time, on another new export with the patch applied in a repository of its own: the result is the built tree; the 36 packages pass plain and under `-race`; the linter on empty caches finds nothing after 104 s; the capture's 2,400 scrapes return through the cache what they return without it, with the same 350 scrapes under load that reuse every family; and of the eleven further deliberate bugs the same ten fail a test.
+
+**Upstream main** is still `09b0f620` on 2026-12-23 at 16:12Z.
+
+**Next.** The review line by line; the commit in the fork.
+
 ## 2026-12-23 — #3818, fourth change: two choices after the build
 
 Both are in `docs/design.md`, section 5.24, under "As built".
