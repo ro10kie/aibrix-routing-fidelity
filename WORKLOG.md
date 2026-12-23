@@ -4,6 +4,32 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-23 — #3818, fourth change: the cluster comparison passed
+
+Part 5 of the evidence of section 5.24 (P4-E), by the protocol of section 5.20: the gateway built from the base `09b0f620` and the one built from the branch's head `f7cc36a8`, one after the other on the same engines. The result is `results/gateway-export/pr4/`.
+
+**The run**, on 2026-12-23 from 21:05Z to 21:07Z, in one session (`runs/gwexport-6`), with no repeat and every command at exit 0. The harness was at `1f17764`. The node had been started at 21:02Z and was stopped at 21:07Z.
+
+1. The engines were recreated as `cluster/vllm/vllm.yaml` has them: two new pods, restart count 0.
+2. S0 under the base's image, then under the head's: 235 histogram lines for each engine pod and no percentile line, both times.
+3. 20 requests with `random`, all 200, 14 served by one engine and 6 by the other. The engines' histogram lines stayed unchanged for 10 s after 10.6 s.
+4. S1 under the head's image, then under the base's: 241 histogram lines and 36 percentile lines for each engine pod, both times. The head's gateway pod was the one of S0, so its kept scrapes had gone through the requests.
+5. The gateway was set back to the pinned commit's image, and the node was stopped.
+
+**The result.** Both states are valid and neither has a difference. The two reductions of S0 are byte-identical: 470 lines in 11 families, every value 0. So are the two of S1: 554 lines in 12 families, 72 of them percentile lines, 503 with a value other than 0.
+
+**Checked a second time** from the session's pages, with a script that shares no code with the harness: each of the four reductions it makes is the placed file, line for line; the engine pods are the same two, by UID, in the four readings, with no restart; each reading's gateway pod ran the local image of its tag.
+
+**Images.** The base's is `sha256:4204c85e…`, built on 2026-12-23 at 16:50Z. The head's is `sha256:4bad4122…`, built at 20:58Z from `f7cc36a8`. Its 18 layers are those of the image of `457177cf`, and the gateway binary in the two is one file (sha256 `40eeb64a…`): the second commit changes a test file only. Under `pkg/metrics` the head's binary has twelve names that the base's lacks: `ScrapeCache`, `keptScrape`, `keptFamily`, `familyBlock`, `shareFamily`, `lastLineTerminated`, the `addLine`, `keepFamily` and `parseReusing` of `familyLineFilter`, and the fetcher's `FetchAllTypedMetricsWithCache` and `fetchMetricsFromURLWithCache` with its closure. The base's has one that the head's lacks, the closure of `fetchMetricsFromURL`.
+
+**Outside of the protocol,** read from the session's pages as on 2026-12-22: in S0 the engine pods' other series, 16 gauge lines and 12 counter lines, are the same under both images with their values. In S1 the 30 series that both pages have differ in the two pods' drain-rate gauge only, and the head's page has 21 lines more of the gateway's own request metrics: its pod routed the requests.
+
+**What it does not show.** That a scrape reused a kept parse: no line of the page says so. The benchmarks show the reuse (the entry on the measurement, below); this comparison shows that the head exports what the base exports.
+
+**The cluster** is the one of 2026-12-21: AIBrix installed from `1d3b1b00`, engines `vllm/vllm-openai-cpu:v0.34.0-arm64`.
+
+**Next.** The text of the pull request.
+
 ## 2026-12-23 — #3818, fourth change: the cluster comparison takes the second commit as its head
 
 The comparison of section 5.24, P4-E, part 5 runs with `09b0f620` as its base and `f7cc36a8` as its head, with an image built from that commit. The pull-request template asks for the cluster run "from the PR head" and for the "PR head SHA and image tag" (`.github/PULL_REQUEST_TEMPLATE.md:37` and `:56` at `09b0f620`), and the head is the second commit since the entry below. The other option was the image of `457177cf`, which is built: no new image, and a sentence in the text that the head adds a test file only. The measurement stays the one at `457177cf`.
