@@ -4,6 +4,42 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-23 — #3818, fourth change: the fuzz target, built and checked
+
+`FuzzParseFamiliesWithCache` is built on the tree of `457177cf`: 56 added lines in `pkg/metrics/family_reuse_test.go`, and no line of the code changes (`runs/pr3818-4/pr4-fuzz.patch`, sha256 `b476203f…`). It is not in the fork yet.
+
+**What it does.** Its inputs are two texts and sixteen bits that choose the read set. It puts the first text, the first again, the second and the first again through one cache. At each step it requires:
+
+- what the parse without a cache returns, the families or the error;
+- after a step that failed, the kept scrape that was there before;
+- for a family that is returned and kept, another object than the kept one;
+- for every kept family, a new parse of its kept lines.
+
+**A first version had seeds that missed their point.** It could read only the fifteen names of the test on generated text, and two of its seven seeds were about families outside them.
+
+- The seed with a malformed line had it in `b_total`, which was not among the names: the line was blanked with its family and no step failed.
+- The two-engine text has four families, none of them among the names: nothing was kept and nothing reused.
+- A third seed, for the path without a cache, held two texts without a last newline. Such a text fails to parse, so every step failed.
+
+The first version still caught the three deliberate bugs tried on it, one of them only through the fuzzing, after about 1 s. `b_total` is the sixteenth name now, the seeds are written for the names, and each was traced step by step: the third step of the malformed seed fails, and its fourth step reuses all three families of the second.
+
+**Fuzzing.** On the laptop, 10 workers, from an empty corpus each time.
+
+- The built version: 10 minutes, 8,277,646 executions, no failing input.
+- The first version: two runs of 10 minutes, 8,390,730 and 8,194,277 executions, none.
+- Checked a second time on a new export: 3 minutes, 2,472,642 executions, none.
+
+**Deliberate bugs.**
+
+- Five of the build's fail on the seeds: only the length compared; a changed family's new lines kept with its old parse; a blanked line losing its newline; the kept family object itself returned; the kept scrape replaced after a failed parse.
+- One that no seed has: a family with fewer lines than kept is taken as unchanged. The seeds pass. The fuzzing finds it within 3 s and cuts the input down to a family declared without a series, then with one, then without again: the last step returns the kept family where the parse without a cache returns none.
+
+**What it does not show.** Nothing in it requires that a family is reused, so a cache that reused nothing would pass it; the table of sequences states the reuse step by step. It runs no merge and no conversion.
+
+**Checked a second time** on a new export of `457177cf`: the patch applies in a repository of its own and gives the built tree; the tests of the four package groups pass plain and under `-race`; the linter finds nothing on empty caches. The linter ran under Go 1.22, and upstream's CI lints with Go 1.26.
+
+**Next.** The second commit in the fork; then the cluster comparison.
+
 ## 2026-12-23 — #3818, fourth change: checked against the issue's own words; a fuzz target was missing
 
 The issue's text says what its four changes keep and how each is shown, and what the fourth must keep. Each point was set beside what is built at `457177cf`.
