@@ -4,6 +4,20 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-23 — #3818, fourth change: the pull request is open, vllm-project/aibrix#3993
+
+Opened on 2026-12-23 at 21:52Z, ready for review, from `f7cc36a8` on `09b0f620`: two commits, eight files, +1,266 −17. The text says "Part of #3818 (change 4 of 4)" and carries the two comparisons of `results/scrape/pr4/` and the table of `results/gateway-export/pr4/`. It states what the issue had not: the worst case, in which a scrape takes 4.66 % longer; the memory of a kept scrape; that a deleted pod's kept scrape goes a minute or more late; and that the ModelClaim path is not covered. It says that the reference copies in the tests of the first two changes would leave in a test-only pull request after this one.
+
+**The text as posted** is `runs/pr3818-4/pr-description.md` with its two boxes ticked. One sentence left the draft before it was posted: the one that set the tests beside the issue's words "against a copy of the current code". The text still says what every comparison is made with, the parse without a kept scrape.
+
+**Upstream main had moved** by two commits since the base, to `530ac167`: #3990, which changes documentation, and #3954, which changes `pkg/plugins/gateway/algorithms/prefixcache/preble.go` and its test. Neither touches a file of this change, another file under `pkg/metrics` or `pkg/cache`, or a rule file, and the rule files are those read before the second commit. The branch was not rebased: its head is the commit the cluster comparison ran at.
+
+**Read at 21:53Z.** The DCO check had passed. The Go lint and unit tests, the Go integration tests, the installation tests, the installation smoke and the Envoy contracts were running. The repository's workflow "AIBrix Bot" ended in `startup_failure`, as on the three pull requests before; so did the nine other runs for pull requests among its last twelve. The pull request has no label, and a review is requested from one maintainer.
+
+**Records.** The README's status line and contribution table, the blog draft's state paragraph and section 5.24 of `docs/design.md` name the pull request. The README's results table has no row for this change.
+
+**Next.** The checks and the review.
+
 ## 2026-12-23 — #3818, fourth change: the deliberate bugs on the final tree, and the numbers of the text
 
 - **The 22 deliberate bugs of the build ran again on the tree of `f7cc36a8`,** twice, with the fuzz target's seeds among the tests (`runs/pr3818-4/verify-4b/run-final.log` and `run-final-2.log`; the build's runner with the target's name added to its list). 20 fail a test in both runs, and each fails the same tests in both. The two that change only the work fail none, as before. The seeds of the fuzz target fail for ten of the 20.
