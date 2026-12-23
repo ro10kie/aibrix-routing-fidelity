@@ -3301,7 +3301,7 @@ Recommendation: (a). Chosen on 2026-12-22: (a). The reviewer names the condition
 
 ### 5.24 The fourth pull request for #3818: the parse of unchanged families
 
-Status: **chosen on 2026-12-22: P4-A (a), P4-B (a), P4-C (a), P4-D (a) and P4-E (a). P4-F, the reference copies in the tests of the first two changes, is open. Nothing is built.** Change 4 of the four agreed on vllm-project/aibrix#3818, the last, prepared by the steps of section 5.19. This section holds its options, what its tests compare, and the particulars of its base and branch.
+Status: **chosen on 2026-12-22: P4-A (a), P4-B (a), P4-C (a), P4-D (a) and P4-E (a). Chosen on 2026-12-23: P4-F (b), the reference copies in the tests of the first two changes leave in a pull request after this one. Nothing is built.** Change 4 of the four agreed on vllm-project/aibrix#3818, the last, prepared by the steps of section 5.19. This section holds its options, what its tests compare, and the particulars of its base and branch.
 
 **What was read first.** On 2026-12-22 and 2026-12-23 (UTC), by reading only: upstream through `gh api` and the fork's clone at main `52f2f668`, one commit after #3973's merge `46008965`; `prometheus/common` v0.55.0, the version of `go.mod` (`:31`), in the module cache. Line numbers of AIBrix are those of `52f2f668`.
 
@@ -3429,11 +3429,11 @@ Recommendation: (a); (b) if the review asks for it. Chosen on 2026-12-22: (a).
 - *Inputs.* Upstream's vLLM sample with values changed between steps in the patterns of P4-E. A text of two engines, for the engine merge. The SGLang text of `family_filter_test.go:64` to `:76` with one family changed and the capacity family not, and the other way round. Generated text as upstream's test makes it, chained: each step is the last text with lines changed, added or dropped, or a new text.
 - *Cases with stated expectations.* The first scrape; a scrape with nothing changed; one family changed; a family gone and back; a family in two blocks; a family declared without series; a family that starts with a sample; a malformed line in a changed family, with the same error and line, and then a good scrape; an unterminated last line; a read set that changes.
 - *Through the fetcher.* `FetchAllTypedMetrics` and the new method return equal results over a sequence: the values, the model metrics and the errors.
-- *Nothing writes into a kept series.* After a whole fetch with its merges, each kept family equals a new parse of its lines.
+- *Nothing writes into a kept series.* After a whole fetch with its merges, each kept family equals a new parse of its lines. Upstream has this check for the engine merge alone since #3893 (`pkg/metrics/engine_series_test.go:310` to `:321`, `:405`); here it goes through the fetch, the SGLang merge and the conversion included.
 - *Under `-race`,* with two scrapes of one kept scrape at the same time.
 - Allocations and times are claimed in benchmarks only. Deliberate bugs are tried by hand, and the pull request's text lists each with the test that fails for it.
 
-**P4-F. The reference copies in the tests of the first two changes.** Open. `pkg/metrics/histogram_export_test.go` holds `referenceGetPercentile`, a copy of `GetPercentile` at `5303a54b` (`:45`, `:46`), and the export that is built on it (`:115`). `pkg/metrics/engine_series_test.go` holds copies of `mergeFamilyEngines` and `copyWithoutEngine` at `b443880f` (`:38`, `:82`), under a comment that says both go with the last pull request of #3818 (`:36`, `:37`). Each file has two tests and a fuzz target that compare with its copies. Section 5.19, P1-I, has the first copy leave "in the last pull request of the series", which the maintainer agreed to on #3828; section 5.22 says the same of the second. The copies of the third change left in #3973's review.
+**P4-F. The reference copies in the tests of the first two changes.** `pkg/metrics/histogram_export_test.go` holds `referenceGetPercentile`, a copy of `GetPercentile` at `5303a54b` (`:45`, `:46`), and the export that is built on it (`:115`). `pkg/metrics/engine_series_test.go` holds copies of `mergeFamilyEngines` and `copyWithoutEngine` at `b443880f` (`:38`, `:82`), under a comment that says both go with the last pull request of #3818 (`:36`, `:37`). Each file has two tests and a fuzz target that compare with its copies. Section 5.19, P1-I, has the first copy leave "in the last pull request of the series": on #3828 the maintainer asked on 2026-12-11 whether the copies would be trimmed at the end of the series, the answer named the last pull request and said that the edge cases stay as ordinary tests, and the maintainer agreed the same day. Section 5.22 says the same of the second. The copies of the third change left in #3973's review.
 
 | Option | For | Against |
 |---|---|---|
@@ -3441,14 +3441,16 @@ Recommendation: (a); (b) if the review asks for it. Chosen on 2026-12-22: (a).
 | (b) In a test-only pull request after this one, which is then the last of the series. This pull request's text says so | This change stays on its own, and the rewrite is reviewed on its own | One more pull request |
 | (c) Ask on the issue which of the two the maintainers prefer | Their choice | A question whose answer is likely (b) |
 
-Recommendation: (b).
+Recommendation: (b). Chosen on 2026-12-23: (b).
+
+*What (b) asks of this pull request.* Its text says that the copies of the first two changes leave in a test-only pull request that follows it and is then the last of the series. It names the issue as "Part of #3818" and does not close it. If its review asks for the copies to go here, they go in that round. The pull request that follows changes the two test files only: the copies and the fuzz targets that compare with them go, and the comparing tests become tests that state what they expect, as in #3973's round.
 
 **The base, the branch and the references.** Particulars, after the pattern of P1-F.
 
-- *Base.* Upstream main at the commit the fork is synced to, `52f2f668` or later. If a file of this change has moved by then, this section is read against it again.
+- *Base.* Upstream main at the commit the fork is synced to, `52f2f668` or later. If a file of this change has moved by then, this section is read against it again. *On 2026-12-23 at 13:40Z* main is three commits further, at `09b0f620`. One of them, #3967, adds a field to the cache's `Pod` (`pkg/cache/pod.go`, five lines, among the request counters and not beside the labels' fields). Nothing under `pkg/metrics`, no other file of this change and no rule file moved. The fork is synced to it before the build.
 - *Branch.* `<name>/patch-reuse-unchanged-metric-families`.
 - *Files.* `pkg/metrics/family_filter.go` and `engine_fetcher.go`, `pkg/cache/pod.go` and `cache_metrics.go`, a new test file and a new benchmark file.
-- *Title prefix.* `[Misc]`, as the first three. The text says "Part of #3818", change 4 of 4. Whether the issue is closed with it depends on P4-F.
+- *Title prefix.* `[Misc]`, as the first three. The text says "Part of #3818", change 4 of 4. With P4-F (b) it does not close the issue.
 
 **Steps.** Those of section 5.19: the change, its tests and its benchmark on an export of the base; the tooling for the second benchmark; the review line by line; the commit in the fork; the measurement; the cluster comparison; the text. Each run starts on its own go-ahead.
 
