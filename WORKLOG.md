@@ -4,6 +4,28 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-23 — #3818, fourth change: checked against the issue's own words; a fuzz target was missing
+
+The issue's text says what its four changes keep and how each is shown, and what the fourth must keep. Each point was set beside what is built at `457177cf`.
+
+**Holds.**
+
+- The scrape result is the same: the table of 13 sequences, the 600 chains of generated text, the comparison through the fetcher, and the capture's 2,400 scrapes.
+- The cache's records and their timestamps: nothing after the parse changed, and the test in `pkg/cache` requires every record stored again with its value after each scrape.
+- `-race`: the 36 packages pass under it, and one test runs two scrapes on one cache.
+- The benchmark before and after: `results/scrape/pr4/`.
+- For the fourth change: only families byte-identical to the pod's last scrape are reused; conversion, records and export run on every scrape; a bad response gives the same error and line; the kept scrape is replaced only after a parse that succeeded.
+
+**Holds with a remark.**
+
+- "Differential tests against a copy of the current code": the tests are differential, and they hold no copy. The reference is the parse without a kept scrape, which stays in the code. The review of #3973 asked for tests without copies of old code. The pull request's text says so.
+- "Dropped on pod deletion or IP change": at once for an update, which a new IP is; a minute or more late for a delete (section 5.24, "As built"). The pull request's text says so.
+- "The exported series identical": the export's code is unchanged and gets the same values. The cluster comparison, which shows it on a cluster, has not run.
+
+**Did not hold: fuzzing.** The issue names fuzzing beside the differential tests. Section 5.24's list of tests left it out, the build's brief followed that list, and nothing was fuzzed. The chains of generated text come from a fixed seed, which is the same input on every run. Chosen on 2026-12-23: a fuzz target is added. It takes two texts and a read set, puts them through one cache, and requires what the parse without a cache returns. It changes the test file only, so it becomes a second commit on `457177cf`, and the measurement stands for the code.
+
+**Next.** The fuzz target and its run; then the cluster comparison.
+
 ## 2026-12-23 — #3818, fourth change: the worst case goes into the pull request as it is
 
 P4-G of `docs/design.md`, section 5.24, is chosen: (a).
