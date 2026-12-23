@@ -4,6 +4,17 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-22 — #3973 merged
+
+Read on 2026-12-23, from 02:51Z to 02:55Z, through `gh api`.
+
+- **The checks** of `e40889ef`, which the entry below left running, passed: the Helm installation smoke at 21:26Z, the Go integration tests at 21:27Z, the Go lint and unit tests at 21:31Z and the installation end-to-end tests at 21:47Z. With DCO and the Envoy contracts that is every check. The Docker image build was skipped, and "AIBrix Bot" ended in `startup_failure` again. The log of the unit-test job names what it tested, the merge of `e40889ef` into `3b2d6d53`: the lint reported 0 issues, and `pkg/metrics` passed under the race detector.
+- **The merge.** No review or comment followed the reply. The maintainer who accepted the RFC approved `e40889ef` at 23:57Z, without a comment, and merged it in the same minute, by squash, as `46008965` on upstream main: three files, +532 −42, the same blobs as at `e40889ef`. Its message is the pull request's title with the two commits' messages under it.
+- **Main at the merge.** The merge commit's parent is `b5c6d0c7` (#3914), which came to main at 23:53Z, after the pull request's checks. It changes 19 files, none under `pkg/metrics`. Upstream does not run the unit tests on a push to main: pull requests test against the latest main (`.github/workflows/lint-and-tests.yml:5-7` at `f4472fdc`). The push of the merge commit started one workflow, the build and push of the images, which passed. Six runs of the lint and test workflow, of other pull requests, were created after the merge and had finished when this was read: five passed, and one stopped in its integration job before any test, when a download for the test environment was cut off. The unit-test log of one passing run was read, that of #3984, which changes one helper file of an end-to-end test. It names the merge of that pull request's head into `46008965`, and `pkg/metrics` passed there under the race detector, with no failing package in the log.
+- **#3818** stays open, with `triage/accepted`, for its fourth change, which is not started. The merge commit's message carries the first commit's "Part of #3818", so the issue's timeline has a reference from it.
+- **Upstream main** is at `52f2f668` (#3985), one commit past the merge; it changes one end-to-end test file. `CONTRIBUTING.md`, `AGENTS.md`, `CLAUDE.md` and the 25 files under `.github/` are the same blobs there as at `f4472fdc`.
+- **Records.** The README's status line and contribution table, the blog draft's state paragraph and sections 5.19 and 5.23 of `docs/design.md` now say merged. The README's results table has no row for this change.
+
 ## 2026-12-22 — #3973, first review round: pushed and answered
 
 **The push.** The pull request's branch got the round's commit on 2026-12-22 at about 21:19Z (its checks started at 21:19:22Z), without a force-push. #3973 is at the head `e40889ef` with two commits, +532 −42 over its three files, and GitHub reports it as mergeable with main, which is still `3b2d6d53`. It is the round's one push. The commit's message names no issue, and the RFC's timeline has no new reference.
