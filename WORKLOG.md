@@ -4,6 +4,23 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-23 — #3993, first review round: the choices
+
+Chosen on 2026-12-23, each as section 5.24 recommends ("The first review round"):
+
+- R4-A: a constant bound of 256 KiB on the bytes of a scrape's read lines. A scrape over it is parsed without reuse, nothing is kept, and the cache is emptied.
+- R4-B: `ScrapeCache` gets a method that closes it for good, called where the store removes a pod's object, and a scrape stores its next kept scrape with a compare-and-swap.
+- R4-C, R4-D and R4-E as the review asks: no new kept scrape when nothing changed, one loop over the blocks, and a line loop that cannot hang.
+- R4-F: the bot's suggestion is not taken.
+- R4-G: the simpler approach is built as a variant outside the pull request and measured beside the base and the head.
+- R4-H: M2's loop test at 100, 500 and 1,000 pods, at 50 ms and at 1 s, with three workloads: idle, the capture's load phase in real time, and a finished request before every scrape.
+- R4-I: every part of the evidence again at the round's commit.
+- R4-J: a short answer in the thread before the build, with the bound's value and the plan of the measurement.
+
+Nothing is built yet.
+
+**Next.** The answer in the thread; the build of the round's code, of the variant and of the measuring tools.
+
 ## 2026-12-23 — #3993, first review round: what is asked
 
 The pull request was reviewed eight minutes after it was opened, and changes are requested (`runs/pr3818-4/review-round-1/reviews.md`, read at 22:07Z and again at 22:14Z).
