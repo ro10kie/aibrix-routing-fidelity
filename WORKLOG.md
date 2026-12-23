@@ -4,6 +4,24 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-23 — #3993, first review round: what is asked
+
+The pull request was reviewed eight minutes after it was opened, and changes are requested (`runs/pr3818-4/review-round-1/reviews.md`, read at 22:07Z and again at 22:14Z).
+
+- **Asked first:** a bound on a pod's kept scrape, with an oversized scrape parsed and not kept; and the kept scrape released when its pod is deleted or replaced, also against a scrape in flight.
+- **Asked second:** no new kept scrape when nothing changed; and a benchmark of a simpler approach, one comparison of the whole filtered text.
+- **Validation:** CPU, live heap and allocations before and after at 100, 500 and 1,000 pods, idle and busy.
+- **A second comment, non-blocking:** the changing benchmark's line loop hangs on a sample without a last newline, and the two loops over the blocks can be one.
+- **A bot's suggestion** for `addLine` was measured, and it makes the function worse: 1 allocation for a block of 40 lines as it is, 40 as suggested (`runs/pr3818-4/review-round-1/bot-suggestion/`, go1.22.6).
+
+Two of the points take back what section 5.24 had chosen: a kept scrape without a bound, and a deleted pod's kept scrape left to the store's grace period. The benchmark that is asked for is option (b) of P4-A. Neither comment names the reference copies of the first two changes.
+
+**The checks** at 22:14Z: all had passed but the installation tests, which were running. The lint and unit tests are among those that passed; the entries below had the linter under Go 1.22 only, and upstream's check lints with its own version. The issue has its line that links the pull request, posted at 22:06Z.
+
+**Proposed** in section 5.24, "The first review round": R4-A to R4-J, with their options. Nothing is chosen and nothing is built.
+
+**Next.** The choices.
+
 ## 2026-12-23 — #3818, fourth change: the pull request is open, vllm-project/aibrix#3993
 
 Opened on 2026-12-23 at 21:52Z, ready for review, from `f7cc36a8` on `09b0f620`: two commits, eight files, +1,266 −17. The text says "Part of #3818 (change 4 of 4)" and carries the two comparisons of `results/scrape/pr4/` and the table of `results/gateway-export/pr4/`. It states what the issue had not: the worst case, in which a scrape takes 4.66 % longer; the memory of a kept scrape; that a deleted pod's kept scrape goes a minute or more late; and that the ModelClaim path is not covered. It says that the reference copies in the tests of the first two changes would leave in a test-only pull request after this one.
