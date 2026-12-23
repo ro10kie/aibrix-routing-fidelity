@@ -1,0 +1,60 @@
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/metrics
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkScrapeCacheMemory 	       3	 367163314 ns/op	    104211 heap-alloc-B/cache	    219191 heap-inuse-B/cache
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/metrics
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkScrapeCacheMemory 	       3	 359273437 ns/op	    104199 heap-alloc-B/cache	    216487 heap-inuse-B/cache
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/metrics
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkScrapeCacheMemory 	       3	 361796084 ns/op	    104203 heap-alloc-B/cache	    220911 heap-inuse-B/cache
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/metrics
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkScrapeCacheMemory 	       3	 363668143 ns/op	    104201 heap-alloc-B/cache	    232216 heap-inuse-B/cache
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/metrics
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkScrapeCacheMemory 	       3	 360728129 ns/op	    104211 heap-alloc-B/cache	    226645 heap-inuse-B/cache
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/metrics
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkScrapeCacheMemory 	       3	 362315424 ns/op	    104199 heap-alloc-B/cache	    224816 heap-inuse-B/cache
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/metrics
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkScrapeCacheMemory 	       3	 361670703 ns/op	    104201 heap-alloc-B/cache	    221894 heap-inuse-B/cache
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/metrics
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkScrapeCacheMemory 	       3	 358078480 ns/op	    104202 heap-alloc-B/cache	    218098 heap-inuse-B/cache
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/metrics
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkScrapeCacheMemory 	       3	 360641143 ns/op	    104214 heap-alloc-B/cache	    223696 heap-inuse-B/cache
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/metrics
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkScrapeCacheMemory 	       3	 361682800 ns/op	    104194 heap-alloc-B/cache	    218890 heap-inuse-B/cache
+PASS

@@ -1,0 +1,35 @@
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/cache
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+,base,,head,,,
+,sec/op,CI,sec/op,CI,vs base,P
+PodMetricsScrapeChanging/unchanged,0.0016998150000000001,1%,0.0005948195000000001,1%,-65.01%,p=0.000 n=10
+PodMetricsScrapeChanging/generating,0.001695987,1%,0.0007609245,1%,-55.13%,p=0.000 n=10
+PodMetricsScrapeChanging/request_end,0.0016995320000000001,1%,0.0015737635000000001,1%,-7.40%,p=0.000 n=10
+PodMetricsScrapeChanging/all,0.0017012940000000001,1%,0.0017805150000000003,0%,+4.66%,p=0.000 n=10
+geomean,0.0016991558819594793,,0.0010612139923698001,,-37.54%,
+
+,base,,head,,,
+,%changed,CI,%changed,CI,vs base,P
+PodMetricsScrapeChanging/unchanged,0,0%,0,0%,~,p=1.000 n=10
+PodMetricsScrapeChanging/generating,13.02,0%,13.02,0%,~,p=1.000 n=10
+PodMetricsScrapeChanging/request_end,83.12,0%,83.12,0%,~,p=1.000 n=10
+PodMetricsScrapeChanging/all,100,0%,100,0%,~,p=1.000 n=10
+geomean,,,,,+0.00%,
+
+,base,,head,,,
+,B/op,CI,B/op,CI,vs base,P
+PodMetricsScrapeChanging/unchanged,496189,0%,145031.5,0%,-70.77%,p=0.000 n=10
+PodMetricsScrapeChanging/generating,496393.5,0%,196554,0%,-60.40%,p=0.000 n=10
+PodMetricsScrapeChanging/request_end,496385,0%,482938.5,0%,-2.71%,p=0.000 n=10
+PodMetricsScrapeChanging/all,498041.5,0%,547680.5,0%,+9.97%,p=0.000 n=10
+geomean,496751.6862161546,,294673.3314479557,,-40.68%,
+
+,base,,head,,,
+,allocs/op,CI,allocs/op,CI,vs base,P
+PodMetricsScrapeChanging/unchanged,12294,0%,2387,0%,-80.58%,p=0.000 n=10
+PodMetricsScrapeChanging/generating,12296,0%,3692,0%,-69.97%,p=0.000 n=10
+PodMetricsScrapeChanging/request_end,12296,0%,10828,0%,-11.94%,p=0.000 n=10
+PodMetricsScrapeChanging/all,12314.5,0%,12401,0%,+0.70%,p=0.000 n=10
+geomean,12300.122174351065,,5865.158682431578,,-52.32%,

@@ -1,0 +1,11 @@
+File: cache-457177cf.test
+Type: samples
+Time: Dec 23, 2026 at 4:45pm (UTC)
+Duration: 80.47s, Total samples = 6449 
+Active filters:
+   focus=/pkg/cache\.\(\*Store\)\.worker$
+Showing nodes accounting for 381, 5.91% of 6449 total
+Dropped 409 nodes (cum <= 32)
+Showing top 1 nodes out of 196
+      flat  flat%   sum%        cum   cum%
+       381  5.91%  5.91%        381  5.91%  aeshashbody
