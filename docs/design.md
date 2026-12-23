@@ -2339,6 +2339,8 @@ Each pull request refers to the issue as "Part of #3818". A closing keyword in t
 
 *Amended on 2026-12-22:* the third is merged too, as #3973 (section 5.23, "As merged"). The fourth is not started.
 
+*Amended on 2026-12-22, after that merge:* the fourth is taken up; its options are in section 5.24. The reference copies in the tests of the first two changes, which were to leave in the last pull request of the series, are P4-F there.
+
 **How each pull request is prepared.** One at a time, in the order above.
 
 1. The options for the change are written here, and one of each is chosen.
@@ -3296,6 +3298,166 @@ Recommendation: (a). Chosen on 2026-12-22: (a). The reviewer names the condition
 - The commit is `e40889ef`, with the tree `6bfef610…` of the rehearsal. For R3-E the rented machine fetches it from a side branch of the fork: the pull request's branch gets the round's one push after the evidence at the new head, so that the head and the description change together.
 
 *As merged on 2026-12-22* (`WORKLOG.md`, 2026-12-22, "#3973 merged"). Every check of `e40889ef` passed: DCO, the Go lint and unit tests, the Go integration tests, the installation tests and smoke, and the Envoy contracts. They ran on GitHub's merge of the head with main at `3b2d6d53`. No review or comment followed the round's reply. The maintainer who accepted the RFC approved `e40889ef` at 23:57Z, without a comment, and merged it in the same minute, by squash, as `46008965` on upstream main: three files, +532 −42, the same blobs as at `e40889ef`. So the measurement and the cluster comparison of R3-E are of the code that was merged. Main had moved once more four minutes before the merge, to `b5c6d0c7` (#3914), which changes no file under `pkg/metrics`; the pull request's checks did not run with it. A run of upstream's unit tests after the merge, of another pull request (#3984), tested that pull request's merge into `46008965`, and `pkg/metrics` passed there under the race detector. #3818 stays open for its fourth change.
+
+### 5.24 The fourth pull request for #3818: the parse of unchanged families
+
+Status: **chosen on 2026-12-22: P4-A (a), P4-B (a), P4-C (a), P4-D (a) and P4-E (a). P4-F, the reference copies in the tests of the first two changes, is open. Nothing is built.** Change 4 of the four agreed on vllm-project/aibrix#3818, the last, prepared by the steps of section 5.19. This section holds its options, what its tests compare, and the particulars of its base and branch.
+
+**What was read first.** On 2026-12-22 and 2026-12-23 (UTC), by reading only: upstream through `gh api` and the fork's clone at main `52f2f668`, one commit after #3973's merge `46008965`; `prometheus/common` v0.55.0, the version of `go.mod` (`:31`), in the module cache. Line numbers of AIBrix are those of `52f2f668`.
+
+- `pkg/metrics/family_filter.go`, `engine_fetcher.go`, `engine_series.go`, `sglang_series.go` and `custom_metrics.go`, and `pkg/cache/pod.go`, `informers.go` and `modelclaim.go`, are the same blobs at `e40889ef` and at `52f2f668`. `pkg/cache/cache_metrics.go` differs in the estimate of running requests only (#3944), not in the worker. So the profile of `results/scrape/pr31/m1-e40889ef/` is a profile of today's code on the parse's path.
+- `CONTRIBUTING.md`, `AGENTS.md`, `CLAUDE.md` and the files under `.github/` are unchanged since `f4472fdc`. `CONTRIBUTING.md` counts a change of environment variables among those that need a discussion first (`:65` to `:68`); `AGENTS.md` asks to return to the issue before the accepted scope grows (`:37`, `:38`).
+- Twelve searches of upstream's issues and pull requests found no other work on the reuse of a parse. `parseFamilies` is named by #3818, by #3455, which wrote the filter, and by #3473, a draft that has not moved since 2026-11-17 and changes `engine_fetcher.go`, not the filter. #2569 and #3649 are open and have not changed since November.
+- The shipped gateway still scrapes every 50 ms, with one CPU and 1 GiB of memory (`config/gateway/gateway-plugin/gateway-plugin.yaml:91` to `:97`, `:103`, `:104`).
+- The benchmark file is the one of `BENCH_FILE_SHA256_3832` (`bench/run-scrape-bench.sh:108`), so the runner takes it as it is.
+
+**What a scrape parses today.**
+
+- The worker fetches a pod's metrics with `FetchAllTypedMetrics` (`pkg/cache/cache_metrics.go:419`; `pkg/metrics/engine_fetcher.go:277`). `fetchTypedMetrics` makes the set of families the requested metrics are read from (`:312`) and calls `fetchMetricsFromURL` (`:342`, `:982`), which parses the response with `parseFamilies` (`:1013`) and then merges the series of a pod's engines (`:1025`, `:1026`).
+- `parseFamilies` (`pkg/metrics/family_filter.go:38`) reads the body into a pooled buffer (`:46`), lets the line filter blank every line of a family outside the set (`:49`, `:77`), and hands what is left to the library's parser (`:51`). A blanked line keeps its newline, so a parse error names the line of the response (`:75`, `:76`).
+- The filter gives each line the family the parser would give it (`:152` to `:168`). The parser takes the family of that name, else the summary and then the histogram that a `_sum`, `_count` or `_bucket` name belongs to, else it makes a new one (`expfmt/text_parse.go:682` to `:718`). Three kinds of line always reach the parser: a malformed one, so that it is reported (`family_filter.go:97`, `:98`), the lines of a family that starts with a sample and not with a HELP or TYPE line (`:63` to `:65`), and an unterminated last line (`:82` to `:84`).
+- Between two lines the parser keeps state for a family only: the current family, and for a summary or a histogram the series found so far, under a signature of their labels that includes the family's name (`text_parse.go:259` to `:261`, `:391`, `:399`). At the end it drops a family that has no series (`:108` to `:112`).
+- After the parse, non-test code of `pkg/metrics` and `pkg/cache` assigns into parsed objects in two files only (searched for assignments to the fields of a family, a series, a bucket and a value). `mergeEngineSeries` and `mergeSGLangDPSeries` replace a family's list of series (`engine_series.go:46`, `sglang_series.go:97`). Every other assignment is into a series the merge made itself: the engine merge copies a value before it adds to it (`engine_series.go:87` to `:90`), and a merged series of one engine shares its value with the parsed one (`:128` to `:136`). No parsed series is written into.
+- The SGLang merge reads one family for another: the weights of `sglang:token_usage` are the per-rank series of `sglang:max_total_num_tokens`, taken before the loop that merges that family too (`sglang_series.go:30`, `:31`, `:64` to `:71`).
+- Other callers. The ModelClaim path calls the same `fetchTypedMetrics` for each bound engine (`pkg/cache/modelclaim.go:444`). The autoscaler's two calls parse every family with the full parser and do not come through `parseFamilies` (`engine_fetcher.go:165`, `:244`, `:1011`).
+- One scrape of a pod runs at a time: the scheduler queues a pod only when no scrape of that pod is queued or in flight (`cache_metrics.go:368`, `:517` to `:537`), and the worker clears the mark at the end (`:411`). A pod update replaces the cache's `Pod` object (`pkg/cache/informers.go:238`, `:265`) and copies its metric records to the new one (`:267`).
+
+**What it costs, and how much changes.**
+
+- In the profile of `e40889ef` (`results/scrape/pr31/m1-e40889ef/cpu.focus.txt`, `mem.focus.txt`: upstream's sample, `GOMAXPROCS` 1, 7,481 CPU samples under the worker), `parseFamilies` holds 77.20 % of the worker's CPU samples and 78.33 % of its allocated bytes. The library's parser is 68.27 % and 75.24 %, and the line filter 8.25 % and 1.33 %. When #3818 was written, at `20865462`, `parseFamilies` was 66.0 % and 61.8 %: the three merged changes took work out around it.
+- A scrape of the sample takes 1.658 ms and allocates 484.6 KiB at one CPU (`benchstat.txt` there). The parser's share of that is about 360 KiB a scrape. How much of it a kept parse holds is not measured.
+- How much changes between two scrapes 50 ms apart was measured once, on one vLLM 0.34 CPU engine (M4 of section 5.17; `results/scrape/m4-20865462-2/table.md`). Idle, every family is unchanged in every pair. With one request in flight and 1.57 finished requests a second, 84.5 % of the bytes the gateway reads lie in unchanged families; the families that never changed hold 8.8 %. `vllm:iteration_tokens_total` and `vllm:generation_tokens_total` are unchanged in 350 of the 1,199 pairs (29.2 %), so the whole response is unchanged in at most that many. A count outside the harness, on the sha256 values of `family-lines-load.jsonl.xz`, finds exactly those 350: in 661 pairs three families changed, in 94 pairs seven to nine, and in 94 pairs fifteen.
+- An engine that generates changes the token families at every step, and a finished request changes the request histograms. A busy GPU engine was not captured, and #3818's triage calls the saving of this change an upper bound.
+
+**What "unchanged" means for this change.**
+
+- For any sequence of responses from one endpoint, each scrape returns what today's code returns for that response alone: the same families with the same series, labels and values in the same order, or the same error with the same text, its line number included.
+- A kept parse is replaced only by a response that parsed without an error. After an error it is the one from before.
+- The merges, the conversion to typed values, the cache's records, their timestamps and the export run on every scrape as today. #3818 says so for the counters of #3649.
+- A kept parse belongs to one pod object of the cache. It goes when the pod is deleted or updated, and it is never read for another pod.
+- No kept series is written into, by this change or by the code after the parse.
+
+**P4-A. What is compared.**
+
+| Option | For | Against |
+|---|---|---|
+| (a) Each read family's lines with that family's lines of the pod's last parsed scrape, byte for byte. An equal family is not parsed: its kept parse is used. The others are parsed as today | The issue's sentence. Under the capture's load 84.5 % of the read bytes are in such families. It rests on what the filter already does: an unchanged family's lines are blanked the way an unread family's are | The filter has to learn which lines make up a family and compare them before it blanks. The lines are kept for each pod |
+| (b) The whole of the read lines with the last scrape's. If equal, the whole kept parse is used | A few lines of code, and the same input to the same parser | Under the capture's load at most 29.2 % of the scrapes are equal as a whole, and of a busy engine hardly any |
+| (c) As (a), with a hash of a family's lines kept in place of the lines | Less memory: 8 bytes a family | Two different texts can have one hash, and the gateway would then route on an old value without a sign. "Byte-identical" would no longer be what the code checks |
+
+Recommendation: (a). Chosen on 2026-12-22: (a).
+
+*Why blanking an unchanged family is safe.* By the parser's rule a line's family depends only on which families exist before it and on their types. Take away every line of some families, and each line that is left finds the same family as before: one of its own name was made by a line that is left; a summary or histogram base and its type come from lines that are left; and a name that was new stays new, because nothing was added. Upstream's filter relies on this for the families the gateway does not read, and its tests compare the result with the full parse on generated text (`pkg/metrics/family_filter_test.go:127` to `:216`). A family's parse then depends on its own lines only, so equal lines give an equal parse, and lines that parsed without an error the last time do so again.
+
+**P4-B. Where the last scrape is kept.**
+
+| Option | For | Against |
+|---|---|---|
+| (a) On the cache's `Pod` object, as a field beside the labels that are made once for it (`pkg/cache/pod.go:45` to `:47`). The worker hands it to the fetcher | Its lifetime is the object's: a deleted pod, an updated one and one with a new IP start empty, which is what the issue promises. Nothing to expire and nothing to look up | `pkg/metrics` cannot see the cache's `Pod`, so it takes a new exported type and a new fetch method beside `FetchAllTypedMetrics`, and the worker's call changes |
+| (b) Inside the fetcher, under the endpoint's address | No new exported name, nothing in `pkg/cache` | Nothing tells the fetcher that a pod is gone. Entries need a rule of their own to be dropped, a shared map, and a clock in the tests |
+| (c) In the store, in a map under the pod's key, cleared where the back-off state is cleared (`informers.go:257`, `:284`, `:350`) | No field on `Pod` | The same new names in `pkg/metrics` as (a), and one more place that has to be cleared at every exit |
+
+Recommendation: (a). Chosen on 2026-12-22: (a).
+
+**P4-C. How a kept parse is used again.**
+
+| Option | For | Against |
+|---|---|---|
+| (a) The kept series are shared and only read. Each scrape gets a new family object that points at them, so that the merges, which replace a family's list of series, change the scrape's object and not the kept one | Nothing is copied. It needs only what holds today: no parsed series is written into after the parse | It depends on that staying true. A test has to hold it: after a whole fetch, the kept families still equal a new parse of their lines |
+| (b) A deep copy of every reused family on every scrape | A later writer could not reach the kept parse | Every series is allocated again on every scrape, which gives back a good part of what the change saves |
+| (c) Keep the families as they are after the merges | An unchanged family is not merged again | The SGLang merge of `sglang:token_usage` reads the per-rank series of the capacity family, which a merged capacity family no longer has: the usage would come out unmerged |
+
+Recommendation: (a). Chosen on 2026-12-22: (a).
+
+*How (a), (a) and (a) work together.*
+
+1. A new type of `pkg/metrics` holds an endpoint's last parsed scrape: for each read family its lines and its parse. Its zero value is empty and ready. A scrape never changes a kept value: it builds the next one and puts it in place whole.
+2. The cache's `Pod` gets one field of that type. The worker passes it to a new fetch method; every other caller passes none and runs today's code.
+3. With a kept scrape, `parseFamilies` gives each line its family with the filter's own rules and compares each read family's lines, in their order, with the kept ones. A family is unchanged when it has kept lines and they are the same bytes, no more and no fewer.
+4. The lines of unchanged families are blanked like those of unread ones, newlines kept, and the rest is parsed.
+5. On an error the error is returned as today and the kept scrape stays. Otherwise the result is the parsed families and, for each unchanged one, a new family object with the kept name, help, type and series. The next kept scrape is the unchanged families' entries and a new entry for each read family that was just parsed.
+6. The merges and everything after them run on the result as today.
+
+*What the code has to keep.*
+
+- A family that starts with a sample, a malformed line and an unterminated last line reach the parser as today, and no such family is kept.
+- A family that the parser drops for having no series is not kept, so its lines are parsed again each time.
+- A family whose lines come in more than one block is compared over all its lines in order.
+- A family that is gone from a response is gone from the result and from the next kept scrape.
+- The set of read families can differ between two scrapes of a pod, with the requested metrics or the engine type. A kept family outside the new set is not used.
+
+*Without a size limit.* A kept scrape is as large as the pod's last response and its parse, and it goes with the pod object. No constant bounds it. If the memory figure of P4-E is far above the estimate, a bound is discussed before the pull request.
+
+**P4-D. The scope.**
+
+| Option | For | Against |
+|---|---|---|
+| (a) The worker's scrape of an ordinary pod only. The ModelClaim path keeps parsing every time. No environment variable and no switch | The path #3818 measured, and the smallest change. A switch would be a change of the kind `CONTRIBUTING.md` wants discussed first | A warm pod's bound engines gain nothing |
+| (b) The ModelClaim path as well, with the kept scrape on its target (`pkg/cache/modelclaim.go:444`) | Every scrape of the gateway | A second owner with a lifetime of its own, and a second family set. More to read and to test in the pull request that carries the most risk |
+
+Recommendation: (a). Chosen on 2026-12-22: (a). The pull request's text names the ModelClaim path as not covered.
+
+**P4-E. The evidence.**
+
+| Option | For | Against |
+|---|---|---|
+| (a) The five parts below | The benchmark the triage asks for, and beside it the cases it cannot show | A second benchmark and a memory figure to build and to run |
+| (b) As (a), and a capture from a GPU engine under load | A measured share of unchanged families for a busy engine | Rented GPU time, and tooling that does not exist |
+
+Recommendation: (a); (b) if the review asks for it. Chosen on 2026-12-22: (a).
+
+1. *`BenchmarkPodMetricsScrape` before and after,* as P3-B (a): base and head on a rented machine of the type of section 5.17's numbers, 10 interleaved rounds at `-cpu=1,2,4`, one profile for each commit. Its server returns the same body every time (`pkg/cache/pod_metrics_scrape_benchmark_test.go:36` to `:40`), so at the head every family is reused from the second scrape on. It shows the best case, and the pull request's text says so.
+2. *A second benchmark, with a body that changes,* in a file of the pull request that uses only what the base has too. It runs the worker as upstream's benchmark does, and its server alternates between two bodies made from the sample, so that every scrape differs from the last in the chosen families. Three patterns: the families that change while an engine generates; those that change when a request ends; and every read family, which is the worst case and shows what the comparison costs when nothing is reused.
+3. *The memory of a kept scrape:* the heap in use after a collection, with the kept scrapes of a number of pods and without, for a pod.
+4. *The measurement on the rented machine* for parts 1 and 2. The second benchmark lies in `pkg/cache`, where a copied file changes the test binary of upstream's benchmark (section 5.23, "The tooling as built"), so the tooling has to build it apart.
+5. *The cluster comparison,* by the protocol of section 5.20 at the new base and head. Its second state reads the gateway's page after requests, when the engines' families have changed and then come to rest: a reuse that kept an old parse would export the first state's values there.
+
+*Before the pull request.* If the worst-case pattern is slower at the head than at the base by more than the runs' spread, or a pod's kept scrape is far above the estimate, the numbers are discussed before a pull request is opened.
+
+*Not asked on the issue first.* The mechanism is the issue's sentence, and the kept parse is dropped as the issue says. The memory it takes was not in the issue; the pull request's text gives the measured figure.
+
+*Expected effect, by arithmetic; not a measurement.*
+
+- Nothing changed, as in upstream's benchmark and on an idle engine: the parser's 68.27 % of the worker's CPU samples and 75.24 % of its bytes go, less the comparison and the new family objects.
+- Under the capture's load: 84.5 % of 68.27 %, which is 57.7 % of the CPU samples. It overstates, for the reasons #3818 gives: parsing does not cost the same for every byte, and the comparison is added.
+- Everything changed: nothing is saved, and the comparison, the copy of the read lines and the bookkeeping are added. That cost is not estimated.
+- Memory: a pod's read lines and their parse stay in use between scrapes, where today they are garbage after each one. Less than the 360 KiB a scrape that the parser allocates for the sample; the measurement of part 3 gives the figure.
+
+**The tests.** Not an option: the triage of #3818 asks for differential tests in every pull request. The review of #3973 asked for tests that state what they expect and hold no copy of old code. Both hold here without a copy: the reference is the parse without a kept scrape, which stays in the code as today's path, and which upstream's own tests compare with the full parser.
+
+- *Sequences.* A sequence of texts goes through one kept scrape, and at every step the result is compared with the parse of that text alone: the same names, every family equal as a message, or the same error.
+- *Inputs.* Upstream's vLLM sample with values changed between steps in the patterns of P4-E. A text of two engines, for the engine merge. The SGLang text of `family_filter_test.go:64` to `:76` with one family changed and the capacity family not, and the other way round. Generated text as upstream's test makes it, chained: each step is the last text with lines changed, added or dropped, or a new text.
+- *Cases with stated expectations.* The first scrape; a scrape with nothing changed; one family changed; a family gone and back; a family in two blocks; a family declared without series; a family that starts with a sample; a malformed line in a changed family, with the same error and line, and then a good scrape; an unterminated last line; a read set that changes.
+- *Through the fetcher.* `FetchAllTypedMetrics` and the new method return equal results over a sequence: the values, the model metrics and the errors.
+- *Nothing writes into a kept series.* After a whole fetch with its merges, each kept family equals a new parse of its lines.
+- *Under `-race`,* with two scrapes of one kept scrape at the same time.
+- Allocations and times are claimed in benchmarks only. Deliberate bugs are tried by hand, and the pull request's text lists each with the test that fails for it.
+
+**P4-F. The reference copies in the tests of the first two changes.** Open. `pkg/metrics/histogram_export_test.go` holds `referenceGetPercentile`, a copy of `GetPercentile` at `5303a54b` (`:45`, `:46`), and the export that is built on it (`:115`). `pkg/metrics/engine_series_test.go` holds copies of `mergeFamilyEngines` and `copyWithoutEngine` at `b443880f` (`:38`, `:82`), under a comment that says both go with the last pull request of #3818 (`:36`, `:37`). Each file has two tests and a fuzz target that compare with its copies. Section 5.19, P1-I, has the first copy leave "in the last pull request of the series", which the maintainer agreed to on #3828; section 5.22 says the same of the second. The copies of the third change left in #3973's review.
+
+| Option | For | Against |
+|---|---|---|
+| (a) In this pull request, as a commit of its own | The pull request the promise names | The pull request with the most risk also rewrites the tests of two other changes, and the triage wants this change on its own |
+| (b) In a test-only pull request after this one, which is then the last of the series. This pull request's text says so | This change stays on its own, and the rewrite is reviewed on its own | One more pull request |
+| (c) Ask on the issue which of the two the maintainers prefer | Their choice | A question whose answer is likely (b) |
+
+Recommendation: (b).
+
+**The base, the branch and the references.** Particulars, after the pattern of P1-F.
+
+- *Base.* Upstream main at the commit the fork is synced to, `52f2f668` or later. If a file of this change has moved by then, this section is read against it again.
+- *Branch.* `<name>/patch-reuse-unchanged-metric-families`.
+- *Files.* `pkg/metrics/family_filter.go` and `engine_fetcher.go`, `pkg/cache/pod.go` and `cache_metrics.go`, a new test file and a new benchmark file.
+- *Title prefix.* `[Misc]`, as the first three. The text says "Part of #3818", change 4 of 4. Whether the issue is closed with it depends on P4-F.
+
+**Steps.** Those of section 5.19: the change, its tests and its benchmark on an export of the base; the tooling for the second benchmark; the review line by line; the commit in the fork; the measurement; the cluster comparison; the text. Each run starts on its own go-ahead.
+
+**Not covered.**
+
+- A GPU engine under load, SGLang on a cluster and a data-parallel pod on a cluster. The tests cover the two merges on text.
+- The ModelClaim path (P4-D).
+- A replay of the capture's 1,200 scrapes through the worker, which would time a real sequence. The second benchmark's patterns stand in for it.
+- The export of an unchanged family, which runs as today.
 
 ## 6. Risks
 
