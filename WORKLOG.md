@@ -4,6 +4,40 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-23 — #3818, fourth change: the measurement
+
+P4-E of `docs/design.md`, section 5.24, parts 1 to 4. The result is `results/scrape/pr4/` (`7fbf88e`).
+
+**The run**, on 2026-12-23 from 16:37:58Z to 16:48:39Z, finished ok. A new GCP `n2-standard-8` in `us-central1-a`: Intel Ice Lake, 4 CPUs online, one thread per core, 31.4 GiB, Debian 12, kernel `6.1.0-59-cloud-amd64`, go1.22.6. The bundle was made at `483b0ba`. The base `09b0f620` came from upstream and the head `457177cf` from the fork. It is the first run of the new code of the machine's script and of the runner on Linux: the two `pkg/cache` binaries were built first, then the second benchmark's two, then the head's for the memory; 10 rounds of each of the three followed, with the two profiles after the first.
+
+**Upstream's benchmark,** whose body never changes: 1,704.3 µs to 600.0 µs at one CPU (−64.80 %), −59.91 % at 2 and −59.16 % at 4; bytes −70.8 %; allocations 12,294 to 2,387 (−80.58 %). n = 10, every p = 0.000.
+
+**The benchmark with a changing body,** at one CPU, n = 10, every p = 0.000:
+
+| Pattern | Read bytes that change | Time | Bytes | Allocations |
+|---|---:|---:|---:|---:|
+| `unchanged` | 0 % | −65.01 % | −70.77 % | −80.58 % |
+| `generating` | 13.02 % | −55.13 % | −60.40 % | −69.97 % |
+| `request_end` | 83.12 % | −7.40 % | −2.71 % | −11.94 % |
+| `all` | 100 % | +4.66 % | +9.97 % | +0.70 % |
+
+**The worst case is slower,** as the smokes said it might be: 1,701.3 µs to 1,780.5 µs, 79 µs a scrape, with every round of the head (1,771.9 to 1,789.1 µs) above every round of the base (1,688.9 to 1,712.1 µs). Section 5.24 has this discussed before a pull request is opened. No engine was seen in that state: of the sample's 26 read families, 11 did not change at all under the capture's load.
+
+**The memory of a kept scrape:** 104,201.5 bytes of heap objects (104,194 to 104,214 over the 10 results), and 221,402.5 bytes of heap spans (216,487 to 232,216). The estimate was less than 360 KiB.
+
+**The profiles** of upstream's benchmark, 7,442 CPU samples under the worker at the base and 6,449 at the head: `parseFamilies` 76.10 % to 34.80 %, the library's parser 67.78 % to 5.66 %, the filter's pass over the lines 7.86 % to 24.02 %.
+
+**Checked on the result.**
+
+- The import passed, and its table regenerates byte for byte.
+- Medians, changes and ranges computed again from the raw files, without `benchstat` and without the harness, give the figures above.
+- The machine was idle before the rounds; all 21 recorded states of the base's run and all 31 of the head's have 0 steal ticks and no apt or dpkg process.
+- No placed file holds one of 19 private strings, this run's addresses among them, in its text or in a profile unpacked. The generic search finds only the `@` of module paths in the profiles.
+
+**The images for the cluster comparison** are built, both `linux/arm64` with go1.22.12: the base's `sha256:4204c85e…` and the head's `sha256:07fb781e…`. Under `pkg/metrics` the head's binary has 165 names where the base's has 154: the twelve of the change more, and one closure fewer, which moved into a new function.
+
+**Next.** What to do about the worst case; then the cluster comparison.
+
 ## 2026-12-23 — #3818, fourth change: the commit in the fork
 
 - **The commit** is `457177cf`, made on 2026-12-23 at 16:28Z on `09b0f620`, on a new branch of the fork. Its tree is `dbb3ee24…`, the tree a rehearsal on a new export gave from `runs/pr3818-4/pr4.patch` (sha256 `8ec704ca…`): eight files, +1,210 −17. The message is `runs/pr3818-4/commit-message.txt` with one sign-off, and no other trailer.
