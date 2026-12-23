@@ -4,6 +4,14 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-23 — #3818, fourth change: the commit in the fork
+
+- **The commit** is `457177cf`, made on 2026-12-23 at 16:28Z on `09b0f620`, on a new branch of the fork. Its tree is `dbb3ee24…`, the tree a rehearsal on a new export gave from `runs/pr3818-4/pr4.patch` (sha256 `8ec704ca…`): eight files, +1,210 −17. The message is `runs/pr3818-4/commit-message.txt` with one sign-off, and no other trailer.
+- **On the fork.** The branch was pushed, and GitHub shows it at `457177cf`. No pull request is open for it, and #3818's timeline has no new reference: the message says "Part of #3818", which becomes a reference when a pull request is opened from the branch.
+- **Upstream** at 16:29Z: main is still `09b0f620`, the commit's parent. `CONTRIBUTING.md`, `AGENTS.md`, `CLAUDE.md` and the files under `.github/` are the same there, so they are the ones read at `f4472fdc`. The branch's name and the message follow `CONTRIBUTING.md:77` and `:78`.
+
+**Next.** The measurement on a rented machine: upstream's benchmark, the benchmark with a changing body, and the memory of a kept scrape (section 5.24, P4-E).
+
 ## 2026-12-23 — #3818, fourth change: the test in `pkg/cache` made again
 
 The patch is `runs/pr3818-4/pr4.patch` with sha256 `8ec704ca…` now, +1,210 −17 over the same eight files. The first one (`d9f21fd8…`) is kept as `pr4-task1.patch`. The trees of the two differ in `pkg/cache/pod_scrape_cache_test.go` only: the four files of the code are the ones that were checked.
