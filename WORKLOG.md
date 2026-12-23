@@ -4,6 +4,42 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-23 — #3818, fourth change: built and checked
+
+The change of `docs/design.md`, section 5.24, its tests and its two benchmarks are built on an export of `09b0f620`, upstream's main and the fork's of 2026-12-23. The patch is `runs/pr3818-4/pr4.patch` (sha256 `d9f21fd8…`). Nothing is committed in the fork, and nothing is measured.
+
+**The patch.** Eight files, +1,167 −17. The code is four of them, +182 −17: `pkg/metrics/family_filter.go` (+159 −11), `pkg/metrics/engine_fetcher.go` (+18 −5), one field and one import in `pkg/cache/pod.go`, and the worker's call in `pkg/cache/cache_metrics.go`. Two names are exported, the type `ScrapeCache` and the method `FetchAllTypedMetricsWithCache`. The ModelClaim path, the two merges, upstream's benchmark file and the two test files with copies of old code are as at the base.
+
+**The build's checks**, on the built tree and on a new export with the patch.
+
+- `gofmt`, `go vet` and `go build ./...`: clean.
+- The tests of `pkg/metrics`, `pkg/cache`, `pkg/plugins` and `pkg/controller/podautoscaler`, 36 packages: all pass, plain and under `-race`, with no data race.
+- The seven new tests 30 times plain and 10 times under `-race`: all pass.
+- `golangci-lint` v2.13.1 with `--timeout 30m`: one finding on empty caches, a test function above the limit of cyclomatic complexity; its line generator moved into a helper, and the run after that found nothing, with the first run's caches.
+- 22 deliberate bugs, one at a time: every one fails a test.
+- A reading of what assigns into parsed objects after the parse (`runs/pr3818-4/reading-parsed-writes.md`): the two places section 5.24 names, and no parsed series is written into.
+
+**Checked a second time**, on another new export, with the patch applied in a repository of its own.
+
+- The result equals the built tree, file for file, and the build's base copy equals a new export.
+- `gofmt`, `go vet`, `go build ./...`: clean. The 36 packages pass plain and under `-race`; the new tests pass 10 times plain and 5 times under `-race`.
+- The linter on empty caches: 0 issues after 64 s.
+- *The capture as input.* The 2,400 scrapes of `bench/testdata/vllm-0.34-cpu-metrics-2`, each phase in its order through one cache, by a test that is not in the patch. Every scrape returns the families of the parse without a cache and, for each read family, those of the library's full parse; and the fetcher returns the same result with the cache as without. Idle, all 1,199 scrapes after the first reuse every family. Under load 350 do, the 350 pairs that the sha256 values of M4 give, and 85.0 % of the kept bytes are reused, where M4's table has 84.5 % for the read set of `20865462`.
+- *Eleven more deliberate bugs.* Ten fail a test. The eleventh, a shared list of series without its capacity cut, changes nothing: no code appends to a family's list today.
+
+**Found in the build**, and now in section 5.24.
+
+- A body whose last line is neither terminated nor blank goes the way without the cache: it always fails, and its error could differ once earlier lines of that line's family are blanked.
+- The parser tells a histogram's series apart by a 64-bit hash that includes the family's name, in one table for the parse (`expfmt/text_parse.go:391`, `:399`). A family's parse depends on its own lines only as long as no two families' series share a hash. Upstream's filter already rests on that.
+- A deleted pod's object stays in the store until a later pod update or delete finds it 60 s old (`pkg/cache/informers.go:663` to `:677`, `:686` to `:694`), and its kept scrape with it. An updated pod's old object is free at once (`:495`).
+- The test in `pkg/cache` shows the worker's hand-over by allocations, less than half of a first scrape's, because the result of a scrape does not show it.
+
+**Smokes on the laptop**, 100 scrapes each, not results: 0.70 ms at the base and 0.30 ms with the patch when nothing changes, 0.34 ms when the three token families change, 0.65 ms when the fifteen of a request's end change, and 0.73 ms against 0.71 ms when every family changes, where a scrape also allocates 561 KB against 513 KB. A kept scrape of the sample holds 102 KB of heap.
+
+**Not verified.** Nothing ran on Linux. The linter ran under Go 1.22, and upstream's CI runs it under Go 1.26 (`.github/workflows/lint-and-tests.yml:83` to `:88`). No measurement and no cluster comparison yet.
+
+**Next.** The review line by line; the measuring scripts for a second benchmark in `pkg/cache` and for the memory figure.
+
 ## 2026-12-23 — #3818, fourth change: the reference copies leave in a pull request of their own
 
 P4-F of `docs/design.md`, section 5.24, is chosen: (b).
