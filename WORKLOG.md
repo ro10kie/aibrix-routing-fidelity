@@ -4,6 +4,30 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-23 — #3818, fourth change: the measuring scripts take its three benchmarks
+
+`aadc663`. One run on a rented machine can now measure what section 5.24, P4-E, asks for: upstream's benchmark, the benchmark with a changing body, and the memory of a kept scrape.
+
+**What changed.**
+
+- *A second benchmark in `pkg/cache`.* The bundle maker and the runner refused a second benchmark in the package of upstream's benchmark file, because the copy of its file into the base changed that benchmark's binary. The runner now builds every commit's `pkg/cache` binary first, from the export as it is, and copies afterwards. The second benchmark's binaries are built apart.
+- *Metrics of a benchmark's own.* A result line may carry them. The import wants them in every result, and a metric whose unit does not end in `/op` the same in every result at both commits; the table prints it once.
+- *A benchmark at the head only,* for one that uses names the base does not have: `--head-bench <file> <benchmark>`, a `head benchmark:` line in BUNDLE, 10 rounds at the head after the second benchmark's, a raw file and `head …` lines in the head's run directory, and a third part of the table with each metric's median, lowest and highest.
+
+**Checked.**
+
+- `uv run pytest`: 2,035 passed, 1 skipped; 59 new test functions in three files. One test that did not assert the refusal changed with it: it required the copy to be checked before any build, and the check now comes after the `pkg/cache` builds.
+- The six placed pull-request tables (`pr1`, `pr11`, `pr12`, `pr2`, `pr3`, `pr31`) regenerate byte for byte.
+- Bundles of `pr3` and `pr31` from the maker before and after hold the same members, and a run without the new options writes the same files.
+- The base's first binary with and without a second benchmark in its package: the same sha256 from two builds on Linux, in a container and outside the runner. On macOS the linker makes every build differ, so the runner's own smoke cannot show it.
+- A smoke on the laptop with both options, from the bundle to the table, exit 0. No private string in the changed files.
+
+**The smoke's figures**, which are not results: at one CPU and 100 scrapes a round, a scrape took 59.1 % less time when nothing changes, 52.8 % less when the three token families change, 9.7 % less when the fifteen of a request's end change, and 4.3 % more when every read family changes, with 10.1 % more bytes. A kept scrape of the sample held 104 KB of heap. The last pattern is the one section 5.24 wants discussed before a pull request if the measurement shows it slower.
+
+**Not verified.** The new code of the machine's script and of the runner has not run on a Linux machine.
+
+**Next.** The review line by line and the commit in the fork; then the measurement.
+
 ## 2026-12-23 — #3818, fourth change: built and checked
 
 The change of `docs/design.md`, section 5.24, its tests and its two benchmarks are built on an export of `09b0f620`, upstream's main and the fork's of 2026-12-23. The patch is `runs/pr3818-4/pr4.patch` (sha256 `d9f21fd8…`). Nothing is committed in the fork, and nothing is measured.
