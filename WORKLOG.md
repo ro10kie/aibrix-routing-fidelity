@@ -4,6 +4,10 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-23 — Correction to the entry below on the measurement
+
+The entry says that 11 of the sample's 26 read families did not change at all under the capture's load. That is wrong. Eleven is the number of read families outside the `request_end` pattern, and four of those changed in the capture when a request started: the two prefix-cache counters, the prompt tokens and the time to the first token. What the capture shows (`results/scrape/m4-20865462-2/table.md`, and the count of 2026-12-22 on its sha256 values): the most that changed between two scrapes was 15 families, in 94 of the 1,199 pairs, and five families, with 8.8 % of the read bytes, never changed under its load. So no scrape of the capture was in the state of the `all` pattern, which is what the sentence was there to say. Section 5.24 has the corrected sentence.
+
 ## 2026-12-23 — #3818, fourth change: the measurement
 
 P4-E of `docs/design.md`, section 5.24, parts 1 to 4. The result is `results/scrape/pr4/` (`7fbf88e`).
