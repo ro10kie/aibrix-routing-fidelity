@@ -28,9 +28,16 @@ here:
   call the functions the groups name. A run with a second benchmark
   (docs/design.md 5.23, P3-B (b); `raw-<name>.txt` in both run directories)
   adds a second part (`second_part`): each sub-benchmark's base against its
-  head from `m1-compare-<name>.csv` beside the run directories, and, for a
+  head from `m1-compare-<name>.csv` beside the run directories, each further
+  metric it reports (a `b.ReportMetric` unit beside time, bytes and
+  allocations: compared as these if its unit ends in `/op`, else its one
+  value, which must be the same in every result at both commits), and, for a
   benchmark that SECOND_BENCHMARKS describes, each sub-benchmark's time at
-  the head less its reference's, also times the builds of a scrape.
+  the head less its reference's, also times the builds of a scrape. A run
+  with a benchmark at the head only (docs/design.md 5.24, P4-E; its
+  `head benchmark:` line in the head's meta.txt and `raw-<name>.txt` in the
+  head's run directory) adds a third part (`head_part`): each metric it
+  reports, its median, lowest and highest over the head's results.
 
 How a share is counted. A Go profile is a gzipped protocol buffer
 (`perftools.profiles.Profile`). Each sample holds a stack of locations, leaf
@@ -115,6 +122,7 @@ import math
 import re
 import sys
 from dataclasses import dataclass, field
+from decimal import Decimal
 from fractions import Fraction
 from pathlib import Path
 from typing import NamedTuple
@@ -1254,20 +1262,68 @@ def second_compare_name(name: str, suffix: str) -> str:
     return f"m1-compare-{name}.{suffix}"
 
 
-def second_results(text: str, name: str) -> dict[str, int]:
-    """Sub-benchmark -> how many results a second benchmark's raw file holds
-    for it ("" for a benchmark without sub-benchmarks). Every line that
-    begins with `Benchmark` must be a result of `name` at GOMAXPROCS 1 with
-    -benchmem's three units."""
-    line_re = re.compile(rf"{re.escape(name)}(?:/(\S+))?\s+\d+\s+[\d.]+ ns/op\s+[\d.]+ B/op\s+[\d.]+ allocs/op\s*")
-    out: dict[str, int] = {}
+# Go's units of time, bytes and allocations; any other unit a result line
+# carries is a metric the benchmark reports itself (b.ReportMetric), which Go
+# prints between the time and the bytes.
+BENCHMEM_UNITS = ("ns/op", "B/op", "allocs/op")
+
+
+# A value of Go's own three units, as the old result pattern took it; a
+# metric of the benchmark's own may carry a sign, but must be a number.
+_GO_VALUE = re.compile(r"[\d.]+")
+_OWN_VALUE = re.compile(r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)")
+
+
+def result_metrics(text: str, name: str, benchmem: bool = True) -> dict[str, list[list[tuple[str, str]]]]:
+    """Sub-benchmark -> its results in a raw file, each a list of (unit,
+    value as printed) in the line's order ("" for a benchmark without
+    sub-benchmarks). Every line that begins with `Benchmark` must be a result
+    of `name` at GOMAXPROCS 1: its time first, then any metrics of its own,
+    then bytes and allocations: required with `benchmem` (-benchmem), else
+    both or neither (b.ReportAllocs); no unit twice."""
+    line_re = re.compile(rf"{re.escape(name)}(?:/(\S+))?\s+\d+((?:\s+[-+]?[\d.]+ \S+)+)\s*")
+    what = "with -benchmem" if benchmem else "with its time first"
+    out: dict[str, list[list[tuple[str, str]]]] = {}
     for line in text.splitlines():
         if not line.startswith("Benchmark"):
             continue
         m = line_re.fullmatch(line)
-        if not m:
-            raise ValueError(f"not a result of {name} at GOMAXPROCS 1 with -benchmem: {line[:80]!r}")
-        out[m.group(1) or ""] = out.get(m.group(1) or "", 0) + 1
+        pairs = [tuple(p.split(" ")[::-1]) for p in re.findall(r"[-+]?[\d.]+ \S+", m.group(2))] if m else []
+        units = [u for u, _ in pairs]
+        mem = units[-2:] == ["B/op", "allocs/op"]
+        if (not m or units[:1] != ["ns/op"] or len(set(units)) != len(units)
+                or ((benchmem or mem) and (not mem or "B/op" in units[:-2]))
+                or (not benchmem and not mem and ("B/op" in units or "allocs/op" in units))
+                or not all((_GO_VALUE if u in BENCHMEM_UNITS else _OWN_VALUE).fullmatch(v) for u, v in pairs)):
+            raise ValueError(f"not a result of {name} at GOMAXPROCS 1 {what}: {line[:80]!r}")
+        out.setdefault(m.group(1) or "", []).append(pairs)
+    return out
+
+
+def second_results(text: str, name: str) -> dict[str, int]:
+    """Sub-benchmark -> how many results a second benchmark's raw file holds
+    for it ("" for a benchmark without sub-benchmarks). Every line that
+    begins with `Benchmark` must be a result of `name` at GOMAXPROCS 1 with
+    -benchmem's three units, and may carry metrics of its own between the
+    time and the bytes (result_metrics)."""
+    return {sub: len(results) for sub, results in result_metrics(text, name).items()}
+
+
+def further_values(texts: list[str], name: str) -> dict[str, dict[str, list[str]]]:
+    """Sub-benchmark -> unit -> every value, as printed, of each metric a
+    second benchmark reports itself, over these raw files. Every result of a
+    sub-benchmark must report the same such units."""
+    out: dict[str, dict[str, list[str]]] = {}
+    for text in texts:
+        for sub, results in result_metrics(text, name).items():
+            for pairs in results:
+                units = [u for u, _ in pairs if u not in BENCHMEM_UNITS]
+                got = out.setdefault(sub, {u: [] for u in units})
+                if list(got) != units:
+                    raise ValueError(f"{sub or name}: metrics {units} in one result, {list(got)} in another")
+                for u, v in pairs:
+                    if u not in BENCHMEM_UNITS:
+                        got[u].append(v)
     return out
 
 
@@ -1318,6 +1374,8 @@ def parse_compare(text: str, name: str) -> dict[tuple[str, str], Compared]:
 
 
 SECOND_UNITS = (("sec/op", "ns per op"), ("B/op", "bytes per op"), ("allocs/op", "allocs per op"))
+# The same labels by the units of a raw file.
+SECOND_UNITS_GO = (("ns/op", "ns per op"), ("B/op", "bytes per op"), ("allocs/op", "allocs per op"))
 
 
 def _second_value(unit: str, s: Stat) -> str:
@@ -1350,6 +1408,7 @@ def second_part(dirs: list[Path], name: str) -> list[str]:
     lines += [f"- rounds: {_meta(metas[0], 'second rounds') or '?'}", "",
               "| Sub-benchmark | n | | base | head | head against base |",
               "|---|---|---|---:|---:|---|"]
+    further = further_values([(d / second_raw_name(name)).read_text() for d in dirs], name)
     for sub in subs:
         n = "/".join(str(c.get(sub, 0)) for c in counts)
         for i, (unit, label) in enumerate(SECOND_UNITS):
@@ -1358,8 +1417,24 @@ def second_part(dirs: list[Path], name: str) -> list[str]:
             c = stats[(sub, unit)]
             lines.append(f"| {sub if i == 0 else ''} | {n if i == 0 else ''} | {label} | {_second_value(unit, c.base)} | "
                          f"{_second_value(unit, c.head)} | {c.change} ({c.p}) |")
+        for unit, values in further.get(sub, {}).items():
+            if unit.endswith("/op"):
+                if (sub, unit) not in stats:
+                    raise ValueError(f"{compare.name} has no {unit} of {sub or name}")
+                c = stats[(sub, unit)]
+                lines.append(f"|  |  | {unit} | {c.base.value:,.15g} ± {c.base.ci} | {c.head.value:,.15g} ± {c.head.ci} | "
+                             f"{c.change} ({c.p}) |")
+            else:
+                if len(set(float(v) for v in values)) != 1:
+                    raise ValueError(f"{sub or name}: {unit} is not the same in every result at both commits: "
+                                     f"{sorted(set(values))}")
+                lines.append(f"|  |  | {unit} | {values[0]} | {values[0]} | the same in every result |")
     lines += ["", "n: results in the base's and the head's raw file. After ± `benchstat`'s 95 % confidence "
-              "interval of the median; the change and p are `benchstat`'s.", ""]
+              "interval of the median; the change and p are `benchstat`'s."]
+    if any(not u.endswith("/op") for units in further.values() for u in units):
+        lines.append("A metric of the benchmark's own whose unit does not end in `/op` describes its input: "
+                     "it is printed once, as its raw files give it, and must be the same in every result.")
+    lines.append("")
     if spec:
         ref = stats[(spec.reference, "sec/op")].head.value
         lines += [f"At the head, {spec.what}: each sub-benchmark's median time less that of `{spec.reference}`, "
@@ -1375,10 +1450,24 @@ def second_part(dirs: list[Path], name: str) -> list[str]:
     return lines
 
 
+def head_name_of(dirs: list[Path]) -> str | None:
+    """The benchmark at the head only that the head's meta.txt names (its
+    `head benchmark:` line; the head's run directory is the last), or None;
+    a directory without meta.txt names none. No other run directory's
+    meta.txt may name one."""
+    names = [(_meta((d / "meta.txt").read_text(), "head benchmark") or "").split(" ")[0]
+             if (d / "meta.txt").exists() else "" for d in dirs]
+    if any(names[:-1]):
+        raise ValueError(f"meta.txt of {[d.name for d in dirs[:-1]]} names a benchmark at the head only")
+    return names[-1] or None
+
+
 def second_name_of(dirs: list[Path]) -> str | None:
-    """The second benchmark both run directories hold (`raw-<name>.txt`),
-    or None if neither holds one."""
-    found = [sorted(p.name for p in d.glob("raw-*.txt")) for d in dirs]
+    """The second benchmark both run directories hold (`raw-<name>.txt`, but
+    for the head's benchmark at the head only), or None if neither holds one."""
+    head = head_name_of(dirs)
+    found = [sorted(p.name for p in d.glob("raw-*.txt") if not (d == dirs[-1] and head and p.name == second_raw_name(head)))
+             for d in dirs]
     if not any(found):
         return None
     if len(found[0]) != 1 or any(f != found[0] for f in found):
@@ -1425,7 +1514,55 @@ def pr_table(dirs: list[Path]) -> str:
     second = second_name_of(dirs)
     if second:
         sections += second_part(dirs, second)
+    head = head_name_of(dirs)
+    if head:
+        sections += head_part(dirs[-1], head)
     return "\n".join(lines + sections).rstrip() + "\n"
+
+
+def _decimals(text: str) -> int:
+    return len(text.split(".")[1]) if "." in text else 0
+
+
+def head_part(run: Path, name: str) -> list[str]:
+    """The third part of a pull request's table: its benchmark at the head
+    only, from the head's `raw-<name>.txt` and meta.txt. For each metric it
+    reports, in the order of its result lines, the median of its results
+    (of an even number, the mean of the middle two), the lowest and the
+    highest, with the decimals of the most precise value printed (one more
+    for a median between two values that needs it), computed exactly in
+    decimal."""
+    raw = second_raw_name(name)
+    if not (run / raw).exists():
+        raise FileNotFoundError(f"no {raw} in {run.name}: its meta.txt names {name}")
+    meta = (run / "meta.txt").read_text()
+    results = result_metrics((run / raw).read_text(), name, benchmem=False)
+    if not results:
+        raise ValueError(f"{run.name}/{raw} holds no result of {name}")
+    lines = [f"## The benchmark at the head only: `{name}`", "",
+             f"From the head's `{raw}` and `meta.txt` (docs/design.md 5.24, P4-E): it uses names the base "
+             "does not have.", "",
+             f"- {run.name}: {_meta(meta, 'head benchmark') or '?'}",
+             f"- rounds: {_meta(meta, 'head rounds') or '?'}", "",
+             "| Sub-benchmark | n | | median | lowest | highest |",
+             "|---|---|---|---:|---:|---:|"]
+    for sub, rows in results.items():
+        units = [u for u, _ in rows[0]]
+        if any([u for u, _ in r] != units for r in rows):
+            raise ValueError(f"{raw}: the results of {sub or name} report different metrics")
+        for i, unit in enumerate(units):
+            texts = [dict(r)[unit] for r in rows]
+            values = sorted(Decimal(t) for t in texts)
+            k = len(values)
+            median = values[k // 2] if k % 2 else (values[k // 2 - 1] + values[k // 2]) / 2
+            d = max(_decimals(t) for t in texts)
+            md = d if median == round(median, d) else d + 1
+            label = dict(SECOND_UNITS_GO).get(unit, unit)
+            lines.append(f"| {sub if i == 0 else ''} | {k if i == 0 else ''} | {label} | {median:,.{md}f} | "
+                         f"{values[0]:,.{d}f} | {values[-1]:,.{d}f} |")
+    lines += ["", "n: results in the head's raw file. Medians, lowest and highest of these results; there is "
+              "no base to compare with.", ""]
+    return lines
 
 
 def main(argv: list[str]) -> None:

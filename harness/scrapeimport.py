@@ -117,9 +117,25 @@ sub-benchmarks at both commits (for a benchmark that
 harness.scrapebench.SECOND_BENCHMARKS describes, exactly its own), runs
 benchstat of the base's raw file against the head's into
 `m1-compare-<benchmark>.txt` and `.csv` beside `m1-compare.txt`, and the
-table gets a second part (harness.scrapebench.second_part). The privacy scan
-covers these files as the others. Without that line a pull request's import
-is what it was.
+table gets a second part (harness.scrapebench.second_part). The second
+benchmark may be in any package, pkg/cache included (the runner builds the
+first benchmark's binaries before it copies the file), and its result lines
+may carry metrics of its own (b.ReportMetric) beside -benchmem's three units:
+in every result of a sub-benchmark, and the same value in every result at
+both commits unless the unit ends in `/op`.
+
+A pull request's M1 may also carry a benchmark at the head only
+(bench/make-scrape-bundle.sh pr ... --head-bench <file> <benchmark>,
+docs/design.md 5.24, P4-E): BUNDLE's `head benchmark: <file> <benchmark>`,
+with another name than the second benchmark's. The head's run directory then
+holds `raw-<benchmark>.txt` as well, and its meta.txt the lines `head
+benchmark:` (the benchmark, its file and the file's sha256), `head binary:`,
+`head rounds:` and one `head round <n>:` per round (check_head_bench); the
+base's has none of them. The import checks those lines and that the raw file
+holds HEAD_ROUNDS results of every sub-benchmark and nothing else, and the
+table gets a third part (harness.scrapebench.head_part). The privacy scan
+covers these files as the others. Without these lines a pull request's
+import is what it was.
 
 Exit status (as on the machine): 0 done; 1 another failure; 2 a check of the
 input or a precondition failed; 3 fewer than MIN_FOCUS_SAMPLES samples under
@@ -180,12 +196,14 @@ PR_HEAD_REF = re.compile(r"refs/[A-Za-z0-9._/-]+")
 SECOND_KEY = "second benchmark"
 # Every part of the path begins with a letter or a digit, as the maker checks.
 SECOND_LINE = re.compile(r"((?:[A-Za-z0-9][A-Za-z0-9_.-]*/)+[A-Za-z0-9][A-Za-z0-9_.-]*_test\.go) (Benchmark[A-Za-z0-9_]+)")
-# The package of upstream's benchmark file (bench/run-scrape-bench.sh,
-# BENCH_FILE): a second benchmark there would change the first one's binary,
-# so the maker and the runner refuse it, and so does the import.
-FIRST_BENCH_PACKAGE = "pkg/cache"
 SECOND_META_KEYS = ("second benchmark", "second binary", "second rounds")
 SECOND_ROUNDS = 10
+# A pull request's optional benchmark at the head only (docs/design.md 5.24,
+# P4-E): its BUNDLE line (of SECOND_LINE's form), the head's meta.txt lines
+# for it, and its rounds (bench/run-scrape-bench.sh, HEAD_ROUNDS).
+HEAD_BENCH_KEY = "head benchmark"
+HEAD_META_KEYS = ("head benchmark", "head binary", "head rounds")
+HEAD_ROUNDS = 10
 MODULE = "github.com/vllm-project/aibrix"
 # The toolchain that built the binaries on the machine; its pprof reads them.
 PPROF_TOOLCHAIN = "go1.22.6"
@@ -471,6 +489,8 @@ def read_pull_request(bundle: dict[str, list[str]], status: dict[str, list[str]]
             raise Stop(2, "BUNDLE: a head ref without a pull request")
         if SECOND_KEY in bundle:
             raise Stop(2, "BUNDLE: a second benchmark without a pull request")
+        if HEAD_BENCH_KEY in bundle:
+            raise Stop(2, "BUNDLE: a head benchmark without a pull request")
         return None
     if present != list(PR_KEYS) or any(len(bundle[k]) != 1 for k in PR_KEYS):
         raise Stop(2, f"BUNDLE: a pull request needs each of {list(PR_KEYS)} once; it has "
@@ -513,10 +533,19 @@ def read_pull_request(bundle: dict[str, list[str]], status: dict[str, list[str]]
         if not m or ".." in seconds[0] or "//" in seconds[0]:
             raise Stop(2, f"BUNDLE: second benchmark {seconds[0]!r} is not "
                           "'<path>/<name>_test.go Benchmark<name>'")
-        if str(PurePosixPath(m.group(1)).parent) == FIRST_BENCH_PACKAGE:
-            raise Stop(2, f"BUNDLE: second benchmark in {FIRST_BENCH_PACKAGE}, the package of upstream's "
-                          "benchmark file, whose binary its copy into the base would change")
         pr["second_file"], pr["second_name"] = m.group(1), m.group(2)
+    # The benchmark at the head only, if any: once, of the same form, with
+    # another name than the second benchmark's.
+    heads = bundle.get(HEAD_BENCH_KEY, [])
+    if len(heads) > 1:
+        raise Stop(2, f"BUNDLE: {len(heads)} head benchmark lines")
+    if heads:
+        m = SECOND_LINE.fullmatch(heads[0])
+        if not m or ".." in heads[0] or "//" in heads[0]:
+            raise Stop(2, f"BUNDLE: head benchmark {heads[0]!r} is not '<path>/<name>_test.go Benchmark<name>'")
+        if m.group(2) == pr.get("second_name"):
+            raise Stop(2, f"BUNDLE: head benchmark {m.group(2)} is the second benchmark too")
+        pr["head_bench_file"], pr["head_bench_name"] = m.group(1), m.group(2)
     return pr
 
 
@@ -860,6 +889,64 @@ def second_run_files(pr: dict[str, str] | None) -> set[str]:
     return set()
 
 
+def head_run_files(pr: dict[str, str] | None, run_name: str) -> set[str]:
+    """The files a pull request's run directory holds for its benchmark at the
+    head only: its raw file in the head's, else none."""
+    if pr and pr.get("head_bench_name") and pr_roles(pr).get(run_name) == "head":
+        return {scrapebench.second_raw_name(pr["head_bench_name"])}
+    return set()
+
+
+def check_head_bench(stage: Path, pr: dict[str, str]) -> None:
+    """A pull request's benchmark at the head only (see the docstring): the
+    head's meta.txt lines for it and its raw file; no such line at the base."""
+    name, file = pr["head_bench_name"], pr["head_bench_file"]
+    raw = scrapebench.second_raw_name(name)
+    pkg = str(PurePosixPath(file).parent)
+    after = "the second benchmark's rounds" if pr.get("second_name") else "the profiles"
+    for run_name, role in pr_roles(pr).items():
+        meta = _fields((stage / run_name / "meta.txt").read_text())
+        if role == "base":
+            stray = sorted(k for k in meta if k.startswith("head "))
+            if stray:
+                raise Stop(2, f"{run_name}/meta.txt: {stray[0]!r} at the base: the benchmark runs at the head only")
+            continue
+        run = stage / run_name
+        for key in HEAD_META_KEYS:
+            if len(meta.get(key, [])) != 1:
+                raise Stop(2, f"{run_name}/meta.txt: {key!r} appears {len(meta.get(key, []))} times, expected once")
+        if not re.fullmatch(rf"{re.escape(name)} in {re.escape(file)}, sha256 [0-9a-f]{{64}}", meta["head benchmark"][0]):
+            raise Stop(2, f"{run_name}/meta.txt: head benchmark {meta['head benchmark'][0]!r} is not "
+                          f"{name} in {file} with its sha256")
+        if not re.fullmatch(rf"{pr['head'][:8]} \./{re.escape(pkg)}/ go1\.22\.6, sha256 [0-9a-f]{{64}}",
+                            meta["head binary"][0]):
+            raise Stop(2, f"{run_name}/meta.txt: head binary {meta['head binary'][0]!r}, expected "
+                          f"{pr['head'][:8]} ./{pkg}/ go1.22.6 with its sha256")
+        rounds = meta["head rounds"][0]
+        want = f"{HEAD_ROUNDS}; each: -test.run '^$' -test.bench '^{name}$' -test.count 1 -test.cpu 1, "
+        end = f"; at the head only, after {after}; into {raw}"
+        if not rounds.startswith(want) or not rounds.endswith(end):
+            raise Stop(2, f"{run_name}/meta.txt: head rounds {rounds!r}, expected {want!r}...{end!r}")
+        round_keys = [k for k in meta if re.fullmatch(r"head round (0|[1-9][0-9]*)", k)]
+        stray = sorted(k for k in meta if k.startswith("head ") and k not in HEAD_META_KEYS and k not in round_keys)
+        if stray:
+            raise Stop(2, f"{run_name}/meta.txt: {stray[0]!r} is not a line the runner writes for a benchmark "
+                          "at the head only")
+        numbers = sorted(int(k.split()[-1]) for k in round_keys)
+        if numbers != list(range(1, HEAD_ROUNDS + 1)) or any(len(meta[k]) != 1 for k in round_keys):
+            raise Stop(2, f"{run_name}/meta.txt: head rounds {numbers}, expected each of 1 to {HEAD_ROUNDS} once")
+        try:
+            results = scrapebench.result_metrics((run / raw).read_text(), name, benchmem=False)
+        except ValueError as e:
+            raise Stop(2, f"{run_name}/{raw}: {e}")
+        counts = {sub: len(r) for sub, r in results.items()}
+        if not counts or any(n != HEAD_ROUNDS for n in counts.values()):
+            raise Stop(2, f"{run_name}/{raw}: results per sub-benchmark {counts}, expected {HEAD_ROUNDS} of each")
+        for sub, rows in results.items():
+            if any([u for u, _ in r] != [u for u, _ in rows[0]] for r in rows):
+                raise Stop(2, f"{run_name}/{raw}: the results of {sub or name} report different metrics")
+
+
 def check_second(stage: Path, pr: dict[str, str]) -> None:
     """A pull request's second benchmark (see the docstring), in its two run
     directories, base then head: meta.txt's lines for it, and its raw files."""
@@ -917,6 +1004,17 @@ def check_second(stage: Path, pr: dict[str, str]) -> None:
     spec = scrapebench.SECOND_BENCHMARKS.get(name)
     if spec and subs[0] != sorted(spec.subs):
         raise Stop(2, f"{raw}: sub-benchmarks {subs[0]}, expected {sorted(spec.subs)}")
+    # A metric of the benchmark's own: in every result of a sub-benchmark,
+    # and, unless its unit ends in /op, of the same value at both commits.
+    try:
+        further = scrapebench.further_values([(stage / d / raw).read_text() for d in pr_roles(pr)], name)
+    except ValueError as e:
+        raise Stop(2, f"{raw}: {e}")
+    for sub, units in further.items():
+        for unit, values in units.items():
+            if not unit.endswith("/op") and len(set(float(v) for v in values)) != 1:
+                raise Stop(2, f"{raw}: {sub or name} reports {unit} {sorted(set(values))}: a metric whose unit "
+                              "does not end in /op must be the same in every result at both commits")
 
 
 def compare_second(stage: Path, pr: dict[str, str], run_cmd=run_command) -> list[str]:
@@ -1137,7 +1235,8 @@ def import_archive(archive: Path, repo: Path, results: Path, aibrix: Path, run=r
     # it failed: it is ignored, never checked or placed.
     ignored = set(runs_of_steps(again[:1])) if failed_at else set()
     check_layout(stage, {name: c for name, (_, c) in runs.items()},
-                 {name: {"m1": RUN_FILES | second_run_files(pr), "m3": RUN_FILES_M3}.get(m, RUN_FILES_M2)
+                 {name: {"m1": RUN_FILES | second_run_files(pr) | head_run_files(pr, name),
+                         "m3": RUN_FILES_M3}.get(m, RUN_FILES_M2)
                   for name, (m, _) in runs.items()},
                  ignored)
     for name, (m, c) in runs.items():
@@ -1155,6 +1254,14 @@ def import_archive(archive: Path, repo: Path, results: Path, aibrix: Path, run=r
             stray = sorted(k for k in _fields((stage / name / "meta.txt").read_text()) if k.startswith("second "))
             if stray:
                 raise Stop(2, f"{name}/meta.txt: {stray[0]!r} without BUNDLE's second benchmark line")
+    if pr and pr.get("head_bench_name"):
+        check_head_bench(stage, pr)
+    else:
+        # A run that says it ran a benchmark at the head only which BUNDLE does not name.
+        for name, (m, _) in runs.items():
+            stray = sorted(k for k in _fields((stage / name / "meta.txt").read_text()) if k.startswith("head "))
+            if stray:
+                raise Stop(2, f"{name}/meta.txt: {stray[0]!r} without BUNDLE's head benchmark line")
     print(f"checks passed: {measurement}, bundle commit {bundle_commit}, "
           f"payload {payload or 'upstream sample'}, runs {', '.join(runs)}")
     if pr:
@@ -1268,7 +1375,7 @@ def m1_reports(stage: Path, staging: Path, repo: Path, archive: Path, aibrix: Pa
         benchstat(stage / name, run)
         write_report_meta(stage / name, archive_sha, laptop_go, pprof_go, importer)
         if pr:
-            check_pr_run_files(stage / name, second_run_files(pr))
+            check_pr_run_files(stage / name, second_run_files(pr) | head_run_files(pr, name))
     written = []
     for m, payload in steps:
         if m != "m1":
@@ -1285,9 +1392,10 @@ def m1_reports(stage: Path, staging: Path, repo: Path, archive: Path, aibrix: Pa
         # check_meta has checked, so the command its preamble names, run on
         # the placed directories, gives the same bytes. A pull request's
         # table is its own (pr_table): headings, meta lines and medians.
-        if pr and pr.get("second_name"):
-            # The second part reads benchstat's comparison: one it cannot
-            # read stops the import before anything is placed.
+        if pr and (pr.get("second_name") or pr.get("head_bench_name")):
+            # The second part reads benchstat's comparison, the third the
+            # head's raw file: one they cannot read stops the import before
+            # anything is placed.
             try:
                 text = scrapebench.pr_table(dirs)
             except (ValueError, KeyError) as e:

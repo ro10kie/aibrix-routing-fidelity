@@ -511,10 +511,6 @@ def test_without_the_variables_the_runner_does_todays_run(second_ins, change, ro
     *[({"M1_SECOND_BENCH": n}, f"M1_SECOND_BENCH must be a benchmark's name, Benchmark<name>: {n}") for n in [
         "Benchmark", "TestBuildMetricLabels", "benchmarkX", f"{SECOND_NAME}/no_containers", "Benchmark-X",
         f"^{SECOND_NAME}$", f"{SECOND_NAME} ", "Benchmark X", "Benchmark.X"]],
-    ({"M1_SECOND_BENCH_FILE": "pkg/cache/second_bench_test.go"},
-     "the second benchmark's package is pkg/cache, the first's: its copy into the base would change the first "
-     "benchmark's binary"),
-    ({"M1_SECOND_BENCH_FILE": runner_value("BENCH_FILE")}, "the second benchmark's package is pkg/cache, the first's"),
 ], ids=lambda x: str(x) if isinstance(x, dict) else None)
 def test_the_runner_refuses_a_bad_second_benchmark_before_any_work(second_ins, change, message):
     t = second_ins
@@ -526,8 +522,8 @@ def test_the_runner_refuses_a_bad_second_benchmark_before_any_work(second_ins, c
 
 @pytest.mark.parametrize("file", ["pkg/cache/./second_bench_test.go", "pkg/./cache/second_bench_test.go"])
 def test_the_runner_refuses_pkg_cache_by_another_spelling(second_ins, file):
-    # A '.' part would name pkg/cache past the package check: the form check
-    # refuses it, before any export.
+    # A '.' part is not a repository path's form: the form check refuses it,
+    # before any export.
     t = second_ins
     (t / f"tree-{MAIN8}" / "pkg/cache/second_bench_test.go").write_text(SECOND_TEXT)
     res = run_second(t, "out", M1_SECOND_BENCH_FILE=file)
@@ -638,7 +634,11 @@ def test_the_runner_checks_the_copy_against_the_heads_sum(second_ins):
     res = run_second(t, "out")
     assert res.returncode == 2, res.stderr
     assert f"run-scrape-bench: the second benchmark's file at {PIN8} is not the head's ({SECOND_FILE})\n" in res.stderr
-    assert "building" not in res.stderr
+    # The copy is made and checked after the pkg/cache builds, from the
+    # exports as they are, and before the second benchmark's builds.
+    assert f"building {PIN8} (" in res.stderr and f"building {MAIN8} (" in res.stderr
+    assert f"for {SECOND_NAME}" not in res.stderr
+    assert not (t / "idcheck.args").exists()
 
 
 def test_a_failed_second_build_stops_the_run(second_ins):

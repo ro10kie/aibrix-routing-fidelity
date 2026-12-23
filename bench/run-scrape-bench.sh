@@ -32,12 +32,25 @@
 #   copied into the base's export, unless the base has the same file there
 #   (another file there, or none in the head, stops the run), so that both
 #   commits run the same benchmark; the file's sha256 is recorded for each
-#   commit. Each commit's test binary of the file's package is built as the
-#   pkg/cache one and passes the same identity check. After the profiles:
-#   SECOND_ROUNDS interleaved rounds (odd rounds the base first), each
-#   -test.count 1 -test.cpu 1 -test.benchmem of that benchmark alone, with the
-#   machine's state recorded before each round. A smoke runs them at
+#   commit. The file may be in any package, pkg/cache included: every
+#   commit's pkg/cache binary is built from its export as it is, before the
+#   copy, so the first benchmark's binary is the one it would be without a
+#   second benchmark. Each commit's test binary of the file's package is then
+#   built apart, the base's from its export with the head's file, and passes
+#   the same identity check. (A copy whose sha256 is not the head file's is
+#   therefore found after the pkg/cache builds, not before them.) After the
+#   profiles: SECOND_ROUNDS interleaved rounds (odd rounds the base first),
+#   each -test.count 1 -test.cpu 1 -test.benchmem of that benchmark alone,
+#   with the machine's state recorded before each round. A smoke runs them at
 #   -test.benchtime 100x.
+# - With M1_HEAD_BENCH_FILE and M1_HEAD_BENCH, a benchmark at the head only
+#   (docs/design.md 5.24, P4-E, part 3): one that uses names the base does
+#   not have. The head's test binary of its file's package is built from the
+#   head's export as it is and passes the identity check. After the second
+#   benchmark's rounds (or the profiles): HEAD_ROUNDS rounds at the head,
+#   each -test.count 1 -test.cpu 1 of that benchmark alone, with the
+#   machine's state recorded before each round. A smoke runs them at
+#   -test.benchtime 2x.
 # - benchstat, pprof's text and -list reports, the shares and the table are
 #   made on the laptop by harness/scrapeimport.py, from the files below.
 #
@@ -48,7 +61,8 @@
 #   lscpu.txt, raw.txt,
 #   startup-log.txt (what the binary logged in round 1), bench-profile.txt,
 #   profile-stderr.txt, floor.txt, cpu.pprof and mem.pprof; with a second
-#   benchmark also raw-<its name>.txt, its rounds' output.
+#   benchmark also raw-<its name>.txt, its rounds' output; with a benchmark at
+#   the head only, the head's directory also raw-<its name>.txt.
 #
 # Env (bench/vm/bootstrap.sh sets these in its run step):
 #   AIBRIX          git directory holding the commits (bare on the machine)
@@ -76,8 +90,13 @@
 #   M1_SECOND_BENCH_FILE, M1_SECOND_BENCH
 #                   optional, together and with M1_ROLES only: a second
 #                   benchmark, by the repository path of its _test.go file in
-#                   the head and its name (Benchmark...). The file's package
-#                   must not be BENCH_FILE's. Unset or empty: none, as before.
+#                   the head and its name (Benchmark...), in any package.
+#                   Unset or empty: none, as before.
+#   M1_HEAD_BENCH_FILE, M1_HEAD_BENCH
+#                   optional, together and with M1_ROLES only: a benchmark at
+#                   the head only, by the repository path of its _test.go
+#                   file in the head and its name, another than the second
+#                   benchmark's. Unset or empty: none, as before.
 #   SMOKE           1: a development smoke of a few seconds, on Linux or macOS:
 #                   1 round of -test.benchtime 100x, profiles of 2s, the floor
 #                   recorded but not enforced, no idle wait; on macOS linked by
@@ -107,8 +126,10 @@ BENCH_FILE=pkg/cache/pod_metrics_scrape_benchmark_test.go
 BENCH_FILE_SHA256=b924210bec6a47e44374a928f2cc2441a244b8d918ffcf5dc12a37bc742e47c3
 BENCH_FILE_SHA256_3832=d44e8daef9c7d307fade625572f5a4cd73e4d22bce4dbc0443cad223246b47bc
 BENCH='^BenchmarkPodMetricsScrape$'
-# A pull request's second benchmark: its rounds, also in a smoke.
+# A pull request's second benchmark, and its benchmark at the head only: their
+# rounds, also in a smoke.
 SECOND_ROUNDS=10
+HEAD_ROUNDS=10
 # The worker's own goroutine; the same literal as FOCUS in harness/scrapebench.py.
 FOCUS='/pkg/cache\.\(\*Store\)\.worker$'
 MIN_FOCUS_SAMPLES=2000
@@ -124,6 +145,8 @@ M1_ROLES="${M1_ROLES:-}"
 M1_HEAD_SOURCE="${M1_HEAD_SOURCE:-}"
 SECOND_FILE="${M1_SECOND_BENCH_FILE:-}"
 SECOND_NAME="${M1_SECOND_BENCH:-}"
+HEAD_FILE="${M1_HEAD_BENCH_FILE:-}"
+HEAD_NAME="${M1_HEAD_BENCH:-}"
 
 fail() {  # $1: exit status; the rest: the reason
   local code="$1"
@@ -190,22 +213,32 @@ if [ -n "$M1_ROLES" ]; then
 fi
 # The second benchmark: a _test.go file by its repository path, every part
 # beginning with a letter or a digit (no "." or ".." part, no "//", no name the
-# go tool ignores) and no ".." inside one, in a package other than the first
-# benchmark's, whose test binary the copy into the base would otherwise change.
+# go tool ignores) and no ".." inside one, in any package.
+second_file_re='^([A-Za-z0-9][A-Za-z0-9_.-]*/)+[A-Za-z0-9][A-Za-z0-9_.-]*_test\.go$'
+second_name_re='^Benchmark[A-Za-z0-9_]+$'
 if [ -n "$SECOND_FILE$SECOND_NAME" ]; then
   [ -n "$SECOND_FILE" ] && [ -n "$SECOND_NAME" ] || fail 2 "M1_SECOND_BENCH_FILE and M1_SECOND_BENCH go together"
   [ -n "$M1_ROLES" ] || fail 2 "a second benchmark is for a pull request only (M1_ROLES)"
   [ "$M1_ORDER" = interleaved ] || fail 2 "a second benchmark runs with M1_ORDER=interleaved only"
-  second_file_re='^([A-Za-z0-9][A-Za-z0-9_.-]*/)+[A-Za-z0-9][A-Za-z0-9_.-]*_test\.go$'
-  second_name_re='^Benchmark[A-Za-z0-9_]+$'
   if ! [[ "$SECOND_FILE" =~ $second_file_re ]] || [[ "$SECOND_FILE" == *..* || "$SECOND_FILE" == *//* ]]; then
     fail 2 "M1_SECOND_BENCH_FILE must be the repository path of a _test.go file in a package directory: $SECOND_FILE"
   fi
   [[ "$SECOND_NAME" =~ $second_name_re ]] || fail 2 "M1_SECOND_BENCH must be a benchmark's name, Benchmark<name>: $SECOND_NAME"
   SECOND_PKG="$(dirname "$SECOND_FILE")"
-  [ "$SECOND_PKG" != "$(dirname "$BENCH_FILE")" ] \
-    || fail 2 "the second benchmark's package is $SECOND_PKG, the first's: its copy into the base would change the first benchmark's binary"
   SECOND_RAW="raw-$SECOND_NAME.txt"
+fi
+# The benchmark at the head only: its file and name of the same forms; another
+# name than the second benchmark's, whose raw file it would share.
+if [ -n "$HEAD_FILE$HEAD_NAME" ]; then
+  [ -n "$HEAD_FILE" ] && [ -n "$HEAD_NAME" ] || fail 2 "M1_HEAD_BENCH_FILE and M1_HEAD_BENCH go together"
+  [ -n "$M1_ROLES" ] || fail 2 "a benchmark at the head only is for a pull request only (M1_ROLES)"
+  if ! [[ "$HEAD_FILE" =~ $second_file_re ]] || [[ "$HEAD_FILE" == *..* || "$HEAD_FILE" == *//* ]]; then
+    fail 2 "M1_HEAD_BENCH_FILE must be the repository path of a _test.go file in a package directory: $HEAD_FILE"
+  fi
+  [[ "$HEAD_NAME" =~ $second_name_re ]] || fail 2 "M1_HEAD_BENCH must be a benchmark's name, Benchmark<name>: $HEAD_NAME"
+  [ "$HEAD_NAME" != "$SECOND_NAME" ] || fail 2 "M1_HEAD_BENCH is the second benchmark's name too: $HEAD_NAME"
+  HEAD_PKG="$(dirname "$HEAD_FILE")"
+  HEAD_RAW="raw-$HEAD_NAME.txt"
 fi
 for c in "${COMMIT_LIST[@]}"; do
   [[ "$c" =~ ^[0-9a-f]{40}$ ]] || fail 2 "COMMITS must hold full 40-character hashes: $c"
@@ -247,6 +280,7 @@ dir_of() { echo "$OUT_PARENT/m1-${1:0:8}$SUFFIX"; }
 src_of() { echo "$WORK/src/${1:0:8}"; }
 bin_of() { echo "$WORK/bin/cache-${1:0:8}.test"; }
 second_bin_of() { echo "$WORK/bin/second-${1:0:8}.test"; }
+head_bin_of() { echo "$WORK/bin/headonly-${1:0:8}.test"; }
 meta() {  # $1: commit; the rest: one line for its meta.txt
   local c="$1"
   shift
@@ -305,7 +339,9 @@ P_LINES="$(wc -l < "$P_FILE" | tr -d ' ')"
 P_SHA="$(sha256 "$P_FILE")"
 
 # The second benchmark: the head's file, in the base's export too. The base
-# may have it already, but only as the same file.
+# may have it already, but only as the same file. Checked here, before any
+# build; copied after the pkg/cache builds below.
+SECOND_COPY=0
 if [ -n "$SECOND_FILE" ]; then
   base_c="${COMMIT_LIST[0]}"
   head_c="${COMMIT_LIST[1]}"
@@ -321,17 +357,24 @@ if [ -n "$SECOND_FILE" ]; then
     SECOND_BASE_ORIGIN="the base's own, the same as the head's"
   else
     [ -d "$(dirname "$base_f")" ] || fail 2 "the base ${base_c:0:8} has no package $SECOND_PKG for the second benchmark"
-    cp "$head_f" "$base_f"
+    SECOND_COPY=1
     SECOND_BASE_ORIGIN="copied from the head ${head_c:0:8}"
   fi
-  for c in "${COMMIT_LIST[@]}"; do
-    [ "$(sha256 "$(src_of "$c")/$SECOND_FILE")" = "$SECOND_SUM" ] \
-      || fail 2 "the second benchmark's file at ${c:0:8} is not the head's ($SECOND_FILE)"
-  done
+fi
+# The benchmark at the head only: a regular file of the head that defines it.
+if [ -n "$HEAD_FILE" ]; then
+  head_c="${COMMIT_LIST[1]}"
+  head_f="$(src_of "$head_c")/$HEAD_FILE"
+  [ -f "$head_f" ] && [ ! -L "$head_f" ] || fail 2 "the head ${head_c:0:8} has no file $HEAD_FILE (the benchmark at the head only)"
+  grep -q -E "^func $HEAD_NAME\(b \*testing\.B\) \{" "$head_f" \
+    || fail 2 "the head's $HEAD_FILE defines no func $HEAD_NAME(b *testing.B)"
+  HEAD_SUM="$(sha256 "$head_f")"
 fi
 
 # --- build -----------------------------------------------------------------------
 
+# Every commit's pkg/cache binary, from its export as it is: no second
+# benchmark's file has been copied yet.
 for c in "${COMMIT_LIST[@]}"; do
   bin="$(bin_of "$c")"
   log="$WORK/build-${c:0:8}.log"
@@ -344,8 +387,13 @@ for c in "${COMMIT_LIST[@]}"; do
   # `go version <binary>` prints the toolchain that built it.
   [[ "$(go version "$bin")" == *": go1.22.6" ]] || fail 2 "${c:0:8}: the binary was not built by go1.22.6"
 done
-# The second benchmark's test binaries, built the same way.
+# The second benchmark's test binaries, built the same way, after the copy.
 if [ -n "$SECOND_FILE" ]; then
+  [ "$SECOND_COPY" = 0 ] || cp "$(src_of "${COMMIT_LIST[1]}")/$SECOND_FILE" "$(src_of "${COMMIT_LIST[0]}")/$SECOND_FILE"
+  for c in "${COMMIT_LIST[@]}"; do
+    [ "$(sha256 "$(src_of "$c")/$SECOND_FILE")" = "$SECOND_SUM" ] \
+      || fail 2 "the second benchmark's file at ${c:0:8} is not the head's ($SECOND_FILE)"
+  done
   for c in "${COMMIT_LIST[@]}"; do
     bin="$(second_bin_of "$c")"
     log="$WORK/build-second-${c:0:8}.log"
@@ -357,6 +405,20 @@ if [ -n "$SECOND_FILE" ]; then
     fi
     [[ "$(go version "$bin")" == *": go1.22.6" ]] || fail 2 "${c:0:8}: the second benchmark's binary was not built by go1.22.6"
   done
+fi
+# The head's test binary for its benchmark at the head only, from its export,
+# to which nothing is copied.
+if [ -n "$HEAD_FILE" ]; then
+  c="${COMMIT_LIST[1]}"
+  bin="$(head_bin_of "$c")"
+  log="$WORK/build-headonly-${c:0:8}.log"
+  echo "building ${c:0:8}'s ./$HEAD_PKG/ for $HEAD_NAME ($(date -u +%H:%M:%SZ))" >&2
+  if ! (cd "$(src_of "$c")" && go test -c -trimpath ${LDFLAGS:+-ldflags=$LDFLAGS} -o "$bin" "./$HEAD_PKG/") \
+      > "$log" 2>&1; then
+    tail -n 30 "$log" >&2
+    fail 1 "the build of ${c:0:8}'s ./$HEAD_PKG/ failed"
+  fi
+  [[ "$(go version "$bin")" == *": go1.22.6" ]] || fail 2 "${c:0:8}: the binary of the benchmark at the head only was not built by go1.22.6"
 fi
 
 # --- identity check --------------------------------------------------------------
@@ -370,6 +432,7 @@ if [ -n "$IDENTITY_CHECK" ]; then
   if [ -n "$SECOND_FILE" ]; then
     for c in "${COMMIT_LIST[@]}"; do checked+=("$(second_bin_of "$c")"); done
   fi
+  [ -z "$HEAD_FILE" ] || checked+=("$(head_bin_of "${COMMIT_LIST[1]}")")
   bash "$IDENTITY_CHECK" --identity-check "${checked[@]}" "$MACHINE_FILE" "$LSCPU_FILE" \
     || fail 2 "the identity check failed (see above)"
 fi
@@ -400,10 +463,15 @@ fi
 if [ "$SMOKE" = 1 ]; then
   SECOND_BENCHTIME=100x
   SECOND_BENCHTIME_TEXT="-test.benchtime 100x (smoke)"
+  HEAD_BENCHTIME=2x
+  HEAD_BENCHTIME_TEXT="-test.benchtime 2x (smoke)"
 else
   SECOND_BENCHTIME=""
   SECOND_BENCHTIME_TEXT="default -test.benchtime (1s)"
+  HEAD_BENCHTIME=""
+  HEAD_BENCHTIME_TEXT="default -test.benchtime (1s)"
 fi
+if [ -n "$SECOND_FILE" ]; then HEAD_AFTER="after the second benchmark's rounds"; else HEAD_AFTER="after the profiles"; fi
 
 # With M1_ROLES, the commits' roles in their order (base, head).
 ROLE_LIST=()
@@ -439,6 +507,11 @@ for i in "${!COMMIT_LIST[@]}"; do
       echo "second benchmark: $SECOND_NAME in $SECOND_FILE, sha256 $SECOND_SUM, $origin"
       echo "second binary: ${c:0:8} ./$SECOND_PKG/ $(go version "$(second_bin_of "$c")" | sed 's/^.*: //'), sha256 $(sha256 "$(second_bin_of "$c")")"
       echo "second rounds: $SECOND_ROUNDS; each: -test.run '^\$' -test.bench '^$SECOND_NAME\$' -test.count 1 -test.cpu 1 -test.benchmem, $SECOND_BENCHTIME_TEXT; order $ORDER_TEXT; after the profiles; into $SECOND_RAW"
+    fi
+    if [ -n "$HEAD_FILE" ] && [ "$role" = head ]; then
+      echo "head benchmark: $HEAD_NAME in $HEAD_FILE, sha256 $HEAD_SUM"
+      echo "head binary: ${c:0:8} ./$HEAD_PKG/ $(go version "$(head_bin_of "$c")" | sed 's/^.*: //'), sha256 $(sha256 "$(head_bin_of "$c")")"
+      echo "head rounds: $HEAD_ROUNDS; each: -test.run '^\$' -test.bench '^$HEAD_NAME\$' -test.count 1 -test.cpu 1, $HEAD_BENCHTIME_TEXT; at the head only, $HEAD_AFTER; into $HEAD_RAW"
     fi
   } > "$d/meta.txt"
   cp "$LSCPU_FILE" "$d/lscpu.txt"
@@ -575,6 +648,36 @@ if [ -n "$SECOND_FILE" ]; then
     echo "second benchmark $SECOND_NAME, round $r of $SECOND_ROUNDS ($(date -u +%H:%M:%SZ))" >&2
     if [ $((r % 2)) = 1 ]; then order=("${COMMIT_LIST[@]}"); else order=("${REVERSED[@]}"); fi
     for c in "${order[@]}"; do second_timing "$c" "$r" "$(c8s "${order[@]}")"; done
+  done
+fi
+
+# --- the benchmark at the head only ---------------------------------------------------
+
+# One run of it, as second_timing, at the head only.
+head_timing() {  # $1: commit, $2: round
+  local c="$1" r="$2" d before after
+  d="$(dir_of "$c")"
+  meta "$c" "head round $r: $(state)"
+  before="$(count_results "$d/$HEAD_RAW")"
+  if ! (cd "$(src_of "$c")/$HEAD_PKG" && "$(head_bin_of "$c")" -test.run '^$' -test.bench "^$HEAD_NAME\$" \
+        -test.count 1 -test.cpu 1 -test.timeout 10m ${HEAD_BENCHTIME:+-test.benchtime "$HEAD_BENCHTIME"}) \
+        >> "$d/$HEAD_RAW" 2>> "$WORK/headonly-stderr.log"; then
+    tail -n 30 "$d/$HEAD_RAW" >&2
+    tail -n 10 "$WORK/headonly-stderr.log" >&2
+    fail 1 "benchmark at the head only, round $r, ${c:0:8}: the benchmark failed"
+  fi
+  after="$(count_results "$d/$HEAD_RAW")"
+  [ $((after - before)) -gt 0 ] || fail 1 "benchmark at the head only, round $r, ${c:0:8}: no result"
+  [ -n "$HEAD_PER_RUN" ] || HEAD_PER_RUN=$((after - before))
+  [ $((after - before)) = "$HEAD_PER_RUN" ] \
+    || fail 1 "benchmark at the head only, round $r, ${c:0:8}: expected $HEAD_PER_RUN results, got $((after - before))"
+}
+
+if [ -n "$HEAD_FILE" ]; then
+  HEAD_PER_RUN=""
+  for r in $(seq 1 "$HEAD_ROUNDS"); do
+    echo "benchmark at the head only $HEAD_NAME, round $r of $HEAD_ROUNDS ($(date -u +%H:%M:%SZ))" >&2
+    head_timing "${COMMIT_LIST[1]}" "$r"
   done
 fi
 

@@ -43,7 +43,10 @@
 #   STATUS repeats the pull request's name, base and head. A pull request's
 #   BUNDLE may also say "second benchmark: <file> <name>" (docs/design.md
 #   5.23, P3-B (b)): the M1 runner then runs that benchmark of the head's
-#   file too, at both commits (M1_SECOND_BENCH_FILE, M1_SECOND_BENCH).
+#   file too, at both commits (M1_SECOND_BENCH_FILE, M1_SECOND_BENCH). It may
+#   also say "head benchmark: <file> <name>" (docs/design.md 5.24, P4-E):
+#   the M1 runner then runs that benchmark at the head only
+#   (M1_HEAD_BENCH_FILE, M1_HEAD_BENCH).
 # - On exit, success or not, it scans every result file for this machine's
 #   identity strings (user, home, host, instance, project, IPs), after
 #   masking this run's own paths and names in a copy (mask_own_text), writes
@@ -141,6 +144,8 @@ PR_HEAD_URL=""   # its "head url:", the repository the head is fetched from
 PR_HEAD_REF=""   # its optional "head ref:", the ref there that points at the head
 PR_SECOND_FILE=""  # its optional "second benchmark:": the benchmark's file in the head
 PR_SECOND_NAME=""  # and its name
+PR_HEAD_BENCH_FILE=""  # its optional "head benchmark:": the file of a benchmark at the head only
+PR_HEAD_BENCH_NAME=""  # and its name
 
 # The identity strings: kind, how to match it ("word" or "fixed"), value.
 ID_KIND=()
@@ -277,15 +282,18 @@ verify_bundle() {
 
 # check_pull_request <BUNDLE file>: reads a pull-request bundle's four lines
 # and its optional "head ref:" into PR_NAME, PR_BASE, PR_HEAD, PR_HEAD_URL and
-# PR_HEAD_REF, and stops (exit 2) on lines that bench/make-scrape-bundle.sh
-# would not write. A bundle without any of them leaves the five empty. The
-# rules are the maker's and the importer's: the run directories are
-# m1-<commit[:8]>, so base and head must differ in their first 8 characters;
+# PR_HEAD_REF (and its optional "second benchmark:" and "head benchmark:"
+# into PR_SECOND_* and PR_HEAD_BENCH_*), and stops (exit 2) on lines that
+# bench/make-scrape-bundle.sh would not write. A bundle without any of them
+# leaves them empty. The rules are the maker's and the importer's: the run
+# directories are m1-<commit[:8]>, so base and head must differ in their
+# first 8 characters;
 # the URL is a plain https GitHub repository, so it carries no credentials,
 # query or path of its own; the ref is a plain refs/ name, as git takes it.
 check_pull_request() {
   local LC_ALL=C
   local f="$1" k n present=0 name base head url ref="" has_ref has_second second="" second_file="" second_name=""
+  local has_headb headb="" headb_file="" headb_name=""
   local url_re='^https://github\.com/[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+$' ref_re='^refs/[A-Za-z0-9._/-]+$'
   local second_re='^(([A-Za-z0-9][A-Za-z0-9_.-]*/)+[A-Za-z0-9][A-Za-z0-9_.-]*_test\.go) (Benchmark[A-Za-z0-9_]+)$'
   for k in "pull request" base head "head url"; do
@@ -297,9 +305,12 @@ check_pull_request() {
   [ "$has_ref" -le 1 ] || stop 2 "BUNDLE has $has_ref 'head ref:' lines"
   has_second="$(grep -c "^second benchmark:" "$f" || true)"
   [ "$has_second" -le 1 ] || stop 2 "BUNDLE has $has_second 'second benchmark:' lines"
+  has_headb="$(grep -c "^head benchmark:" "$f" || true)"
+  [ "$has_headb" -le 1 ] || stop 2 "BUNDLE has $has_headb 'head benchmark:' lines"
   if [ "$present" = 0 ]; then
     [ "$has_ref" = 0 ] || stop 2 "BUNDLE has a 'head ref:' line but no pull request"
     [ "$has_second" = 0 ] || stop 2 "BUNDLE has a 'second benchmark:' line but no pull request"
+    [ "$has_headb" = 0 ] || stop 2 "BUNDLE has a 'head benchmark:' line but no pull request"
     return 0
   fi
   [ "$present" = 4 ] || stop 2 "BUNDLE has $present of the 4 pull-request lines (pull request, base, head, head url); a pull-request bundle needs all four"
@@ -335,11 +346,21 @@ check_pull_request() {
     fi
     second_file="${BASH_REMATCH[1]}" second_name="${BASH_REMATCH[3]}"
   fi
+  # The benchmark at the head only: the same form, another name.
+  if [ "$has_headb" = 1 ]; then
+    headb="$(file_value "head benchmark" "$f")"
+    if ! [[ "$headb" =~ $second_re ]] || [[ "$headb" == *..* || "$headb" == *//* ]]; then
+      stop 2 "BUNDLE's head benchmark is not '<path>/<name>_test.go Benchmark<name>'"
+    fi
+    headb_file="${BASH_REMATCH[1]}" headb_name="${BASH_REMATCH[3]}"
+    [ "$headb_name" != "$second_name" ] || stop 2 "BUNDLE's head benchmark has the second benchmark's name"
+  fi
   [ "$(file_value measurements "$f")" = m1 ] || stop 2 "a pull-request bundle must say 'measurements: m1'"
   [ "$(file_value payload "$f")" = none ] || stop 2 "a pull-request bundle must say 'payload: none' (M1 on upstream's sample)"
   # Set only now, so that STATUS never repeats lines that were refused.
   PR_NAME="$name" PR_BASE="$base" PR_HEAD="$head" PR_HEAD_URL="$url" PR_HEAD_REF="$ref"
   PR_SECOND_FILE="$second_file" PR_SECOND_NAME="$second_name"
+  PR_HEAD_BENCH_FILE="$headb_file" PR_HEAD_BENCH_NAME="$headb_name"
 }
 
 # head_source: where a pull request's head came from, as its meta.txt
@@ -983,6 +1004,7 @@ check_bundle() {
   check_pull_request "$B/BUNDLE"
   [ -z "$PR_NAME" ] || echo "pull request $PR_NAME: base $PR_BASE, head $PR_HEAD"
   [ -z "$PR_SECOND_NAME" ] || echo "second benchmark: $PR_SECOND_NAME in the head's $PR_SECOND_FILE, at both commits"
+  [ -z "$PR_HEAD_BENCH_NAME" ] || echo "head benchmark: $PR_HEAD_BENCH_NAME in the head's $PR_HEAD_BENCH_FILE, at the head only"
   # A single measurement is one step. A session lists its steps in BUNDLE.
   if [ "$M" = session ]; then
     M2_ENCODING="$(file_value "m2 encoding" "$B/BUNDLE")"
@@ -1256,9 +1278,9 @@ run_runner() {
     m3) runner="$B/bench/scrape/run-route-loop.sh" ;;
   esac
   # M3 takes no payload: it serves upstream's sample from its export. Nor a
-  # second benchmark, which is the M1 runner's.
+  # second benchmark or one at the head only, which are the M1 runner's.
   if [ "$m" = m3 ]; then
-    unset M1_SECOND_BENCH_FILE M1_SECOND_BENCH
+    unset M1_SECOND_BENCH_FILE M1_SECOND_BENCH M1_HEAD_BENCH_FILE M1_HEAD_BENCH
     AIBRIX="$RF/aibrix.git" COMMITS="$commits" OUT_PARENT="$STAGE" WORK="$work" \
       HARNESS_COMMIT="$HARNESS_COMMIT" \
       MACHINE_FILE="$STAGE/machine.txt" LSCPU_FILE="$STAGE/lscpu.txt" RF_COMMON="$B/bench/vm/common.sh" \
@@ -1287,6 +1309,12 @@ run_runner() {
       export M1_SECOND_BENCH_FILE="$PR_SECOND_FILE" M1_SECOND_BENCH="$PR_SECOND_NAME"
     else
       unset M1_SECOND_BENCH_FILE M1_SECOND_BENCH
+    fi
+    # The benchmark at the head only, likewise.
+    if [ "$m" = m1 ] && [ -n "$PR_NAME" ] && [ -n "$PR_HEAD_BENCH_NAME" ]; then
+      export M1_HEAD_BENCH_FILE="$PR_HEAD_BENCH_FILE" M1_HEAD_BENCH="$PR_HEAD_BENCH_NAME"
+    else
+      unset M1_HEAD_BENCH_FILE M1_HEAD_BENCH
     fi
     # WORK does not exist yet: the runner creates it (the M1 runner insists on
     # a new directory). The identity strings are not passed: the runner calls

@@ -31,9 +31,16 @@
 #   BUNDLE then says "second benchmark: <file> <benchmark>" after the other
 #   pull-request lines. The maker checks, read-only, that the head has the
 #   file as a regular file that defines the benchmark, that the base has no
-#   file at that path or the same one, that the base has its directory, and
-#   that it is not in the package of upstream's benchmark file. Without it a
-#   pull-request bundle is what it was.
+#   file at that path or the same one, and that the base has its directory.
+#   The file may be in the package of upstream's benchmark file: the runner
+#   builds that benchmark's binaries before it copies the file into the base.
+#   With --head-bench <file> <benchmark> (docs/design.md 5.24, P4-E), after
+#   --second-bench when both are given, the machine also runs that benchmark
+#   of the head's file at the head only: BUNDLE then says "head benchmark:
+#   <file> <benchmark>" last. The maker checks, read-only, that the head has
+#   the file as a regular file that defines the benchmark, and that its name
+#   is not the second benchmark's. Without them a pull-request bundle is what
+#   it was.
 # - A session bundle holds several measurement steps, which the machine runs
 #   one after another in one start (bench/vm/bootstrap.sh session). Its steps,
 #   in order (the default; --steps picks some of them):
@@ -56,7 +63,8 @@
 #     (it must be tracked and unchanged too, but is not in the bundle);
 #     for a pull request also "pull request: <name>", "base: <hash>",
 #     "head: <hash>", "head url: <url>" and, if given, "head ref: <ref>" and
-#     "second benchmark: <file> <benchmark>", in this order;
+#     "second benchmark: <file> <benchmark>" and "head benchmark: <file>
+#     <benchmark>", in this order;
 #   - SHA256SUMS: the checksum of each file as committed, which the machine
 #     checks before it runs anything and the import checks against git.
 # - Checks the archive: exactly the expected members, and none of the
@@ -70,12 +78,15 @@
 #                                    [--steps "m1-payload m2-sample m2-payload"]
 #        bench/make-scrape-bundle.sh pr <name> <base> <head> <head url> [<head ref>]
 #                                    [--second-bench <file> <benchmark>]
+#                                    [--head-bench <file> <benchmark>]
 #          name: pr<number>; base, head: full lowercase hashes;
 #          head url: https://github.com/<owner>/<repository>[.git], and
 #          upstream exactly as https://github.com/vllm-project/aibrix.git;
 #          head ref: refs/..., which must point at the head;
 #          --second-bench, last: a _test.go file's repository path in the
-#          head and a benchmark's name in it, Benchmark<name>
+#          head and a benchmark's name in it, Benchmark<name>;
+#          --head-bench, last, after --second-bench if both: the same, for a
+#          benchmark at the head only, with another name
 # Env:   OUT (runs/rf-scrape-bundle.tar.gz, runs/rf-scrape-bundle-session.tar.gz
 #        for a session, runs/rf-scrape-bundle-<name>.tar.gz for a pull request;
 #        runs/ is git-ignored)
@@ -109,7 +120,7 @@ usage() {
   echo "usage: bench/make-scrape-bundle.sh m1|m2 [payload path]" >&2
   echo "       bench/make-scrape-bundle.sh m3" >&2
   echo "       bench/make-scrape-bundle.sh session <payload path> [--m2-encoding plain] [--steps \"$DEFAULT_STEPS\"]" >&2
-  echo "       bench/make-scrape-bundle.sh pr <name> <base> <head> <head url> [<head ref>] [--second-bench <file> <benchmark>]" >&2
+  echo "       bench/make-scrape-bundle.sh pr <name> <base> <head> <head url> [<head ref>] [--second-bench <file> <benchmark>] [--head-bench <file> <benchmark>]" >&2
   exit 2
 }
 
@@ -185,6 +196,20 @@ check_second() {
   [[ "$SECOND_NAME" =~ $name_re ]] || { echo "the second benchmark's name must be Benchmark<name>" >&2; exit 2; }
 }
 
+# The arguments of the benchmark at the head only, of the same forms as the
+# second benchmark's, and with another name: the two raw files are
+# raw-<name>.txt in the head's run directory.
+check_head_bench() {
+  local LC_ALL=C
+  local file_re='^([A-Za-z0-9][A-Za-z0-9_.-]*/)+[A-Za-z0-9][A-Za-z0-9_.-]*_test\.go$' name_re='^Benchmark[A-Za-z0-9_]+$'
+  if ! [[ "$HB_FILE" =~ $file_re ]] || [[ "$HB_FILE" == *..* || "$HB_FILE" == *//* ]]; then
+    echo "the head benchmark's file must be the repository path of a _test.go file in a package directory, each part beginning with a letter or a digit, for example pkg/metrics/x_test.go" >&2
+    exit 2
+  fi
+  [[ "$HB_NAME" =~ $name_re ]] || { echo "the head benchmark's name must be Benchmark<name>" >&2; exit 2; }
+  [ "$HB_NAME" != "$SECOND_NAME" ] || { echo "the head benchmark's name is the second benchmark's: their raw files would be the same" >&2; exit 2; }
+}
+
 # The sha256 of standard input, as hex (sha256sum on Linux and recent macOS,
 # shasum elsewhere).
 sha256_stdin() {
@@ -214,6 +239,9 @@ PR_HAS_REF=0
 SECOND_FILE=""
 SECOND_NAME=""
 SECOND_GIVEN=0
+HB_FILE=""
+HB_NAME=""
+HB_GIVEN=0
 STEP_NAMES="$DEFAULT_STEPS"
 case "$M" in
   m1 | m2)
@@ -239,7 +267,12 @@ case "$M" in
   pr)
     # M1 on upstream's sample at two given commits: no payload. The ref is
     # optional; an empty one is refused, not taken as absent. A second
-    # benchmark, if any, comes last.
+    # benchmark, if any, comes last, but for a benchmark at the head only,
+    # which comes after it.
+    if [ "$#" -ge 3 ] && [ "${*: -3:1}" = --head-bench ]; then
+      HB_FILE="${*: -2:1}" HB_NAME="${*: -1:1}" HB_GIVEN=1
+      set -- "${@:1:$(($# - 3))}"
+    fi
     if [ "$#" -ge 3 ] && [ "${*: -3:1}" = --second-bench ]; then
       SECOND_FILE="${*: -2:1}" SECOND_NAME="${*: -1:1}" SECOND_GIVEN=1
       set -- "${@:1:$(($# - 3))}"
@@ -255,6 +288,7 @@ case "$M" in
     check_pr
     # Given, even empty, it is checked: an empty one is refused, not taken as absent.
     [ "$SECOND_GIVEN" = 0 ] || check_second
+    [ "$HB_GIVEN" = 0 ] || check_head_bench
     M=m1
     ;;
   *) usage ;;
@@ -431,14 +465,8 @@ if [ -n "$PR_NAME" ]; then
     done
   done
   # The second benchmark: a regular file of the head that defines it; at the
-  # base no file at that path or the same one, and its directory; not in the
-  # package of upstream's benchmark file, whose binary the runner's copy into
-  # the base would change.
+  # base no file at that path or the same one, and its directory.
   if [ -n "$SECOND_FILE" ]; then
-    if [ "$(dirname "$SECOND_FILE")" = "$(dirname "$BENCH_PATH")" ]; then
-      echo "the second benchmark's file is in $(dirname "$BENCH_PATH"), the package of upstream's benchmark file: the runner's copy into the base would change that benchmark's binary" >&2
-      exit 2
-    fi
     mode="$(git -C "$AIBRIX_REPO" ls-tree "$PR_HEAD" -- "$SECOND_FILE" 2> /dev/null | cut -d' ' -f1)"
     if [ "$mode" != 100644 ] && [ "$mode" != 100755 ]; then
       echo "the head ${PR_HEAD:0:8} has no regular file $SECOND_FILE (the second benchmark)" >&2
@@ -462,6 +490,20 @@ if [ -n "$PR_NAME" ]; then
       echo "the base ${PR_BASE:0:8} has no directory $(dirname "$SECOND_FILE") for the second benchmark" >&2
       exit 2
     fi
+  fi
+  # The benchmark at the head only: a regular file of the head that defines it.
+  if [ -n "$HB_FILE" ]; then
+    mode="$(git -C "$AIBRIX_REPO" ls-tree "$PR_HEAD" -- "$HB_FILE" 2> /dev/null | cut -d' ' -f1)"
+    if [ "$mode" != 100644 ] && [ "$mode" != 100755 ]; then
+      echo "the head ${PR_HEAD:0:8} has no regular file $HB_FILE (the benchmark at the head only)" >&2
+      exit 2
+    fi
+    if ! git -C "$AIBRIX_REPO" cat-file blob "$PR_HEAD:$HB_FILE" \
+      | LC_ALL=C grep -E "^func $HB_NAME\(b \*testing\.B\) \{" > /dev/null; then
+      echo "the head's $HB_FILE defines no func $HB_NAME(b *testing.B)" >&2
+      exit 2
+    fi
+    HB_SUM="$(git -C "$AIBRIX_REPO" cat-file blob "$PR_HEAD:$HB_FILE" | sha256_stdin)"
   fi
 fi
 
@@ -495,6 +537,8 @@ head url: $PR_HEAD_URL
   [ "$PR_HAS_REF" = 0 ] || BUNDLE="${BUNDLE}head ref: $PR_HEAD_REF
 "
   [ -z "$SECOND_FILE" ] || BUNDLE="${BUNDLE}second benchmark: $SECOND_FILE $SECOND_NAME
+"
+  [ -z "$HB_FILE" ] || BUNDLE="${BUNDLE}head benchmark: $HB_FILE $HB_NAME
 "
 fi
 
@@ -570,6 +614,10 @@ if [ -n "$PR_NAME" ]; then
   if [ -n "$SECOND_FILE" ]; then
     echo "second benchmark: $SECOND_NAME in the head's $SECOND_FILE, at both commits, into raw-$SECOND_NAME.txt"
     echo "  in each run directory (sha256 $SECOND_SUM)"
+  fi
+  if [ -n "$HB_FILE" ]; then
+    echo "head benchmark: $HB_NAME in the head's $HB_FILE, at the head only, into raw-$HB_NAME.txt"
+    echo "  in m1-${PR_HEAD:0:8} (sha256 $HB_SUM)"
   fi
   echo
   echo "Before the run: the base is an upstream commit (the machine fetches it"

@@ -349,7 +349,7 @@ def test_accepts_other_good_names(repo, tmp_path, env, name):
 # ------------------------------------------------------- the fork clone
 
 
-@pytest.mark.parametrize("case", ["no file", "no func", "base other", "cache", "no dir"])
+@pytest.mark.parametrize("case", ["no file", "no func", "base other", "no dir"])
 def test_refuses_in_the_fork_clone(repo, rich, case):
     _, base, head = rich
     file, name, message = {
@@ -359,9 +359,6 @@ def test_refuses_in_the_fork_clone(repo, rich, case):
         "base other": (OTHER, "BenchmarkOther",
                        f"the base {base[:8]} has another {OTHER} than the head: the runner would stop, "
                        "since both commits must run the same benchmark"),
-        "cache": (CACHE, NAME,
-                  "the second benchmark's file is in pkg/cache, the package of upstream's benchmark file: "
-                  "the runner's copy into the base would change that benchmark's binary"),
         "no dir": (NEWPKG, NAME, f"the base {base[:8]} has no directory pkg/newpkg for the second benchmark"),
     }[case]
     res = make2(repo, rich, file=file, name=name)
@@ -483,14 +480,13 @@ def test_refuses_a_base_without_the_directory(repo, tmp_path, env, case):
     assert no_bundle(repo)
 
 
-def test_refuses_upstreams_benchmark_package_even_when_the_file_is_good(repo, tmp_path, env):
-    # The base has no such file and has the directory: only the package rule
-    # refuses it.
+def test_accepts_upstreams_benchmark_package(repo, tmp_path, env):
+    # The runner builds upstream's benchmark's binaries before it copies the
+    # file into the base, so pkg/cache is a package like any other.
     fk = second_fork(tmp_path, env, head_files={CACHE: TEXT})
     res = make2(repo, fk, file=CACHE)
-    assert res.returncode == 2
-    assert "the second benchmark's file is in pkg/cache, the package of upstream's benchmark file" in res.stderr
-    assert no_bundle(repo)
+    assert res.returncode == 0, res.stderr
+    assert bundle_text(repo).endswith(f"second benchmark: {CACHE} {NAME}\n")
 
 
 @pytest.mark.parametrize("file", ["pkg/metrics/./labels_bench_test.go", "pkg/cache/./y_test.go",
@@ -545,7 +541,7 @@ def test_reads_the_fork_clone_with_cat_file_ls_tree_and_show_only(repo, tmp_path
 # ------------------------------------------------------- remaking a bundle
 
 
-@pytest.mark.parametrize("case", ["form", "name", "no file", "no func", "base other", "cache", "no dir"])
+@pytest.mark.parametrize("case", ["form", "name", "no file", "no func", "base other", "no dir"])
 @pytest.mark.parametrize("out", [None, "runs/mine.tar.gz"])
 def test_a_refused_remake_with_the_option_leaves_no_older_bundle(repo, rich, case, out):
     extra = {"OUT": out} if out else {}
@@ -555,8 +551,7 @@ def test_a_refused_remake_with_the_option_leaves_no_older_bundle(repo, rich, cas
     assert path.exists()
     file, name = {
         "form": ("pkg/x.go", NAME), "name": (SECOND, "TestX"), "no file": ("pkg/metrics/missing_test.go", NAME),
-        "no func": (SECOND, "BenchmarkNone"), "base other": (OTHER, "BenchmarkOther"), "cache": (CACHE, NAME),
-        "no dir": (NEWPKG, NAME),
+        "no func": (SECOND, "BenchmarkNone"), "base other": (OTHER, "BenchmarkOther"), "no dir": (NEWPKG, NAME),
     }[case]
     res = make2(repo, rich, file=file, name=name, **extra)
     assert res.returncode == 2

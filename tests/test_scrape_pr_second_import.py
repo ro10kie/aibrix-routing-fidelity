@@ -373,18 +373,11 @@ def test_read_pull_request_accepts_the_makers_form(value):
     assert (pr["second_file"], pr["second_name"]) == tuple(value.split(" "))
 
 
-def test_read_pull_request_refuses_a_second_benchmark_in_upstreams_benchmark_package():
-    # The maker and the runner refuse it: its copy into the base would change
-    # the first benchmark's binary.
-    with pytest.raises(si.Stop, match="second benchmark in pkg/cache") as e:
-        si.read_pull_request({**_PR_BUNDLE, "second benchmark": [f"pkg/cache/x_test.go {SECOND}"]}, _PR_STATUS)
-    assert e.value.code == 2
-
-
-def test_the_first_benchmarks_package_is_the_runners():
-    runner = (ROOT / "bench" / "run-scrape-bench.sh").read_text()
-    bench_file = re.search(r"^BENCH_FILE=(\S+)$", runner, re.M).group(1)
-    assert str(Path(bench_file).parent) == si.FIRST_BENCH_PACKAGE
+def test_read_pull_request_accepts_a_second_benchmark_in_upstreams_benchmark_package():
+    # The runner builds the first benchmark's binaries before it copies the
+    # file into the base, so pkg/cache is a package like any other.
+    pr = si.read_pull_request({**_PR_BUNDLE, "second benchmark": [f"pkg/cache/x_test.go {SECOND}"]}, _PR_STATUS)
+    assert (pr["second_file"], pr["second_name"]) == ("pkg/cache/x_test.go", SECOND)
 
 
 @pytest.mark.parametrize("key", ["second benchmark", "second binary", "second rounds", "second round 1"])
