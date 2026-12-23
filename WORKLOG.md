@@ -4,6 +4,35 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-22 — #3818, fourth change: the reading, and what is chosen
+
+Change 4 of #3818 is the parse of families whose text has not changed since the pod's last scrape. Its options are in `docs/design.md`, section 5.24. P4-A to P4-E are chosen, each as (a); P4-F is open. Nothing is built.
+
+**Read** on 2026-12-22 and 2026-12-23 (UTC): upstream at main `52f2f668`, one commit after #3973's merge, which is also where the fork's main is; `prometheus/common` v0.55.0 in the module cache. The files of `pkg/metrics` on the parse's path are the same at `e40889ef`, the commit of the last measurement, and at main, so that profile is one of today's code (`results/scrape/pr31/m1-e40889ef/`).
+
+**What the profile and the capture show.**
+
+- `parseFamilies` holds 77.20 % of the worker's CPU samples and 78.33 % of its bytes; the library's parser alone 68.27 % and 75.24 %, the line filter 8.25 % and 1.33 %. At `20865462`, when the issue was written, `parseFamilies` was 66.0 % and 61.8 %.
+- On the one engine that was captured (`results/scrape/m4-20865462-2/table.md`), every family is unchanged between two scrapes while it is idle. With one request in flight, 84.5 % of the read bytes lie in unchanged families, and the whole response is unchanged in at most 29.2 % of the pairs, because two token families change in all the others. A count on the committed sha256 values, outside the harness, finds exactly those 350 of 1,199 pairs.
+- A busy GPU engine was not captured.
+
+**What the code allows.**
+
+- The line filter of #3455 already blanks the lines of a family the gateway does not read and keeps the newlines, so that an error names the response's line. An unchanged family can be blanked the same way. By the parser's rule for a line's family (`expfmt/text_parse.go:682` to `:718`), taking every line of a family away leaves the other lines in their families.
+- After the parse, only the two merges assign into parsed objects, and only to a family's list of series or to series they made themselves (`pkg/metrics/engine_series.go:46`, `:87` to `:90`; `pkg/metrics/sglang_series.go:97`). So kept series can be shared if each scrape gets family objects of its own.
+- The SGLang merge takes the weights of one family from the per-rank series of another (`sglang_series.go:30`, `:31`, `:64` to `:71`). A parse kept after the merges would lose them, so it is kept as parsed.
+- One scrape of a pod runs at a time, and a pod update replaces the cache's `Pod` object (`pkg/cache/cache_metrics.go:368`; `pkg/cache/informers.go:238`, `:265`).
+
+**Chosen.** The lines of each read family are compared byte for byte with those of the pod's last parsed scrape, and an equal family's parse is used again. The last scrape is kept on the cache's `Pod` object. Its series are shared and only read. Only the worker's scrape of an ordinary pod changes; the ModelClaim path does not, and there is no environment variable. The evidence is upstream's benchmark before and after, which shows the best case because its server returns one body; a second benchmark whose body changes in three patterns, the last of them every family; the memory a kept scrape takes; the measurement on a rented machine; and the cluster comparison of section 5.20.
+
+**What it costs that the first three did not.** A pod's read lines and their parse stay in memory between scrapes. The parser allocates about 360 KiB for a scrape of the sample; how much of that a kept parse holds is not measured. The shipped gateway has 1 GiB.
+
+**Found while reading.** Upstream's tests of the first two changes still hold copies of the code those changes replaced (`pkg/metrics/histogram_export_test.go:46`, `pkg/metrics/engine_series_test.go:38`, `:82`), and a comment there says they go with the last pull request of #3818 (`engine_series_test.go:36`, `:37`). That was agreed on #3828. Whether they leave in this pull request or in one after it is P4-F.
+
+**Upstream.** `CONTRIBUTING.md`, `AGENTS.md`, `CLAUDE.md` and the files under `.github/` are unchanged since `f4472fdc`. Twelve searches found no other work on the reuse of a parse. #3473, a draft that has not moved since 2026-11-17, changes `engine_fetcher.go`.
+
+**Next.** The choice of P4-F; then the change, its tests and its second benchmark on an export of `52f2f668`.
+
 ## 2026-12-22 — #3973 merged
 
 Read on 2026-12-23, from 02:51Z to 02:55Z, through `gh api`.
