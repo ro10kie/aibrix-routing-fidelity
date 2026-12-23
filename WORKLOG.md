@@ -4,6 +4,15 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-23 — #3818, fourth change: two choices after the build
+
+Both are in `docs/design.md`, section 5.24, under "As built".
+
+- **A deleted pod's kept scrape stays as built.** It goes when the store drops the pod's object, a minute or more after the delete. Dropping it at the delete would take one more exported method, a second call in the worker for a scrape in flight, and a test that cannot see a kept scrape from `pkg/cache`, to free about 0.1 MB for a deleted pod a minute earlier. The pull request's text will say how long a kept scrape lives.
+- **The test in `pkg/cache` loses its comparison of allocations.** The review of #3973 wanted such comparisons in benchmarks, and section 5.23, R3-C (a), took them out of that pull request's tests. A bound of one half would also fail, with the cache at work, if the parse became much cheaper. The test keeps what a scrape stores on the pod: the records again for an unchanged body, and the new value for a family that changed. The two deliberate bugs that change only the work, the worker passing no cache and an unchanged family parsed again, are then shown by the benchmarks alone.
+
+**Next.** That test file and the patch made again; the review line by line.
+
 ## 2026-12-23 — #3818, fourth change: the measuring scripts take its three benchmarks
 
 `aadc663`. One run on a rented machine can now measure what section 5.24, P4-E, asks for: upstream's benchmark, the benchmark with a changing body, and the memory of a kept scrape.
