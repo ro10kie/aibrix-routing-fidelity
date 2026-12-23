@@ -3301,7 +3301,7 @@ Recommendation: (a). Chosen on 2026-12-22: (a). The reviewer names the condition
 
 ### 5.24 The fourth pull request for #3818: the parse of unchanged families
 
-Status: **chosen on 2026-12-22: P4-A (a), P4-B (a), P4-C (a), P4-D (a) and P4-E (a). Chosen on 2026-12-23: P4-F (b), the reference copies in the tests of the first two changes leave in a pull request after this one. The change, its tests and its two benchmarks are built on an export of `09b0f620` and checked there ("As built" below). Two choices followed the build, on 2026-12-23: a deleted pod's kept scrape stays as built, and the test in `pkg/cache` loses its comparison of allocations; that test file is made again, and the patch is `8ec704ca…` now ("Made again" below). The measuring scripts are built (`aadc663`). The change is one commit in the fork, `457177cf`, on `09b0f620`, pushed to the fork on 2026-12-23. It is not measured.** Change 4 of the four agreed on vllm-project/aibrix#3818, the last, prepared by the steps of section 5.19. This section holds its options, what its tests compare, and the particulars of its base and branch.
+Status: **chosen on 2026-12-22: P4-A (a), P4-B (a), P4-C (a), P4-D (a) and P4-E (a). Chosen on 2026-12-23: P4-F (b), the reference copies in the tests of the first two changes leave in a pull request after this one. The change, its tests and its two benchmarks are built on an export of `09b0f620` and checked there ("As built" below). Two choices followed the build, on 2026-12-23: a deleted pod's kept scrape stays as built, and the test in `pkg/cache` loses its comparison of allocations; that test file is made again, and the patch is `8ec704ca…` now ("Made again" below). The measuring scripts are built (`aadc663`). The change is one commit in the fork, `457177cf`, on `09b0f620`, pushed to the fork on 2026-12-23. The measurement ran on 2026-12-23 and its result is placed (`results/scrape/pr4/`, under P4-E below): a scrape takes 65 % less time when nothing changes and 4.7 % more when every family changes, which is discussed before a pull request. The cluster comparison has not run.** Change 4 of the four agreed on vllm-project/aibrix#3818, the last, prepared by the steps of section 5.19. This section holds its options, what its tests compare, and the particulars of its base and branch.
 
 **What was read first.** On 2026-12-22 and 2026-12-23 (UTC), by reading only: upstream through `gh api` and the fork's clone at main `52f2f668`, one commit after #3973's merge `46008965`; `prometheus/common` v0.55.0, the version of `go.mod` (`:31`), in the module cache. Line numbers of AIBrix are those of `52f2f668`.
 
@@ -3420,6 +3420,22 @@ Recommendation: (a); (b) if the review asks for it. Chosen on 2026-12-22: (a).
 - Without the option, and with a second benchmark outside `pkg/cache` or none, a bundle, a run and a table are what they were: the six placed pull-request tables regenerate byte for byte, and the bundles of `pr3` and `pr31` made by the old and by the new maker hold the same members.
 - That the base's first binary is the same file with and without a second benchmark in its package was shown on Linux, outside the runner: two builds, one sha256. On macOS every build's file differs, because of the linker, so the laptop's smoke cannot show it; a test with a stand-in for `go` holds the order of the builds.
 - A smoke on the laptop ran the whole way with both options: bundle, runner, import, table. Its figures are not results. At one CPU, with 100 scrapes a round, `unchanged` took 59.1 % less time at the head, `generating` 52.8 % less, `request_end` 9.7 % less, and `all` 4.3 % more, with 10.1 % more bytes. A kept scrape held 104 KB of heap.
+
+*Result* (`results/scrape/pr4/`; the run of 2026-12-23, 16:37Z to 16:48Z, on a new machine of the type of section 5.17's numbers). Base `09b0f620` against head `457177cf`, n = 10 each, every p = 0.000.
+
+- Part 1, `BenchmarkPodMetricsScrape` at `GOMAXPROCS` 1, 2 and 4 (`m1-compare.txt`): time −64.80 %, −59.91 % and −59.16 % (1,704.3 µs to 600.0 µs at 1); bytes −70.77 %, −70.84 % and −70.88 %; allocations −80.58 %, −80.59 % and −80.59 % (12,294 to 2,387 at 1). Its body never changes, so this is the best case.
+- Part 2, `BenchmarkPodMetricsScrapeChanging` at one CPU (`m1-compare-BenchmarkPodMetricsScrapeChanging.txt`, `m1-table.md`):
+
+  | Pattern | Read bytes that change | Time, base | Time, head | Time | Bytes | Allocations |
+  |---|---:|---:|---:|---:|---:|---:|
+  | `unchanged` | 0 % | 1,699.8 µs | 594.8 µs | −65.01 % | −70.77 % | −80.58 % |
+  | `generating` | 13.02 % | 1,696.0 µs | 760.9 µs | −55.13 % | −60.40 % | −69.97 % |
+  | `request_end` | 83.12 % | 1,699.5 µs | 1,573.8 µs | −7.40 % | −2.71 % | −11.94 % |
+  | `all` | 100 % | 1,701.3 µs | 1,780.5 µs | +4.66 % | +9.97 % | +0.70 % |
+
+- Part 3, `BenchmarkScrapeCacheMemory` at the head (`m1-table.md`, third part): a kept scrape of the sample holds 104,201.5 bytes of heap objects by the median of the 10 results (104,194 to 104,214), and 221,402.5 bytes of heap spans (216,487 to 232,216). The estimate was less than 360 KiB.
+- In the profiles of part 1, `parseFamilies` holds 34.80 % of the worker's CPU samples at the head, where it holds 76.10 % at the base (6,449 and 7,442 samples). The library's parser is 5.66 % where it was 67.78 %. The filter's pass over the lines is 24.02 % where it was 7.86 %: with nothing to parse it is most of what is left of the parse.
+- *The worst case is slower.* With every read family changed in every scrape, a scrape takes 79 µs more at the head, and every round of the head is above every round of the base. It allocates 49.6 KB more, about the read lines it keeps and what it notes about them, in 86.5 allocations more. No engine was seen in that state: the capture's busiest scrapes changed 15 of its families, which is `request_end`, and 11 of the sample's 26 read families did not change in it at all.
 
 *Before the pull request.* If the worst-case pattern is slower at the head than at the base by more than the runs' spread, or a pod's kept scrape is far above the estimate, the numbers are discussed before a pull request is opened.
 
