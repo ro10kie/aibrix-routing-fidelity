@@ -4,6 +4,28 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-24 — #3993, first review round: the cluster comparison at the round's head passed
+
+The last measurement of the round (R4-I), by the protocol of section 5.20: the gateway built from the base `09b0f620` and the one built from the round's head `e87ba821`, one after the other on the same engines. The result is `results/gateway-export/pr41/` (`b98466b`).
+
+**The run**, on 2026-12-24 from 18:54Z to 18:56Z, in one session (`runs/gwexport-7`), with no repeat and every command at exit 0. The harness was at `cc2d0c6`. The node had been started at 18:52Z and was stopped at 18:56Z.
+
+1. The engines were recreated as `cluster/vllm/vllm.yaml` has them: two new pods, restart count 0.
+2. S0 under the base's image, then under the head's: 235 histogram lines for each engine pod and no percentile line, both times.
+3. 20 requests with `random`, all 200, 11 served by one engine and 9 by the other. The engines' histogram lines stayed unchanged for 10 s after 10.5 s.
+4. S1 under the head's image, then under the base's: 241 histogram lines and 36 percentile lines for each engine pod, both times. The head's gateway pod was the one of S0, so its kept scrapes had gone through the requests.
+5. The gateway was set back to the pinned commit's image, and the node was stopped.
+
+**The result.** Both states are valid and neither has a difference. The two reductions of S0 are byte-identical: 470 lines in 11 families, every value 0. So are the two of S1: 554 lines in 12 families, 72 of them percentile lines, 503 with a value other than 0.
+
+**Checked a second time** from the session's pages, with a script that shares no code with the harness (`runs/gwexport-7-log/recheck.py`): each of the four reductions it makes is the placed file, line for line; the engine pods are the same two, by UID, in the four readings, with no restart; each reading's gateway pod ran the local image of its tag; the times follow the steps. With one value altered in a copy of a placed file it reports the difference. No placed file holds a private string or an address.
+
+**Images.** The base's is `sha256:4204c85e…`, built on 2026-12-23 at 16:50Z. The head's is `sha256:d7bcd931…`, built on 2026-12-24 at 18:50Z from `e87ba821`, `linux/arm64`, go1.22.12. Its first 15 layers are those of the image of `f7cc36a8`, and the last three differ. Its gateway binary (sha256 `f0b63c88…`) has two function names that the binary of `f7cc36a8` lacks, `(*ScrapeCache).Close` and `(*ScrapeCache).HasKeptScrape` under `pkg/metrics`, the two the round adds, and it lacks none of that binary's names (`runs/gwexport-7-log/image-names.log`).
+
+**Not reached by the comparison:** no engine pod is deleted while the head's gateway runs, so the session does not exercise the close of R4-B, and an engine's page here has 51 to 57 KB, far under the bound of R4-A. The round's tests cover both.
+
+**Next.** The pull request's text with the round's numbers, the replies, and the round's push.
+
 ## 2026-12-24 — #3993, first review round: the refresh loop at 100, 500 and 1,000 pods
 
 The run of R4-H: the bundle `pr41` of the kind M2 (`runs/rf-scrape-bundle-pr41-m2.tar.gz`, made at `f91eba3`), with the base `09b0f620`, the simpler variant `f2bd73d6` and the round's head `e87ba821`. On the same GCP n2-standard-8, go1.22.6, from 15:49Z to 18:24Z, finished ok: 270 cases, five rounds of the three commits at 50 ms and 1,000 ms, with idle, replayed and completing engines and with 100, 500 and 1,000 pods. The test had two CPUs and the default 10 workers and queue of 100. The import's checks passed and the result is placed in `results/scrape/pr41/m2-scale-09b0f620/` (`46589f5`). Every figure is a median of five from its `table.md`; the tables are in `docs/design.md`, section 5.24, "The result of R4-H".
