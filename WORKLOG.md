@@ -4,6 +4,30 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-24 — #3993, first review round: a single scrape at the round's head and with the simpler variant
+
+Two more runs on the same GCP n2-standard-8, go1.22.6, ten rounds each, with the bundles made at `f91eba3`. Both finished ok, their imports' checks passed, and they are placed (`d9640f9`, `c019ffc`).
+
+- `pr41`, from 15:27Z to 15:36Z: the base `09b0f620` against the round's head `e87ba821` (R4-I), in `results/scrape/pr41/`.
+- `pr42`, from 15:36Z to 15:44Z: the base against the simpler variant `f2bd73d6` (R4-G), in `results/scrape/pr42/`.
+
+A scrape at 1 CPU, in µs, each against its run's base:
+
+| Body | Base | Round's head, by family | Simpler variant, the whole text |
+|---|---|---|---|
+| `BenchmarkPodMetricsScrape`, unchanged | 1,641.3 | 569.8, −65.28 % | 513.9, −68.73 % |
+| `generating`, 13.02 % of the read bytes | 1,658.4 | 729.3, −56.03 % | 1,687, +2.18 % |
+| `request_end`, 83.12 % | 1,646 | 1,519, −7.70 % | 1,676, +1.93 % |
+| `all` | 1,646 | 1,706, +3.64 % | 1,681, +2.13 % |
+
+- **The round's head against the first commit:** `pr4` had −64.80 % for an unchanged scrape and −55.13 %, −7.40 % and +4.66 % for the three patterns. The round changes little, and nothing for the worse.
+- **The simpler variant** is 10 % faster than the round's head when nothing changed and saves nothing once a family has changed: it is then 2 % slower than the base, with 9 % more bytes.
+- **The memory of a kept scrape:** 104,203 B at the round's head and 101,964 B for the simpler variant.
+
+**Checked:** no placed file of either run holds a private string or an address.
+
+**Running** since about 15:50Z: the loop at 100, 500 and 1,000 pods for the base, the simpler variant and the round's head (`runs/rf-scrape-bundle-pr41-m2.tar.gz`), about 175 minutes.
+
 ## 2026-12-24 — #3993, first review round: the bound stays 256 KiB
 
 Chosen on 2026-12-24 at about 15:23Z: R4-O (a). The bound keeps every pod that the comparison measured, and a smaller one would lower nothing for a pod of one engine. So the round's commit `e87ba821` is its final head.
