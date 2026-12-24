@@ -8,8 +8,9 @@
 // (pkg/cache/metric_freshness_scale_test.go): a Store with the real fetcher,
 // ready pods made with newReadyMetricsPod, the real workers. It differs in:
 //   - the two places 5.17 names: the refresh interval comes from
-//     AIBRIX_POD_METRIC_REFRESH_INTERVAL_MS=50 in the environment, where
-//     upstream's test requires 1 s; and a pod's record is read under the model
+//     AIBRIX_POD_METRIC_REFRESH_INTERVAL_MS=50 in the environment (or the
+//     value of AIBRIX_RF_EXPECT_INTERVAL_MS, below), where upstream's test
+//     requires 1 s; and a pod's record is read under the model
 //     name the payload carries, where upstream's test reads its own payload's
 //     "model";
 //   - the scheduler is started by initMetricsCache, as the gateway starts it
@@ -23,6 +24,35 @@
 // reads behind them, which the runner copies into its log. It is opt-in (AIBRIX_RF_SCRAPE_LOOP=1) and reads its settings from the
 // environment, which the runner sets. TestRFScrapeLoopHelpers tests the small
 // helpers and runs in well under a second.
+//
+// M2 of a pull request (docs/design.md, section 5.24, R4-H) adds settings, all
+// optional; without them the test makes the same checks and prints the same
+// lines as before, and it never reads the runtime's memory statistics:
+//   - AIBRIX_RF_EXPECT_INTERVAL_MS: the refresh interval the test requires,
+//     50 when unset. The runner sets AIBRIX_POD_METRIC_REFRESH_INTERVAL_MS to
+//     the same value (50 ms as shipped, 1,000 ms the Go default).
+//   - AIBRIX_RF_WORKLOAD (idle, replay or completing) switches to the pull
+//     request's mode. Then AIBRIX_RF_ROLE (base, variant or head) and
+//     AIBRIX_RF_COMMIT (the commit's full hash) are required, the fake engine
+//     must report the same workload, and the test also reads, with
+//     runtime.ReadMemStats, the bytes (TotalAlloc) and the objects (Mallocs)
+//     the process allocated over the window, and after the window's last
+//     reading, after a runtime.GC(), the heap in use (HeapAlloc and
+//     HeapInuse). These reads stop the world, so they lie outside the CPU
+//     window: the first just before t0 and u0, the second just after u1 and
+//     t1, the heap's after the engine's last count. The allocation window so
+//     encloses the CPU window and nothing else of the test's own reads; like
+//     the CPU, it includes the sampler (every pod's record read in every
+//     100 ms slot) and the work of each tick, so a figure a scrape holds them
+//     too, in a larger share at 1,000 ms. A figure a scrape is the window's
+//     rate (CPU or allocations a second of window_s) over scrapes_per_s,
+//     which is taken over count_window_s, so that each part is over its own
+//     window. The heap is read while the refresh loop still runs: besides
+//     what is reachable it holds what the workers allocated since the forced
+//     collection began, in-flight responses among it. The line is then
+//     "RF_SCRAPE_LOOP <rfPRResult json>": rfResult's fields, then the mode's.
+//     The test uses only names that the pull request's base 09b0f620 has,
+//     since the runner copies it into the export of each commit.
 
 package cache
 
@@ -61,6 +91,7 @@ type rfEngineStats struct {
 	Encoding      string  `json:"encoding"` // "gzip" or "plain", the engine's -encoding
 	CPUUserS      float64 `json:"cpu_user_s"`
 	CPUSysS       float64 `json:"cpu_sys_s"`
+	Workload      string  `json:"workload"` // the engine's -workload; absent, so "", without one
 }
 
 // rfResult is the one line the test prints. A struct, not a map, so that the
@@ -119,12 +150,87 @@ type rfResult struct {
 	PayloadSHA256 string `json:"payload_sha256"`
 }
 
+// rfPRResult is the line of a case of M2 of a pull request. encoding/json
+// writes the embedded rfResult's fields first, in their order, as if they were
+// this struct's own, and then these.
+type rfPRResult struct {
+	rfResult
+
+	Role     string `json:"role"`   // base, variant or head
+	Commit   string `json:"commit"` // the commit's full hash
+	Workload string `json:"workload"`
+
+	// The test process's allocations over the window (runtime.MemStats
+	// TotalAlloc and Mallocs, cumulative counters), and for a completed
+	// scrape: the bytes, the objects, and the CPU (user + system) in µs,
+	// each the window's rate a second over scrapes_per_s.
+	AllocBytes      uint64  `json:"alloc_bytes"`
+	Allocs          uint64  `json:"allocs"`
+	BytesPerScrape  float64 `json:"bytes_per_scrape"`
+	AllocsPerScrape float64 `json:"allocs_per_scrape"`
+	CPUPerScrapeUS  float64 `json:"cpu_per_scrape_us"`
+
+	// The heap after the window, after a runtime.GC(), which returns once the
+	// collection has marked and swept: the bytes of the heap's objects, so the
+	// reachable ones and any allocated since (HeapAlloc), and the bytes of
+	// the spans that hold objects (HeapInuse).
+	HeapAllocBytes uint64 `json:"heap_alloc_bytes"`
+	HeapInuseBytes uint64 `json:"heap_inuse_bytes"`
+}
+
 // rfEnvInt reads an integer setting; a missing or bad value stops the test.
 func rfEnvInt(t *testing.T, name string) int {
 	t.Helper()
 	v, err := strconv.Atoi(os.Getenv(name))
 	require.NoError(t, err, "%s must be an integer", name)
 	return v
+}
+
+// rfEnvIntOr reads an integer setting that may be unset or empty, which gives
+// def; a bad value stops the test.
+func rfEnvIntOr(t *testing.T, name string, def int) int {
+	t.Helper()
+	if os.Getenv(name) == "" {
+		return def
+	}
+	return rfEnvInt(t, name)
+}
+
+// rfCheckPRSettings checks the settings of a pull request's case: the
+// workload, the commit's role, and its full hash in lower case.
+func rfCheckPRSettings(workload, role, commit string) error {
+	switch workload {
+	case "idle", "replay", "completing":
+	default:
+		return fmt.Errorf("AIBRIX_RF_WORKLOAD must be idle, replay or completing, not %q", workload)
+	}
+	switch role {
+	case "base", "variant", "head":
+	default:
+		return fmt.Errorf("AIBRIX_RF_ROLE must be base, variant or head, not %q", role)
+	}
+	if len(commit) != 40 || strings.Trim(commit, "0123456789abcdef") != "" {
+		return fmt.Errorf("AIBRIX_RF_COMMIT must be a full 40-character hash, not %q", commit)
+	}
+	return nil
+}
+
+// rfAllocsOverWindow returns the bytes and the objects allocated between two
+// readings of the runtime's memory statistics: the increases of TotalAlloc
+// and Mallocs, which only grow.
+func rfAllocsOverWindow(m0, m1 *runtime.MemStats) (bytes, objects uint64) {
+	return m1.TotalAlloc - m0.TotalAlloc, m1.Mallocs - m0.Mallocs
+}
+
+// rfPerScrape gives the bytes, the objects and the CPU (user + system, in
+// microseconds) of a scrape: the window's allocated bytes, allocated objects
+// and CPU seconds, each a second of windowS, over scrapesPerS, the completed
+// scrapes a second over the count window. Each rate is over its own window,
+// as scrapes_per_s is (rfScrapeRate): the count window is the wider one.
+// scrapesPerS must be more than 0.
+func rfPerScrape(allocBytes, allocs uint64, cpuUserS, cpuSysS, windowS, scrapesPerS float64) (bytesPer, allocsPer, cpuUS float64) {
+	return float64(allocBytes) / windowS / scrapesPerS, float64(allocs) / windowS / scrapesPerS,
+		(cpuUserS + cpuSysS) / windowS * 1e6 / scrapesPerS
 }
 
 // rfEnvDuration reads a duration setting such as "15s".
@@ -387,8 +493,11 @@ func TestRFScrapeLoop(t *testing.T) {
 	}
 
 	// The settings 5.17 fixes. A wrong environment stops the case instead of
-	// measuring something else.
-	require.Equal(t, 50*time.Millisecond, podMetricRefreshInterval, "set AIBRIX_POD_METRIC_REFRESH_INTERVAL_MS=50")
+	// measuring something else. The interval is 50 ms unless
+	// AIBRIX_RF_EXPECT_INTERVAL_MS names another (R4-H runs 50 and 1,000).
+	intervalMS := rfEnvIntOr(t, "AIBRIX_RF_EXPECT_INTERVAL_MS", 50)
+	require.Greater(t, intervalMS, 0, "AIBRIX_RF_EXPECT_INTERVAL_MS must be positive")
+	require.Equal(t, time.Duration(intervalMS)*time.Millisecond, podMetricRefreshInterval, "set AIBRIX_POD_METRIC_REFRESH_INTERVAL_MS=%d", intervalMS)
 	require.Equal(t, 5*time.Second, podMetricsFetchTimeout, "the default fetch timeout")
 	workers := loadPodMetricsWorkerCount()
 	queue := loadPodMetricsJobQueueSize(workers)
@@ -421,6 +530,13 @@ func TestRFScrapeLoop(t *testing.T) {
 	var seed int64
 	if jitter == 1 {
 		seed = int64(rfEnvInt(t, "AIBRIX_RF_SAMPLE_SEED"))
+	}
+	// M2 of a pull request, when a workload is named (see the header).
+	workload := os.Getenv("AIBRIX_RF_WORKLOAD")
+	prMode := workload != ""
+	role, commit := os.Getenv("AIBRIX_RF_ROLE"), os.Getenv("AIBRIX_RF_COMMIT")
+	if prMode {
+		require.NoError(t, rfCheckPRSettings(workload, role, commit))
 	}
 
 	model, err := rfPayloadModel(string(rfGet(t, "http://"+control+"/payload")))
@@ -465,6 +581,12 @@ func TestRFScrapeLoop(t *testing.T) {
 	tc0 := time.Now()
 	f0 := rfFetchFailures(t)
 	busy0, steal0 := rfTestCPUTicks(t, testCPUs)
+	// Allocated only in the pull request's mode, so that M2's own path is as it was.
+	var mem0, mem1, heap *runtime.MemStats
+	if prMode {
+		mem0, mem1, heap = new(runtime.MemStats), new(runtime.MemStats), new(runtime.MemStats)
+		runtime.ReadMemStats(mem0) // outside the CPU window, which starts at t0 and u0
+	}
 	t0 := time.Now()
 	u0, s0 := rfCPU(t)
 
@@ -507,10 +629,20 @@ func TestRFScrapeLoop(t *testing.T) {
 	// Window end, mirrored.
 	u1, s1 := rfCPU(t)
 	t1 := time.Now()
+	if prMode {
+		runtime.ReadMemStats(mem1) // outside the CPU window, which ended at u1 and t1
+	}
 	busy1, steal1 := rfTestCPUTicks(t, testCPUs)
 	f1 := rfFetchFailures(t)
 	tc1 := time.Now()
 	e1 := rfStats(t, control)
+	if prMode {
+		// The heap after the window's last reading: a full collection first, so
+		// that what is counted is what is still reachable (the Store, its
+		// records, the workers' and the HTTP client's state, the test's own).
+		runtime.GC()
+		runtime.ReadMemStats(heap)
+	}
 
 	responses := e1.Requests - e0.Requests
 	failures := rfCounterDelta(f0, f1)
@@ -521,6 +653,10 @@ func TestRFScrapeLoop(t *testing.T) {
 	gzipResponses := e1.GzipRequests - e0.GzipRequests
 	if encoding == "plain" {
 		require.Zero(t, gzipResponses, "a plain engine sent gzip")
+	}
+	if prMode {
+		require.Equal(t, workload, e0.Workload, "the fake engine serves another workload")
+		require.Equal(t, e0.Workload, e1.Workload)
 	}
 
 	windowS := t1.Sub(t0).Seconds()
@@ -570,7 +706,27 @@ func TestRFScrapeLoop(t *testing.T) {
 		res.TestCPUsBusyTicks = busy1 - busy0
 		res.TestCPUsStealTicks = steal1 - steal0
 	}
-	line, err := json.Marshal(res)
+	var line []byte
+	if prMode {
+		require.Greater(t, completed, int64(0), "no scrape completed in the window")
+		allocBytes, allocs := rfAllocsOverWindow(mem0, mem1)
+		bytesPer, allocsPer, cpuUS := rfPerScrape(allocBytes, allocs, cpuUser, cpuSys, windowS, scrapesPerS)
+		line, err = json.Marshal(rfPRResult{
+			rfResult:        res,
+			Role:            role,
+			Commit:          commit,
+			Workload:        workload,
+			AllocBytes:      allocBytes,
+			Allocs:          allocs,
+			BytesPerScrape:  bytesPer,
+			AllocsPerScrape: allocsPer,
+			CPUPerScrapeUS:  cpuUS,
+			HeapAllocBytes:  heap.HeapAlloc,
+			HeapInuseBytes:  heap.HeapInuse,
+		})
+	} else {
+		line, err = json.Marshal(res)
+	}
 	require.NoError(t, err)
 	fmt.Printf("RF_SCRAPE_LOOP %s\n", line)
 	// The same ages in words, with the number of reads behind them.
@@ -773,6 +929,91 @@ func TestRFScrapeLoopHelpers(t *testing.T) {
 
 		_, _, err = rfStatTicks(procStat, []int{1})
 		require.Error(t, err, "an absent CPU")
+	})
+
+	t.Run("interval setting", func(t *testing.T) {
+		t.Setenv("AIBRIX_RF_TEST_INTERVAL", "")
+		require.Equal(t, 50, rfEnvIntOr(t, "AIBRIX_RF_TEST_INTERVAL", 50)) // empty: the default
+		t.Setenv("AIBRIX_RF_TEST_INTERVAL", "1000")
+		require.Equal(t, 1000, rfEnvIntOr(t, "AIBRIX_RF_TEST_INTERVAL", 50))
+	})
+
+	t.Run("pull-request settings", func(t *testing.T) {
+		c := strings.Repeat("abcdef0123", 4) // 40 hex digits, not a real commit
+		for _, w := range []string{"idle", "replay", "completing"} {
+			for _, r := range []string{"base", "variant", "head"} {
+				require.NoError(t, rfCheckPRSettings(w, r, c), "%s %s", w, r)
+			}
+		}
+		require.Error(t, rfCheckPRSettings("busy", "base", c))
+		require.Error(t, rfCheckPRSettings("idle", "main", c))
+		require.Error(t, rfCheckPRSettings("idle", "", c))
+		require.Error(t, rfCheckPRSettings("idle", "base", c[:39]))             // too short
+		require.Error(t, rfCheckPRSettings("idle", "base", c+"0"))              // too long
+		require.Error(t, rfCheckPRSettings("idle", "base", strings.ToUpper(c))) // upper case
+		require.Error(t, rfCheckPRSettings("idle", "base", "g"+c[1:]))          // not hex
+	})
+
+	t.Run("allocations over window", func(t *testing.T) {
+		m0 := runtime.MemStats{TotalAlloc: 1000, Mallocs: 10, HeapAlloc: 7}
+		m1 := runtime.MemStats{TotalAlloc: 5000, Mallocs: 50, HeapAlloc: 3}
+		bytes, objects := rfAllocsOverWindow(&m0, &m1)
+		require.Equal(t, uint64(4000), bytes) // end minus start, not the heap
+		require.Equal(t, uint64(40), objects)
+
+		// rfAllocsOverWindow on two real readings: a 1 MiB allocation between
+		// them is counted.
+		var r0, r1 runtime.MemStats
+		runtime.ReadMemStats(&r0)
+		buf := make([]byte, 1<<20) // too large for the stack
+		runtime.ReadMemStats(&r1)
+		runtime.KeepAlive(buf)
+		bytes, objects = rfAllocsOverWindow(&r0, &r1)
+		require.GreaterOrEqual(t, bytes, uint64(len(buf)))
+		require.GreaterOrEqual(t, objects, uint64(1))
+	})
+
+	t.Run("per scrape", func(t *testing.T) {
+		// 4,000,000 bytes, 20,000 objects, 0.3 s user and 0.1 s system over a
+		// 2 s window, and 1,000 scrapes a second over the count window: a
+		// second of the window allocates 2,000,000 bytes and 10,000 objects and
+		// uses 0.2 s of CPU, so 2,000 bytes, 10 objects and 200 µs a scrape.
+		bytesPer, allocsPer, cpuUS := rfPerScrape(4000000, 20000, 0.3, 0.1, 2.0, 1000)
+		require.Equal(t, 2000.0, bytesPer)
+		require.Equal(t, 10.0, allocsPer)
+		require.InDelta(t, 200.0, cpuUS, 1e-9)
+		// A wider count window: 1,010 scrapes over 1.01 s give the same rate,
+		// and the same figures, as 1,000 over 1 s.
+		bytesPer, _, cpuUS = rfPerScrape(4000000, 20000, 0.3, 0.1, 2.0, 1010/1.01)
+		require.InDelta(t, 2000.0, bytesPer, 1e-9)
+		require.InDelta(t, 200.0, cpuUS, 1e-9)
+	})
+
+	t.Run("pull-request line", func(t *testing.T) {
+		// The line's keys: rfResult's, in their order, then the mode's ten.
+		keys := func(v any) []string {
+			line, err := json.Marshal(v)
+			require.NoError(t, err)
+			dec := json.NewDecoder(strings.NewReader(string(line)))
+			var names []string
+			tok, err := dec.Token()
+			require.NoError(t, err)
+			require.Equal(t, json.Delim('{'), tok)
+			for dec.More() {
+				tok, err = dec.Token()
+				require.NoError(t, err)
+				names = append(names, tok.(string))
+				var skip json.RawMessage
+				require.NoError(t, dec.Decode(&skip))
+			}
+			return names
+		}
+		base := keys(rfResult{})
+		require.Equal(t, "round", base[0])
+		require.Equal(t, "payload_sha256", base[len(base)-1])
+		want := append(append([]string{}, base...), "role", "commit", "workload", "alloc_bytes", "allocs",
+			"bytes_per_scrape", "allocs_per_scrape", "cpu_per_scrape_us", "heap_alloc_bytes", "heap_inuse_bytes")
+		require.Equal(t, want, keys(rfPRResult{rfResult: rfResult{Round: 2}, Role: "head"}))
 	})
 
 	t.Run("fetch failures", func(t *testing.T) {

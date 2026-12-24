@@ -11,8 +11,12 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
+	"sort"
 	"strconv"
+	"strings"
 	"testing"
+	"time"
 )
 
 const testPayload = "# HELP vllm:kv_cache_usage_perc KV-cache usage.\n" +
@@ -173,5 +177,277 @@ func TestStatsEncodingPlain(t *testing.T) {
 	if s.Encoding != encodingPlain || s.Requests != 1 || s.GzipRequests != 0 {
 		t.Fatalf("stats encoding %q, requests %d, gzip requests %d; want plain, 1, 0",
 			s.Encoding, s.Requests, s.GzipRequests)
+	}
+}
+
+// Without -workload, setWorkload changes nothing and /stats has the fields it
+// had, with no "workload" key.
+func TestNoWorkload(t *testing.T) {
+	e := newTestEngine(t, encodingPlain)
+	if err := e.setWorkload("", nil, 4); err != nil {
+		t.Fatal(err)
+	}
+	if e.workload != "" || e.frames != nil || e.bodies[1] != nil || e.perPod != nil {
+		t.Fatal("setWorkload without a workload changed the engine")
+	}
+	var keys map[string]any
+	if err := json.Unmarshal(get(e.serveStats, "/stats", false).Body.Bytes(), &keys); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for k := range keys {
+		got = append(got, k)
+	}
+	sort.Strings(got)
+	want := []string{"cpu_sys_s", "cpu_user_s", "encoding", "gzip_bytes", "gzip_requests", "payload_bytes", "payload_sha256", "requests"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("/stats keys %v, want %v", got, want)
+	}
+}
+
+// setWorkload refuses what the engine cannot serve as asked.
+func TestSetWorkloadRefuses(t *testing.T) {
+	frames := [][]byte{[]byte("a\n")}
+	for _, tc := range []struct {
+		name, encoding, workload, payload string
+		frames                            [][]byte
+	}{
+		{"an unknown workload", encodingPlain, "busy", testPayload, nil},
+		{"a workload with gzip", encodingGzip, workloadIdle, testPayload, nil},
+		{"frames without a workload", encodingPlain, "", testPayload, frames},
+		{"frames with idle", encodingPlain, workloadIdle, testPayload, frames},
+		{"frames with completing", encodingPlain, workloadCompleting, testPayload, frames},
+		{"replay without frames", encodingPlain, workloadReplay, testPayload, nil},
+		{"replay with 743 frames", encodingPlain, workloadReplay, testPayload, make([][]byte, 743)},
+		{"replay with 1486 frames", encodingPlain, workloadReplay, testPayload, make([][]byte, 1486)},
+		{"completing without a listed family", encodingPlain, workloadCompleting, "# TYPE other gauge\nother 1\n", nil},
+		{"completing without a last newline", encodingPlain, workloadCompleting, strings.TrimSuffix(testPayload, "\n"), nil},
+		{"completing with a value that does not parse", encodingPlain, workloadCompleting,
+			"# TYPE vllm:num_requests_running gauge\nvllm:num_requests_running{model_name=\"m\"} x\n", nil},
+		{"completing with NaN, which stays NaN", encodingPlain, workloadCompleting,
+			"# TYPE vllm:num_requests_running gauge\nvllm:num_requests_running{model_name=\"m\"} NaN\n", nil},
+	} {
+		e, err := newEngine([]byte(tc.payload), tc.encoding)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := e.setWorkload(tc.workload, tc.frames, 2); err == nil {
+			t.Fatalf("%s: accepted", tc.name)
+		}
+		if e.workload != "" {
+			t.Fatalf("%s: the workload was set although it was refused", tc.name)
+		}
+	}
+}
+
+// The frame rule: (floor(t / 50 ms) + (i × 743) mod n) mod n.
+func TestFrameIndex(t *testing.T) {
+	const ms = time.Millisecond
+	for _, tc := range []struct {
+		pod     int
+		elapsed time.Duration
+		n, want int
+	}{
+		{0, 0, 1200, 0},
+		{0, 49*ms + 999*time.Microsecond, 1200, 0}, // still the first slot
+		{0, 50 * ms, 1200, 1},
+		{0, 60 * time.Second, 1200, 0},           // slot 1200: the capture starts again
+		{1, 0, 1200, 743},                        // 743 mod 1200
+		{2, 0, 1200, 286},                        // 1486 mod 1200
+		{1, 457 * 50 * ms, 1200, 0},              // (457 + 743) mod 1200
+		{1, 458*50*ms + 25*ms, 1200, 1},          // (458 + 743) mod 1200
+		{999, 0, 1200, 657},                      // 999 × 743 = 742257 = 618 × 1200 + 657
+		{3, 10 * 50 * ms, 7, (10 + 3*743%7) % 7}, // another n
+	} {
+		if got := frameIndex(tc.pod, tc.elapsed, tc.n); got != tc.want {
+			t.Fatalf("pod %d at %v of %d frames: frame %d, want %d", tc.pod, tc.elapsed, tc.n, got, tc.want)
+		}
+	}
+	// With n coprime to 743, pods 0 ... n-1 start at n different frames.
+	seen := map[int]bool{}
+	for i := 0; i < 1200; i++ {
+		seen[frameIndex(i, 0, 1200)] = true
+	}
+	if len(seen) != 1200 {
+		t.Fatalf("1200 pods start at %d different frames, want 1200", len(seen))
+	}
+}
+
+// loadFrames reads one body a line and refuses a line without one.
+func TestLoadFrames(t *testing.T) {
+	good := `{"slot":0,"body":"a 1\n"}` + "\n" + `{"body":"b 2\n","status":200}` + "\n"
+	for _, text := range []string{good, strings.TrimSuffix(good, "\n")} {
+		frames, err := loadFrames([]byte(text))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(frames) != 2 || string(frames[0]) != "a 1\n" || string(frames[1]) != "b 2\n" {
+			t.Fatalf("frames %q", frames)
+		}
+	}
+	for _, bad := range []string{"", "\n", `{"body":"a"}` + "\n\n" + `{"body":"b"}`, `{"slot":0}`, `{"body":""}`, `{"body":null}`, "not json"} {
+		if _, err := loadFrames([]byte(bad)); err == nil {
+			t.Fatalf("frames %q were accepted", bad)
+		}
+	}
+}
+
+// changedBody grows every value of the listed families by 1 and keeps every
+// other line, by the rule of BenchmarkPodMetricsScrapeChanging.
+func TestChangedBody(t *testing.T) {
+	payload := "# HELP vllm:num_requests_running Running.\n" +
+		"# TYPE vllm:num_requests_running gauge\n" +
+		"vllm:num_requests_running{engine=\"0\",model_name=\"m\"} 0.0\n" +
+		"# HELP vllm:cache_config_info Info.\n" +
+		"# TYPE vllm:cache_config_info gauge\n" +
+		"vllm:cache_config_info{block_size=\"16\"} 1.0\n" +
+		"# HELP vllm:e2e_request_latency_seconds Latency.\n" +
+		"# TYPE vllm:e2e_request_latency_seconds histogram\n" +
+		"vllm:e2e_request_latency_seconds_bucket{le=\"0.3\",model_name=\"m\"} 3.0\n" +
+		"vllm:e2e_request_latency_seconds_bucket{le=\"+Inf\",model_name=\"m\"} 4.0\n" +
+		"vllm:e2e_request_latency_seconds_count{model_name=\"m\"} 4.0\n" +
+		"vllm:e2e_request_latency_seconds_sum{model_name=\"m\"} 1.8529223719056e+09\n"
+	want := "# HELP vllm:num_requests_running Running.\n" +
+		"# TYPE vllm:num_requests_running gauge\n" +
+		"vllm:num_requests_running{engine=\"0\",model_name=\"m\"} 1\n" +
+		"# HELP vllm:cache_config_info Info.\n" +
+		"# TYPE vllm:cache_config_info gauge\n" +
+		"vllm:cache_config_info{block_size=\"16\"} 1.0\n" +
+		"# HELP vllm:e2e_request_latency_seconds Latency.\n" +
+		"# TYPE vllm:e2e_request_latency_seconds histogram\n" +
+		"vllm:e2e_request_latency_seconds_bucket{le=\"0.3\",model_name=\"m\"} 4\n" +
+		"vllm:e2e_request_latency_seconds_bucket{le=\"+Inf\",model_name=\"m\"} 5\n" +
+		"vllm:e2e_request_latency_seconds_count{model_name=\"m\"} 5\n" +
+		"vllm:e2e_request_latency_seconds_sum{model_name=\"m\"} 1.8529223729056e+09\n"
+	got, changed, err := changedBody([]byte(payload), requestEndFamilies)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != want {
+		t.Fatalf("changed body:\n%s\nwant:\n%s", got, want)
+	}
+	if !reflect.DeepEqual(changed, []string{"vllm:e2e_request_latency_seconds", "vllm:num_requests_running"}) {
+		t.Fatalf("changed %v", changed)
+	}
+	if len(requestEndFamilies) != 15 {
+		t.Fatalf("%d listed families, want the benchmark's fifteen", len(requestEndFamilies))
+	}
+}
+
+// replay: pod i at time t gets the frame of the rule.
+func TestReplayBody(t *testing.T) {
+	e := newTestEngine(t, encodingPlain)
+	frames := [][]byte{[]byte("f0\n"), []byte("f1\n"), []byte("f2\n")} // 743 mod 3 = 2
+	if err := e.setWorkload(workloadReplay, frames, 2); err != nil {
+		t.Fatal(err)
+	}
+	e.start = time.Unix(1000, 0)
+	for _, tc := range []struct {
+		pod   int
+		after time.Duration
+		want  string
+	}{
+		{0, 0, "f0\n"},
+		{0, 125 * time.Millisecond, "f2\n"}, // slot 2
+		{1, 0, "f2\n"},                      // offset 2
+		{1, 50 * time.Millisecond, "f0\n"},  // (1 + 2) mod 3
+		{1, 125 * time.Millisecond, "f1\n"}, // (2 + 2) mod 3
+	} {
+		if got := string(e.body(tc.pod, e.start.Add(tc.after))); got != tc.want {
+			t.Fatalf("pod %d at %v: %q, want %q", tc.pod, tc.after, got, tc.want)
+		}
+	}
+}
+
+// A pod port with a workload answers as serveMetrics does with -encoding
+// plain, with the workload's body, and counts finished responses only.
+func TestServePod(t *testing.T) {
+	e := newTestEngine(t, encodingPlain)
+	if err := e.setWorkload(workloadReplay, [][]byte{[]byte("only\n")}, 1); err != nil {
+		t.Fatal(err)
+	}
+	e.start = time.Now()
+	for _, gzipOK := range []bool{true, false} {
+		rec := get(e.servePod(0), "/metrics", gzipOK)
+		if rec.Code != http.StatusOK || rec.Body.String() != "only\n" {
+			t.Fatalf("asked for gzip %v: status %d, body %q", gzipOK, rec.Code, rec.Body.String())
+		}
+		if ce := rec.Header().Get("Content-Encoding"); ce != "" {
+			t.Fatalf("Content-Encoding %q, want none", ce)
+		}
+		if ct := rec.Header().Get("Content-Type"); ct != wantContentType {
+			t.Fatalf("Content-Type %q, want %q", ct, wantContentType)
+		}
+		if rec.Header().Get("Content-Length") != "5" {
+			t.Fatalf("Content-Length %q", rec.Header().Get("Content-Length"))
+		}
+	}
+	if rec := get(e.servePod(0), "/other", true); rec.Code != http.StatusNotFound {
+		t.Fatalf("/other: status %d, want 404", rec.Code)
+	}
+	if e.requests.Load() != 2 || e.gzipRequests.Load() != 0 {
+		t.Fatalf("requests %d (want 2), gzip requests %d (want 0)", e.requests.Load(), e.gzipRequests.Load())
+	}
+}
+
+// idle: the payload on every request of every port.
+func TestServePodIdle(t *testing.T) {
+	e := newTestEngine(t, encodingPlain)
+	if err := e.setWorkload(workloadIdle, nil, 2); err != nil {
+		t.Fatal(err)
+	}
+	for _, pod := range []int{0, 1, 0, 1} {
+		if rec := get(e.servePod(pod), "/metrics", true); rec.Body.String() != testPayload {
+			t.Fatalf("pod %d: the body is not the payload", pod)
+		}
+	}
+}
+
+// completing: each port's requests get A, B, A, ..., each port on its own.
+func TestServePodCompleting(t *testing.T) {
+	e := newTestEngine(t, encodingPlain)
+	if err := e.setWorkload(workloadCompleting, nil, 2); err != nil {
+		t.Fatal(err)
+	}
+	a := testPayload
+	b := strings.Replace(testPayload, "} 0.25\n", "} 1.25\n", 1)
+	for k, step := range []struct {
+		pod  int
+		want string
+	}{{0, a}, {0, b}, {1, a}, {0, a}, {1, b}, {0, b}} {
+		if got := get(e.servePod(step.pod), "/metrics", true).Body.String(); got != step.want {
+			t.Fatalf("request %d, pod %d: %q, want %q", k, step.pod, got, step.want)
+		}
+	}
+	if !reflect.DeepEqual(e.changed, []string{"vllm:kv_cache_usage_perc"}) {
+		t.Fatalf("changed %v", e.changed)
+	}
+}
+
+// The last field of the ready line, and /stats with a workload.
+func TestWorkloadReadyAndStats(t *testing.T) {
+	for _, tc := range []struct {
+		workload string
+		frames   [][]byte
+		detail   string
+	}{
+		{workloadIdle, nil, "-"},
+		{workloadReplay, [][]byte{[]byte("x\n"), []byte("y\n")}, "frames=2"},
+		{workloadCompleting, nil, "changed=vllm:kv_cache_usage_perc"},
+	} {
+		e := newTestEngine(t, encodingPlain)
+		if err := e.setWorkload(tc.workload, tc.frames, 1); err != nil {
+			t.Fatal(err)
+		}
+		if got := e.readyDetail(); got != tc.detail {
+			t.Fatalf("%s: ready detail %q, want %q", tc.workload, got, tc.detail)
+		}
+		var s stats
+		if err := json.Unmarshal(get(e.serveStats, "/stats", false).Body.Bytes(), &s); err != nil {
+			t.Fatal(err)
+		}
+		if s.Workload != tc.workload || s.Encoding != encodingPlain {
+			t.Fatalf("stats workload %q, encoding %q; want %q, plain", s.Workload, s.Encoding, tc.workload)
+		}
 	}
 }
