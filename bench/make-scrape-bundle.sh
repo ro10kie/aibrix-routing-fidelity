@@ -41,6 +41,20 @@
 #   the file as a regular file that defines the benchmark, and that its name
 #   is not the second benchmark's. Without them a pull-request bundle is what
 #   it was.
+# - A pull request's M2 (`m2pr`, docs/design.md 5.24, R4-H) is M2 at 100, 500
+#   and 1,000 pods for three commits: the pull request's base, a variant and
+#   its head. It holds M2's files, the capture's payload and its load phase
+#   (bench/testdata/vllm-0.34-cpu-metrics-2/payload-load.txt and
+#   load.jsonl.xz, fixed), and BUNDLE says "measurements: m2", the payload,
+#   "frames: <path>", "m2 encoding: plain", then the pull-request lines with
+#   "variant: <hash>" between "base:" and "head:". The machine fetches the
+#   base from upstream, the head from the head url (by the ref if one is
+#   given, else by its hash) and the variant from the head url by its hash.
+#   Before it writes anything, the maker checks, read-only, in the fork clone
+#   (AIBRIX_REPO) that the three commits exist there and that each has the two
+#   functions the loop test relies on (initMetricsCache in
+#   pkg/cache/cache_init.go, newReadyMetricsPod in
+#   pkg/cache/cache_metrics_test.go, as the runner greps them).
 # - A session bundle holds several measurement steps, which the machine runs
 #   one after another in one start (bench/vm/bootstrap.sh session). Its steps,
 #   in order (the default; --steps picks some of them):
@@ -64,7 +78,9 @@
 #     for a pull request also "pull request: <name>", "base: <hash>",
 #     "head: <hash>", "head url: <url>" and, if given, "head ref: <ref>" and
 #     "second benchmark: <file> <benchmark>" and "head benchmark: <file>
-#     <benchmark>", in this order;
+#     <benchmark>", in this order; for a pull request's M2 "payload:",
+#     "frames:", "m2 encoding: plain", "pull request:", "base:", "variant:",
+#     "head:", "head url:" and, if given, "head ref:", in this order;
 #   - SHA256SUMS: the checksum of each file as committed, which the machine
 #     checks before it runs anything and the import checks against git.
 # - Checks the archive: exactly the expected members, and none of the
@@ -87,8 +103,12 @@
 #          head and a benchmark's name in it, Benchmark<name>;
 #          --head-bench, last, after --second-bench if both: the same, for a
 #          benchmark at the head only, with another name
+#        bench/make-scrape-bundle.sh m2pr <name> <base> <variant> <head> <head url> [<head ref>]
+#          the same forms; the variant is a full hash too, fetched from the
+#          head url by its hash; the three differ in their first 8 characters
 # Env:   OUT (runs/rf-scrape-bundle.tar.gz, runs/rf-scrape-bundle-session.tar.gz
-#        for a session, runs/rf-scrape-bundle-<name>.tar.gz for a pull request;
+#        for a session, runs/rf-scrape-bundle-<name>.tar.gz for a pull request,
+#        runs/rf-scrape-bundle-<name>-m2.tar.gz for a pull request's M2;
 #        runs/ is git-ignored)
 #        AIBRIX_REPO (../aibrix): the fork clone, for the pull request's checks
 set -euo pipefail
@@ -109,18 +129,24 @@ M2_MIN=22          # M2's cases (12 cases x 5 rounds x about 21 s)
 M2_BUILD_MIN=2     # M2's build and pre-checks
 M3_MIN=87          # M3 (5.18): the self-check 5, the idle wait up to 10, 75 windows 65, re-runs 7
 M3_BUILD_MIN=15    # M3's packages, checks, build and helper tests: with SETUP_MIN, 5.18's set-up of 20
+M2PR_MIN=100       # a pull request's M2 (5.24, R4-H): 270 cases x about 21 s, and 30 engine starts
+M2PR_BUILD_MIN=6   # its three builds and pre-checks
 MAIN8=20865462     # main, as the run directories name it
 # Upstream, exactly as bench/vm/bootstrap.sh's AIBRIX_URL: the machine fetches
 # a pull request's base from it, and bootstrap and the import compare a head
 # url with this text to label the head as upstream's rather than a fork's.
 UPSTREAM_URL=https://github.com/vllm-project/aibrix.git
 DEFAULT_STEPS="m1-payload m2-sample m2-payload"
+# A pull request's M2: the capture's payload and its load phase (fixed).
+M2PR_PAYLOAD=bench/testdata/vllm-0.34-cpu-metrics-2/payload-load.txt
+M2PR_FRAMES=bench/testdata/vllm-0.34-cpu-metrics-2/load.jsonl.xz
 
 usage() {
   echo "usage: bench/make-scrape-bundle.sh m1|m2 [payload path]" >&2
   echo "       bench/make-scrape-bundle.sh m3" >&2
   echo "       bench/make-scrape-bundle.sh session <payload path> [--m2-encoding plain] [--steps \"$DEFAULT_STEPS\"]" >&2
   echo "       bench/make-scrape-bundle.sh pr <name> <base> <head> <head url> [<head ref>] [--second-bench <file> <benchmark>] [--head-bench <file> <benchmark>]" >&2
+  echo "       bench/make-scrape-bundle.sh m2pr <name> <base> <variant> <head> <head url> [<head ref>]" >&2
   exit 2
 }
 
@@ -179,6 +205,18 @@ check_pr() {
       exit 2
     fi
   fi
+}
+
+# The variant of a pull request's M2: a full hash, neither the base nor the
+# head, and apart from both in its first 8 characters, which name its tree.
+check_variant() {
+  local LC_ALL=C
+  local hash_re='^[0-9a-f]{40}$'
+  [[ "$PR_VARIANT" =~ $hash_re ]] || { echo "the variant must be a full commit hash: 40 lowercase hex characters" >&2; exit 2; }
+  [ "$PR_VARIANT" != "$PR_BASE" ] && [ "$PR_VARIANT" != "$PR_HEAD" ] \
+    || { echo "the variant is the base or the head" >&2; exit 2; }
+  [ "${PR_VARIANT:0:8}" != "${PR_BASE:0:8}" ] && [ "${PR_VARIANT:0:8}" != "${PR_HEAD:0:8}" ] \
+    || { echo "the variant shares its first 8 characters with the base or the head, which name the trees" >&2; exit 2; }
 }
 
 # The second benchmark's arguments, as bench/vm/bootstrap.sh and
@@ -242,6 +280,8 @@ SECOND_GIVEN=0
 HB_FILE=""
 HB_NAME=""
 HB_GIVEN=0
+PR_VARIANT=""
+FRAMES=""
 STEP_NAMES="$DEFAULT_STEPS"
 case "$M" in
   m1 | m2)
@@ -290,6 +330,27 @@ case "$M" in
     [ "$SECOND_GIVEN" = 0 ] || check_second
     [ "$HB_GIVEN" = 0 ] || check_head_bench
     M=m1
+    ;;
+  m2pr)
+    # M2 at three given commits, on the fixed payload and frames. The ref is
+    # optional, as for pr.
+    [ "$#" = 5 ] || [ "$#" = 6 ] || usage
+    PR_NAME="$1" PR_BASE="$2" PR_VARIANT="$3" PR_HEAD="$4" PR_HEAD_URL="$5" PR_HEAD_REF="${6:-}"
+    [ "$#" = 5 ] || PR_HAS_REF=1
+    check_pr_name
+    # Before the other checks, as for pr.
+    OUT="${OUT:-runs/rf-scrape-bundle-$PR_NAME-m2.tar.gz}"
+    rm -f "$OUT"
+    check_pr
+    # The variant is fetched from the head url by its hash, and the variant's
+    # and the head's meta.txt lines name the pull request's fork: so the head
+    # url is a fork's, never upstream's.
+    [ "$PR_HEAD_URL" != "$UPSTREAM_URL" ] || { echo "a pull request's M2 takes the variant and the head from the pull request's fork: the head url must not be upstream's" >&2; exit 2; }
+    check_variant
+    PAYLOAD="$M2PR_PAYLOAD"
+    FRAMES="$M2PR_FRAMES"
+    ENCODING=plain
+    M=m2
     ;;
   *) usage ;;
 esac
@@ -386,6 +447,7 @@ esac
 # M3's verdict script: committed and unchanged, recorded in BUNDLE, not bundled.
 VERDICT=harness/routeloop.py
 [ -z "$PAYLOAD" ] || FILES+=("$PAYLOAD")
+[ -z "$FRAMES" ] || FILES+=("$FRAMES")
 
 # Each file must be tracked under exactly this path (so no absolute path,
 # "./" or ".." reaches BUNDLE) and unchanged since HEAD.
@@ -412,7 +474,27 @@ fi
 # runner pins (read from it at HEAD, so the two cannot drift apart), the
 # benchmark file's the same at both. Only git cat-file there: the clone is
 # read-only to this script.
-if [ -n "$PR_NAME" ]; then
+# A pull request's M2: the three commits in the fork clone, each with the two
+# functions the loop test relies on. Only git cat-file there.
+if [ -n "$PR_VARIANT" ]; then
+  AIBRIX_REPO="${AIBRIX_REPO:-../aibrix}"
+  [ -d "$AIBRIX_REPO" ] || { echo "$AIBRIX_REPO (AIBRIX_REPO) is not a directory: the fork clone is needed" >&2; exit 2; }
+  for role in base variant head; do
+    case "$role" in base) c="$PR_BASE" ;; variant) c="$PR_VARIANT" ;; head) c="$PR_HEAD" ;; esac
+    if [ "$(git -C "$AIBRIX_REPO" cat-file -t "$c" 2> /dev/null)" != commit ]; then
+      echo "the $role $c is not a commit in $AIBRIX_REPO (AIBRIX_REPO): the maker checks there that the loop test can be built at it" >&2
+      exit 2
+    fi
+    for check in "pkg/cache/cache_init.go initMetricsCache" "pkg/cache/cache_metrics_test.go newReadyMetricsPod"; do
+      f="${check% *}" fn="${check#* }"
+      # grep reads all of its input (no -q): an early exit would fail the pipe.
+      if ! git -C "$AIBRIX_REPO" cat-file blob "$c:$f" 2> /dev/null | LC_ALL=C grep -E "^func $fn\(" > /dev/null; then
+        echo "the $role ${c:0:8} has no func $fn in $f: the loop test cannot be built there" >&2
+        exit 2
+      fi
+    done
+  done
+elif [ -n "$PR_NAME" ]; then
   AIBRIX_REPO="${AIBRIX_REPO:-../aibrix}"
   [ -d "$AIBRIX_REPO" ] || { echo "$AIBRIX_REPO (AIBRIX_REPO) is not a directory: the fork clone is needed" >&2; exit 2; }
   RUNNER_TEXT="$(git cat-file blob HEAD:bench/run-scrape-bench.sh)"
@@ -524,6 +606,11 @@ if [ "$M" = session ]; then
   BUNDLE="${BUNDLE}m2 encoding: ${ENCODING:-none}
 $STEP_LINES"
 fi
+if [ -n "$PR_VARIANT" ]; then
+  BUNDLE="${BUNDLE}frames: $FRAMES
+m2 encoding: $ENCODING
+"
+fi
 if [ "$M" = m3 ]; then
   BUNDLE="${BUNDLE}verdict script: $VERDICT $(git cat-file blob "HEAD:$VERDICT" | sha256_stdin)
 "
@@ -531,7 +618,10 @@ fi
 if [ -n "$PR_NAME" ]; then
   BUNDLE="${BUNDLE}pull request: $PR_NAME
 base: $PR_BASE
-head: $PR_HEAD
+"
+  [ -z "$PR_VARIANT" ] || BUNDLE="${BUNDLE}variant: $PR_VARIANT
+"
+  BUNDLE="${BUNDLE}head: $PR_HEAD
 head url: $PR_HEAD_URL
 "
   [ "$PR_HAS_REF" = 0 ] || BUNDLE="${BUNDLE}head ref: $PR_HEAD_REF
@@ -604,7 +694,45 @@ SIZE="$(wc -c < "$OUT" | tr -d ' ')"
 echo "Bundle: $OUT ($SIZE bytes)"
 echo "sha256: $(sha256_stdin < "$OUT")"
 echo "repository commit: $COMMIT"
-if [ -n "$PR_NAME" ]; then
+if [ -n "$PR_VARIANT" ]; then
+  echo "measurement: m2 (pull request $PR_NAME), payload: $PAYLOAD"
+  echo "frames: $FRAMES"
+  echo "m2 encoding: $ENCODING"
+  echo "base: $PR_BASE"
+  echo "variant: $PR_VARIANT"
+  echo "head: $PR_HEAD"
+  echo "head url: $PR_HEAD_URL"
+  [ "$PR_HAS_REF" = 0 ] || echo "head ref: $PR_HEAD_REF"
+  echo "run directory: m2-scale-${PR_BASE:0:8}"
+  echo "M2 of the pull request at 100, 500 and 1,000 pods, base, variant and head (rough times on the"
+  echo "n2-standard-8 machine): about $SETUP_MIN min of setup, $M2PR_BUILD_MIN min of build and $M2PR_MIN min of cases,"
+  echo "plus an idle wait of up to $IDLE_MAX_MIN min: about $(about5 $((SETUP_MIN + M2PR_BUILD_MIN + M2PR_MIN + IDLE_LAST_MIN))) min in all if the wait takes about $IDLE_LAST_MIN min as last time."
+  echo
+  echo "Before the run: the base is an upstream commit (the machine fetches it"
+  echo "by its hash from $UPSTREAM_URL)."
+  echo "Before the run: the variant is pushed to the head url on a branch at"
+  echo "exactly the variant (the machine fetches it by its hash)."
+  if [ "$PR_HAS_REF" = 1 ]; then
+    echo "Before the run: $PR_HEAD_REF at the head url points at exactly the head"
+    echo "(the machine fetches the ref and stops if it is another commit)."
+    echo "Check both on the laptop before starting the VM; this must print the head"
+    echo "($PR_HEAD), and list a branch at the variant ($PR_VARIANT):"
+    echo
+    echo "git ls-remote $PR_HEAD_URL $PR_HEAD_REF"
+    echo "git ls-remote $PR_HEAD_URL"
+  else
+    echo "Before the run: the pull request's branch is pushed to the head url at"
+    echo "exactly the head (the machine fetches the head by its hash)."
+    echo "Check both on the laptop before starting the VM; this must list a branch"
+    echo "at the head ($PR_HEAD) and one at the variant ($PR_VARIANT):"
+    echo
+    echo "git ls-remote $PR_HEAD_URL"
+  fi
+  echo
+  echo "After a new push, make a new bundle."
+  echo "A second run under the same name needs results/scrape/$PR_NAME/m2-scale-${PR_BASE:0:8}/ moved away"
+  echo "before its import (the import refuses an existing destination)."
+elif [ -n "$PR_NAME" ]; then
   echo "measurement: m1 (pull request $PR_NAME), payload: none"
   echo "base: $PR_BASE"
   echo "head: $PR_HEAD"

@@ -137,6 +137,31 @@ table gets a third part (harness.scrapebench.head_part). The privacy scan
 covers these files as the others. Without these lines a pull request's
 import is what it was.
 
+When every sub-benchmark of the benchmark at the head only names a mode
+(a `mode=` part of its name, as the comparison of bounds of docs/design.md
+5.24, R4-L, has `closed` and the three bounds), the import also runs
+`benchstat -col /mode raw-<name>.txt` in the head's run directory and places
+its output beside the run directories as `m1-compare-<name>-modes.txt`
+(harness.scrapebench.modes_compare_name): the modes as columns, the rest of
+each name (the payload and the pattern) as rows. The table's third part
+names that file. A head benchmark without such names gets no such call, and
+its import and table are what they were.
+
+M2 of a pull request (bench/make-scrape-bundle.sh m2pr, docs/design.md
+5.24, R4-H) is an M2 archive whose BUNDLE has, after `payload:` (the fixed
+M2PR_PAYLOAD), `frames:` (M2PR_FRAMES) and `m2 encoding: plain`, the lines
+`pull request: <name>`, `base:`, `variant:`, `head:`, `head url:` and
+optionally `head ref:`, in this order; STATUS repeats the first four. It has
+one run directory, `m2-scale-<base8>`, with M2's file set; its meta.txt has
+the `aibrix <role>:` and `binary <role>:` lines of the three commits in place
+of M2's `aibrix:` and `binary:` (check_meta_m2pr: the base from upstream,
+the variant and the head from head_source's text, as for M1's head), and
+its raw.jsonl the records of the three roles with BUNDLE's commits
+(check_m2pr_records). Then harness/scrapeloop.py makes the pull request's
+table, the privacy scan looks besides for the head url's owner (a fork's URL
+stays in bundle/BUNDLE, which is never placed), and the run is placed under
+results/scrape/<name>/. A `frames:` line without this form is refused.
+
 Exit status (as on the machine): 0 done; 1 another failure; 2 a check of the
 input or a precondition failed; 3 fewer than MIN_FOCUS_SAMPLES samples under
 the focus, or pprof's count differs from Python's; 4 a share disagrees with
@@ -204,6 +229,20 @@ SECOND_ROUNDS = 10
 HEAD_BENCH_KEY = "head benchmark"
 HEAD_META_KEYS = ("head benchmark", "head binary", "head rounds")
 HEAD_ROUNDS = 10
+# M2 of a pull request (docs/design.md 5.24, R4-H; bench/make-scrape-bundle.sh
+# m2pr): its lines in BUNDLE, in this order (then optionally PR_REF_KEY;
+# STATUS repeats the first four), its fixed payload and frames (bundled,
+# tracked), its measurement line, and the keys its meta.txt has once
+# (bench/scrape/run-scrape-loop.sh in pull-request mode).
+M2PR_KEYS = ("pull request", "base", "variant", "head", "head url")
+M2PR_ROLES = ("base", "variant", "head")
+M2PR_PAYLOAD = "bench/testdata/vllm-0.34-cpu-metrics-2/payload-load.txt"
+M2PR_FRAMES = "bench/testdata/vllm-0.34-cpu-metrics-2/load.jsonl.xz"
+M2PR_MEASUREMENT = "M2 of a pull request,"
+META_KEYS_M2PR = (
+    "measurement", "aibrix base", "aibrix variant", "aibrix head", "added", "harness", "payload", "frames",
+    "workloads", "go", "binary base", "binary variant", "binary head", "fake engine", "machine", "os", "kernel",
+    "gce", "unset variables", "engine encoding", "settings", "clock ticks", "allocations", "heap", "done")
 MODULE = "github.com/vllm-project/aibrix"
 # The toolchain that built the binaries on the machine; its pprof reads them.
 PPROF_TOOLCHAIN = "go1.22.6"
@@ -480,7 +519,14 @@ def read_pull_request(bundle: dict[str, list[str]], status: dict[str, list[str]]
     sample only; two commits whose run directories differ; a GitHub URL with
     no query or credentials; a plain refs/ name. STATUS must name the same
     pull request, base and head. The URL is not returned: nothing placed may
-    hold a fork's."""
+    hold a fork's.
+
+    A BUNDLE or STATUS with a `variant:` line is M2 of a pull request:
+    read_m2_pull_request. A `frames:` line belongs to it only."""
+    if "variant" in bundle or "variant" in status:
+        return read_m2_pull_request(bundle, status)
+    if "frames" in bundle:
+        raise Stop(2, "BUNDLE: a frames line without an M2 pull request (its variant line)")
     present = [k for k in PR_KEYS if k in bundle]
     if not present:
         if any(k in status for k in PR_KEYS[:3]):
@@ -547,6 +593,117 @@ def read_pull_request(bundle: dict[str, list[str]], status: dict[str, list[str]]
             raise Stop(2, f"BUNDLE: head benchmark {m.group(2)} is the second benchmark too")
         pr["head_bench_file"], pr["head_bench_name"] = m.group(1), m.group(2)
     return pr
+
+
+def read_m2_pull_request(bundle: dict[str, list[str]], status: dict[str, list[str]]) -> dict[str, str]:
+    """M2 of a pull request (see the docstring): its name, the three commits
+    and the variant's and the head's source text (head_source; both come
+    from the head url), with "variant" as the mark of this kind. The checks
+    are the maker's: all five lines, each once and in their order, at most
+    one head ref; M2 with the fixed payload, frames and plain encoding, no
+    benchmark lines of M1; three commits whose first 8 characters differ (each
+    has its own binary); the URL and the ref as for M1. STATUS must name the
+    same pull request and commits. The URL is not returned."""
+    present = [k for k in bundle if k in M2PR_KEYS]  # in BUNDLE's order
+    if present != list(M2PR_KEYS) or any(len(bundle[k]) != 1 for k in M2PR_KEYS):
+        raise Stop(2, f"BUNDLE: M2 of a pull request needs each of {list(M2PR_KEYS)} once, in this order; it has "
+                      + ", ".join(f"{k} x{len(bundle.get(k, []))}" for k in M2PR_KEYS))
+    name, base, variant, head, url = (bundle[k][0] for k in M2PR_KEYS)
+    if not PR_NAME.fullmatch(name):
+        raise Stop(2, f"BUNDLE: pull request {name!r}, expected pr<number>")
+    commits = {"base": base, "variant": variant, "head": head}
+    for key, c in commits.items():
+        if not PR_COMMIT.fullmatch(c):
+            raise Stop(2, f"BUNDLE: {key} {c!r} is not a 40-character lowercase commit hash")
+    # Each commit's binary is cache-<first 8 characters>.test.
+    if len({c[:8] for c in commits.values()}) != 3:
+        raise Stop(2, "BUNDLE: base, variant and head do not differ in their first 8 characters")
+    # The variant and the head come from a fork (the maker's and the
+    # machine's rule): the variant is fetched by its hash, and both meta.txt
+    # lines name the fork.
+    if url == UPSTREAM_URL:
+        raise Stop(2, "BUNDLE: a pull request's M2 takes its head url from a fork, not from upstream")
+    # The URL and the ref are not printed: they may name the fork's owner.
+    if not PR_HEAD_URL.fullmatch(url) or ".." in url:
+        raise Stop(2, "BUNDLE: head url is not https://github.com/<owner>/<repository> "
+                      "(no query, no credentials, no '..')")
+    refs = bundle.get(PR_REF_KEY, [])
+    if len(refs) > 1:
+        raise Stop(2, f"BUNDLE: {len(refs)} head ref lines")
+    ref = refs[0] if refs else ""
+    if refs and (not PR_HEAD_REF.fullmatch(ref) or ".." in ref or "//" in ref
+                 or ref.endswith(("/", ".", ".lock"))):
+        raise Stop(2, "BUNDLE: head ref is not refs/<name> (no '..' or '//', not ending in '/', '.' or '.lock')")
+    for key, want in (("measurements", "m2"), ("payload", M2PR_PAYLOAD), ("frames", M2PR_FRAMES),
+                      ("m2 encoding", M2_ENCODING)):
+        if bundle.get(key) != [want]:
+            raise Stop(2, f"BUNDLE: M2 of a pull request needs {key} {want!r}; it has {bundle.get(key)}")
+    for key in (SECOND_KEY, HEAD_BENCH_KEY):
+        if key in bundle:
+            raise Stop(2, f"BUNDLE: a {key} line in M2 of a pull request")
+    for key, want in zip(M2PR_KEYS[:4], (name, base, variant, head)):
+        if status.get(key) != [want]:
+            raise Stop(2, f"STATUS: {key} {status.get(key)}, BUNDLE says {want!r}")
+    return {"name": name, **commits, "head_source": head_source(url, ref)}
+
+
+def fork_patterns(bundle: dict[str, list[str]]) -> list[tuple[str, re.Pattern]]:
+    """For M2 of a pull request: the privacy scan's patterns of its head url,
+    the URL's `github.com/<owner>` and the owner as a whole word, unless the
+    URL is upstream's. A placed file must hold neither (the docstring)."""
+    url = bundle["head url"][0]
+    owner = url.split("/")[3]
+    if owner.lower() == UPSTREAM_URL.split("/")[3]:
+        return []
+    patterns = [("the head url", re.compile(re.escape(f"github.com/{owner}"), re.I))]
+    if len(owner) >= 3:
+        patterns.append(("the head url's owner", whole_word(owner)))
+    return patterns
+
+
+def check_meta_m2pr(run: Path, pr: dict[str, str], bundle_commit: str) -> None:
+    """The meta.txt of M2 of a pull request: each of META_KEYS_M2PR once; the
+    measurement; the three `aibrix <role>:` lines, the base from upstream
+    and the variant and the head from head_source's text; the three
+    `binary <role>:` lines and the fake engine's; go1.22.6; the harness is
+    the bundle commit; the fixed payload and frames; a done line."""
+    meta = _fields((run / "meta.txt").read_text())
+    for key in META_KEYS_M2PR:
+        if len(meta.get(key, [])) != 1:
+            raise Stop(2, f"{run.name}/meta.txt: {key!r} appears {len(meta.get(key, []))} times, expected once")
+    value = {key: meta[key][0] for key in META_KEYS_M2PR}
+    if not value["measurement"].startswith(M2PR_MEASUREMENT):
+        raise Stop(2, f"{run.name}/meta.txt: measurement {value['measurement']!r}, expected {M2PR_MEASUREMENT!r}...")
+    for role in M2PR_ROLES:
+        want = f"{pr[role]}, {UPSTREAM_SOURCE if role == 'base' else pr['head_source']}"
+        if value[f"aibrix {role}"] != want:
+            raise Stop(2, f"{run.name}/meta.txt: aibrix {role} {value[f'aibrix {role}']!r}, expected {want!r}")
+        if not re.fullmatch(rf"{pr[role][:8]} go1\.22\.6, sha256 [0-9a-f]{{64}}", value[f"binary {role}"]):
+            raise Stop(2, f"{run.name}/meta.txt: binary {role} {value[f'binary {role}']!r}, expected "
+                          f"{pr[role][:8]} go1.22.6 with its sha256")
+    if not re.fullmatch(r"go1\.22\.6, sha256 [0-9a-f]{64}", value["fake engine"]):
+        raise Stop(2, f"{run.name}/meta.txt: fake engine {value['fake engine']!r}, expected go1.22.6 with its sha256")
+    if not value["go"].startswith(GO_LINE):
+        raise Stop(2, f"{run.name}/meta.txt: go {value['go']!r}, expected {GO_LINE!r}")
+    if value["harness"] != bundle_commit:
+        raise Stop(2, f"{run.name}/meta.txt: harness {value['harness']!r} is not the bundle commit")
+    for key, want in (("payload", M2PR_PAYLOAD), ("frames", M2PR_FRAMES)):
+        if not value[key].startswith(want + ", "):
+            raise Stop(2, f"{run.name}/meta.txt: {key} {value[key][:80]!r}, expected {want}, ...")
+    if not value["done"]:
+        raise Stop(2, f"{run.name}/meta.txt: empty done")
+
+
+def check_m2pr_records(run: Path, pr: dict[str, str]) -> None:
+    """raw.jsonl of M2 of a pull request: records of rfPRResult
+    (scrapeloop.load_pr), whose roles have BUNDLE's commits."""
+    try:
+        commits = scrapeloop.pr_commits(scrapeloop.load_pr(run / "raw.jsonl"))
+    except ValueError as e:
+        raise Stop(2, f"{run.name}/raw.jsonl: {e}")
+    want = {role: pr[role] for role in M2PR_ROLES}
+    if commits != want:
+        raise Stop(2, f"{run.name}/raw.jsonl: the roles' commits are {commits}, BUNDLE says {want}")
 
 
 def pr_roles(pr: dict[str, str]) -> dict[str, str]:
@@ -643,7 +800,10 @@ def expected_runs(payload: str, measurement: str = "m1", pr: dict[str, str] | No
     """Run directory name -> the AIBrix commit it measured. M1 measures
     upstream's sample at the pin and at main (a pull request's: at its base
     and head, in that order), and a captured payload at main only; M2 and M3
-    run at main only (M3 takes no payload)."""
+    run at main only (M3 takes no payload). M2 of a pull request has one run
+    directory, named by its base, for its three commits."""
+    if pr and pr.get("variant"):
+        return {f"m2-scale-{pr['base'][:8]}": pr["base"]}
     if pr:
         return {name: pr[role] for name, role in pr_roles(pr).items()}
     if measurement == "m3":
@@ -1033,6 +1193,24 @@ def compare_second(stage: Path, pr: dict[str, str], run_cmd=run_command) -> list
     return written
 
 
+def compare_modes(stage: Path, pr: dict[str, str], run_cmd=run_command) -> list[str]:
+    """The comparison of the modes of the benchmark at the head only, when
+    every sub-benchmark names one (scrapebench.has_modes; see the
+    docstring): `benchstat -col /mode` of the head's raw file, run in the
+    head's run directory on its relative name, written beside the run
+    directories. Returns its name, or nothing for a benchmark without modes."""
+    name = pr["head_bench_name"]
+    raw = scrapebench.second_raw_name(name)
+    head_dir = stage / f"m1-{pr['head'][:8]}"
+    subs = scrapebench.result_metrics((head_dir / raw).read_text(), name, benchmem=False)
+    if not scrapebench.has_modes(subs):
+        return []
+    out = run_cmd(["go", "run", BENCHSTAT, "-col", "/mode", raw], cwd=head_dir, env={"GOTOOLCHAIN": "local"})
+    path = stage / scrapebench.modes_compare_name(name)
+    path.write_bytes(out.stdout)
+    return [path.name]
+
+
 def check_pr_run_files(run: Path, second: set[str] = frozenset()) -> None:
     """A pull request's run directory, before the scan and the placing, holds
     exactly the machine's files and the laptop's reports: no file of the
@@ -1239,9 +1417,13 @@ def import_archive(archive: Path, repo: Path, results: Path, aibrix: Path, run=r
                          "m3": RUN_FILES_M3}.get(m, RUN_FILES_M2)
                   for name, (m, _) in runs.items()},
                  ignored)
+    m2pr = bool(pr and pr.get("variant"))  # M2 of a pull request
     for name, (m, c) in runs.items():
-        check_meta(stage / name, c, bundle_commit, m, roles.get(name, ""),
-                   pr["head_source"] if pr else HEAD_SOURCE)
+        if m2pr:
+            check_meta_m2pr(stage / name, pr, bundle_commit)
+        else:
+            check_meta(stage / name, c, bundle_commit, m, roles.get(name, ""),
+                       pr["head_source"] if pr else HEAD_SOURCE)
         if m in ("m2", "m3"):
             check_encoding(stage / name)  # single or session: plain only
         if m == "m3":
@@ -1264,7 +1446,11 @@ def import_archive(archive: Path, repo: Path, results: Path, aibrix: Path, run=r
                 raise Stop(2, f"{name}/meta.txt: {stray[0]!r} without BUNDLE's head benchmark line")
     print(f"checks passed: {measurement}, bundle commit {bundle_commit}, "
           f"payload {payload or 'upstream sample'}, runs {', '.join(runs)}")
-    if pr:
+    if m2pr:
+        print(f"M2 of pull request {pr['name']}: base {pr['base']}, variant {pr['variant']}, head {pr['head']}; "
+              f"to be placed under {results / pr['name']}")
+        results = results / pr["name"]
+    elif pr:
         print(f"pull request {pr['name']}: base {pr['base']}, head {pr['head']}; "
               f"to be placed under {results / pr['name']}")
         results = results / pr["name"]
@@ -1276,6 +1462,8 @@ def import_archive(archive: Path, repo: Path, results: Path, aibrix: Path, run=r
     # M2: no profiles, reports, shares or benchstat; its table in its run directory.
     for name, (m, _) in runs.items():
         if m == "m2":
+            if m2pr:
+                check_m2pr_records(stage / name, pr)
             try:
                 scrapeloop.table(stage / name)
             except ValueError as e:  # a missing field, a repeated case, no records
@@ -1290,7 +1478,7 @@ def import_archive(archive: Path, repo: Path, results: Path, aibrix: Path, run=r
     if failed_at:
         found_ignored = sorted(n for n in ignored if (stage / n).is_dir())
         placed.append(write_session_status(stage, archive, repo, list(runs), found_ignored, again_command))
-    scan_and_place(stage, staging, repo, results, placed)
+    scan_and_place(stage, staging, repo, results, placed, fork_patterns(bundle) if m2pr else [])
     if failed_at:
         print_partial(status, done, found_ignored, again_command)
 
@@ -1386,6 +1574,8 @@ def m1_reports(stage: Path, staging: Path, repo: Path, archive: Path, aibrix: Pa
             written.append(compare(stage, run, [(roles[d.name], d.name) for d in dirs]).name)
             if pr.get("second_name"):
                 written += compare_second(stage, pr, run)
+            if pr.get("head_bench_name"):
+                written += compare_modes(stage, pr, run)
         elif not payload:
             written.append(compare(stage, run).name)
         # No roles passed: the table takes them from the `role:` lines that
@@ -1408,15 +1598,18 @@ def m1_reports(stage: Path, staging: Path, repo: Path, archive: Path, aibrix: Pa
     return written
 
 
-def scan_and_place(stage: Path, staging: Path, repo: Path, results: Path, placed: list[str]) -> None:
-    """The final privacy scan over every file to be placed, then the placing."""
+def scan_and_place(stage: Path, staging: Path, repo: Path, results: Path, placed: list[str],
+                   extra: list[tuple[str, re.Pattern]] = ()) -> None:
+    """The final privacy scan over every file to be placed, then the placing.
+    `extra`: patterns besides the generic and the identity ones (M2 of a
+    pull request: fork_patterns)."""
     files = []
     for n in placed:
         if (stage / n).is_dir():
             files += sorted(p for p in (stage / n).rglob("*") if p.is_file())
         else:
             files.append(stage / n)
-    hits = scan(files, GENERIC_PATTERNS + identity_patterns(repo), stage)
+    hits = scan(files, GENERIC_PATTERNS + identity_patterns(repo) + list(extra), stage)
     if hits:
         raise Stop(2, "privacy scan found, nothing placed:\n" + "\n".join(hits))
     place(stage, results, placed)

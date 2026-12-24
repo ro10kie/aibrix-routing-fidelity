@@ -47,6 +47,16 @@
 #   also say "head benchmark: <file> <name>" (docs/design.md 5.24, P4-E):
 #   the M1 runner then runs that benchmark at the head only
 #   (M1_HEAD_BENCH_FILE, M1_HEAD_BENCH).
+# - A pull request's M2 (docs/design.md 5.24, R4-H) is an m2 bundle whose
+#   BUNDLE carries, after "payload: <payload>", "frames: <path>" (the
+#   capture's load.jsonl.xz, bundled) and "m2 encoding: plain", then the
+#   pull-request lines with "variant: <commit>" between "base:" and "head:".
+#   The base is fetched from upstream, the head from the head url (by the ref
+#   if one is given, else by its hash) and the variant from the head url by
+#   its hash. The M2 runner then measures the three commits, labelled base,
+#   variant and head (M2_ROLES, M2_HEAD_SOURCE, M2_FRAMES, M2_FRAMES_NAME),
+#   into m2-scale-<base[:8]>; xz-utils is installed if xz is missing. STATUS
+#   repeats the pull request's name, base, variant and head.
 # - On exit, success or not, it scans every result file for this machine's
 #   identity strings (user, home, host, instance, project, IPs), after
 #   masking this run's own paths and names in a copy (mask_own_text), writes
@@ -121,6 +131,8 @@ M2_MIN=22          # M2's cases (12 cases x 5 rounds x about 21 s)
 M2_BUILD_MIN=2     # M2's build and pre-checks
 M3_MIN=87          # M3 (5.18): the self-check 5, the idle wait up to 10, 75 windows 65, re-runs 7
 M3_BUILD_MIN=15    # M3's packages, checks, build and helper tests: with SETUP_MIN, 5.18's set-up of 20
+M2PR_MIN=100       # a pull request's M2 (5.24, R4-H): 270 cases x about 21 s, and 30 engine starts
+M2PR_BUILD_MIN=6   # its three builds and pre-checks
 
 # State of one run, set by run_child (and by the tests).
 M=""             # m1, m2, m3 or session
@@ -146,6 +158,8 @@ PR_SECOND_FILE=""  # its optional "second benchmark:": the benchmark's file in t
 PR_SECOND_NAME=""  # and its name
 PR_HEAD_BENCH_FILE=""  # its optional "head benchmark:": the file of a benchmark at the head only
 PR_HEAD_BENCH_NAME=""  # and its name
+PR_VARIANT=""    # a pull request's M2: its "variant:" commit (empty for M1)
+PR_FRAMES=""     # and its "frames:", the bundled frames file's repository path
 
 # The identity strings: kind, how to match it ("word" or "fixed"), value.
 ID_KIND=()
@@ -283,9 +297,10 @@ verify_bundle() {
 # check_pull_request <BUNDLE file>: reads a pull-request bundle's four lines
 # and its optional "head ref:" into PR_NAME, PR_BASE, PR_HEAD, PR_HEAD_URL and
 # PR_HEAD_REF (and its optional "second benchmark:" and "head benchmark:"
-# into PR_SECOND_* and PR_HEAD_BENCH_*), and stops (exit 2) on lines that
-# bench/make-scrape-bundle.sh would not write. A bundle without any of them
-# leaves them empty. The rules are the maker's and the importer's: the run
+# into PR_SECOND_* and PR_HEAD_BENCH_*; for a pull request's M2 its
+# "variant:" and "frames:" into PR_VARIANT and PR_FRAMES), and stops (exit 2)
+# on lines that bench/make-scrape-bundle.sh would not write. A bundle without
+# any of them leaves them empty. The rules are the maker's and the importer's: the run
 # directories are m1-<commit[:8]>, so base and head must differ in their
 # first 8 characters;
 # the URL is a plain https GitHub repository, so it carries no credentials,
@@ -293,7 +308,8 @@ verify_bundle() {
 check_pull_request() {
   local LC_ALL=C
   local f="$1" k n present=0 name base head url ref="" has_ref has_second second="" second_file="" second_name=""
-  local has_headb headb="" headb_file="" headb_name=""
+  local has_headb headb="" headb_file="" headb_name="" has_variant has_frames variant="" frames=""
+  local frames_re='^([A-Za-z0-9][A-Za-z0-9_.-]*/)*[A-Za-z0-9][A-Za-z0-9_.-]*\.jsonl\.xz$'
   local url_re='^https://github\.com/[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+$' ref_re='^refs/[A-Za-z0-9._/-]+$'
   local second_re='^(([A-Za-z0-9][A-Za-z0-9_.-]*/)+[A-Za-z0-9][A-Za-z0-9_.-]*_test\.go) (Benchmark[A-Za-z0-9_]+)$'
   for k in "pull request" base head "head url"; do
@@ -307,10 +323,16 @@ check_pull_request() {
   [ "$has_second" -le 1 ] || stop 2 "BUNDLE has $has_second 'second benchmark:' lines"
   has_headb="$(grep -c "^head benchmark:" "$f" || true)"
   [ "$has_headb" -le 1 ] || stop 2 "BUNDLE has $has_headb 'head benchmark:' lines"
+  has_variant="$(grep -c "^variant:" "$f" || true)"
+  [ "$has_variant" -le 1 ] || stop 2 "BUNDLE has $has_variant 'variant:' lines"
+  has_frames="$(grep -c "^frames:" "$f" || true)"
+  [ "$has_frames" -le 1 ] || stop 2 "BUNDLE has $has_frames 'frames:' lines"
   if [ "$present" = 0 ]; then
     [ "$has_ref" = 0 ] || stop 2 "BUNDLE has a 'head ref:' line but no pull request"
     [ "$has_second" = 0 ] || stop 2 "BUNDLE has a 'second benchmark:' line but no pull request"
     [ "$has_headb" = 0 ] || stop 2 "BUNDLE has a 'head benchmark:' line but no pull request"
+    [ "$has_variant" = 0 ] || stop 2 "BUNDLE has a 'variant:' line but no pull request"
+    [ "$has_frames" = 0 ] || stop 2 "BUNDLE has a 'frames:' line but no pull request"
     return 0
   fi
   [ "$present" = 4 ] || stop 2 "BUNDLE has $present of the 4 pull-request lines (pull request, base, head, head url); a pull-request bundle needs all four"
@@ -354,6 +376,36 @@ check_pull_request() {
     fi
     headb_file="${BASH_REMATCH[1]}" headb_name="${BASH_REMATCH[3]}"
     [ "$headb_name" != "$second_name" ] || stop 2 "BUNDLE's head benchmark has the second benchmark's name"
+  fi
+  # A pull request's M2: the variant, a third commit fetched from the head
+  # url, and the frames; M2 on the bundle's payload, plain, and no
+  # benchmark of M1's. Its run directory is m2-scale-<base[:8]> and its trees
+  # are named after each commit's first 8 characters.
+  if [ "$has_variant" = 1 ] || [ "$has_frames" = 1 ]; then
+    [ "$has_variant" = 1 ] && [ "$has_frames" = 1 ] || stop 2 "BUNDLE has a 'variant:' line or a 'frames:' line but not both"
+    variant="$(file_value variant "$f")"
+    frames="$(file_value frames "$f")"
+    [[ "$variant" =~ ^[0-9a-f]{40}$ ]] || stop 2 "BUNDLE's variant is not a full 40-character commit: $variant"
+    [ "$variant" != "$base" ] && [ "$variant" != "$head" ] || stop 2 "BUNDLE's variant is the base or the head"
+    [ "${variant:0:8}" != "${base:0:8}" ] && [ "${variant:0:8}" != "${head:0:8}" ] ||
+      stop 2 "BUNDLE's variant begins with the base's or the head's first 8 characters: their trees would be the same"
+    if ! [[ "$frames" =~ $frames_re ]] || [[ "$frames" == *..* ]]; then
+      stop 2 "BUNDLE's frames is not a repository path ending in .jsonl.xz"
+    fi
+    [ "$has_second" = 0 ] && [ "$has_headb" = 0 ] || stop 2 "a pull request's M2 bundle has no second benchmark or head benchmark"
+    [ "$(file_value measurements "$f")" = m2 ] || stop 2 "a pull request's M2 bundle must say 'measurements: m2'"
+    # The payload and the frames are the ones bench/make-scrape-bundle.sh
+    # writes, which harness/scrapeimport.py requires.
+    [ "$(file_value payload "$f")" = bench/testdata/vllm-0.34-cpu-metrics-2/payload-load.txt ] ||
+      stop 2 "a pull request's M2 bundle must say 'payload: bench/testdata/vllm-0.34-cpu-metrics-2/payload-load.txt'"
+    [ "$frames" = bench/testdata/vllm-0.34-cpu-metrics-2/load.jsonl.xz ] ||
+      stop 2 "a pull request's M2 bundle must say 'frames: bench/testdata/vllm-0.34-cpu-metrics-2/load.jsonl.xz'"
+    # The variant and the head come from the pull request's fork (the maker's rule).
+    [ "$url" != "$AIBRIX_URL" ] || stop 2 "a pull request's M2 bundle takes its head url from a fork, not from upstream"
+    [ "$(file_value "m2 encoding" "$f")" = plain ] || stop 2 "a pull request's M2 bundle must say 'm2 encoding: plain'"
+    PR_NAME="$name" PR_BASE="$base" PR_HEAD="$head" PR_HEAD_URL="$url" PR_HEAD_REF="$ref"
+    PR_VARIANT="$variant" PR_FRAMES="$frames"
+    return 0
   fi
   [ "$(file_value measurements "$f")" = m1 ] || stop 2 "a pull-request bundle must say 'measurements: m1'"
   [ "$(file_value payload "$f")" = none ] || stop 2 "a pull-request bundle must say 'payload: none' (M1 on upstream's sample)"
@@ -624,9 +676,10 @@ masked_list() {
 #      path there need not be followed by a separator, so "up to the first
 #      non-path character" could run on into the next string and hide it.
 #      Only the test binaries' own paths are masked (a fixed pattern: run
-#      stamp, m1|m2 with work/, or session with work-<n>/, commit; or m3's
-#      three binaries under work/m3/bin/), then $RF itself, so that the rest
-#      of any other path stays searched.
+#      stamp, m1|m2 with work/, or session with work-<n>/, commit; a pull
+#      request's M2 binaries, cache-<commit[:8]>.test under work/m2/bin/; or
+#      m3's three binaries under work/m3/bin/), then $RF itself, so that the
+#      rest of any other path stays searched.
 # 2. OWN_NAMES: the bundle's file names and paths, as whole tokens.
 # 3. The archive names that finish() gives (rf-scrape-m1-<stamp>.tar.gz,
 #    rf-scrape-m3-<stamp>.tar.gz, rf-scrape-session-<payload>-<stamp>.tar.gz ...).
@@ -692,7 +745,7 @@ mask_own_text() {
 
     # 1. The work directory and the paths under it.
     if ($t =~ /\0/) {
-      $t =~ s{\Q$rf\E/runs/[0-9]{8}T[0-9]{6}Z-(?:(?:m[12]/work|session/work-[0-9]+)/(?:bin/cache-[0-9a-f]{8}\.test|m2/bin/(?:cache\.test|fake-engine))|m3/work/m3/bin/(?:gateway\.test|route-sender|route-engine))}{#}g;
+      $t =~ s{\Q$rf\E/runs/[0-9]{8}T[0-9]{6}Z-(?:(?:m[12]/work|session/work-[0-9]+)/(?:bin/cache-[0-9a-f]{8}\.test|m2/bin/(?:cache(?:-[0-9a-f]{8})?\.test|fake-engine))|m3/work/m3/bin/(?:gateway\.test|route-sender|route-engine))}{#}g;
       $t =~ s{\Q$rf\E$end}{#}g;
     } else {
       # A part ".." would climb out of $RF, so the masked path stops before it.
@@ -1002,7 +1055,12 @@ check_bundle() {
     stop 2 "the payload named in BUNDLE is not in the bundle"
   fi
   check_pull_request "$B/BUNDLE"
-  [ -z "$PR_NAME" ] || echo "pull request $PR_NAME: base $PR_BASE, head $PR_HEAD"
+  if [ -n "$PR_VARIANT" ]; then
+    [ -f "$B/$PR_FRAMES" ] || stop 2 "the frames named in BUNDLE are not in the bundle"
+    echo "pull request $PR_NAME: base $PR_BASE, variant $PR_VARIANT, head $PR_HEAD"
+  else
+    [ -z "$PR_NAME" ] || echo "pull request $PR_NAME: base $PR_BASE, head $PR_HEAD"
+  fi
   [ -z "$PR_SECOND_NAME" ] || echo "second benchmark: $PR_SECOND_NAME in the head's $PR_SECOND_FILE, at both commits"
   [ -z "$PR_HEAD_BENCH_NAME" ] || echo "head benchmark: $PR_HEAD_BENCH_NAME in the head's $PR_HEAD_BENCH_FILE, at the head only"
   # A single measurement is one step. A session lists its steps in BUNDLE.
@@ -1137,6 +1195,10 @@ install_packages() {
   if [ "$M" = m3 ]; then
     command -v redis-server > /dev/null || pkgs="$pkgs redis-server"
   fi
+  # A pull request's M2 decompresses its frames on the machine.
+  if [ -n "$PR_VARIANT" ]; then
+    command -v xz > /dev/null || pkgs="$pkgs xz-utils"
+  fi
   if [ -n "$pkgs" ]; then
     sudo -n true 2> /dev/null || stop 2 "installing$pkgs needs passwordless sudo"
     apt_update
@@ -1150,6 +1212,10 @@ install_packages() {
   v="$(curl --version)"
   { git --version; echo "${v%%$'\n'*}"; } > "$STAGE/tools.txt"
   [ "$M" != m3 ] || redis-server --version >> "$STAGE/tools.txt"
+  if [ -n "$PR_VARIANT" ]; then
+    v="$(xz --version)"
+    echo "${v%%$'\n'*}" >> "$STAGE/tools.txt"
+  fi
 }
 
 # Records the machine (machine.txt, lscpu.txt) and reads the identity strings.
@@ -1233,6 +1299,8 @@ fetch_aibrix() {
   # head is in a fork, or in upstream only under its ref (a draft's
   # refs/pull/<N>/head), until the pull request is merged.
   [ -z "$PR_NAME" ] || COMMITS="$PR_BASE $PR_HEAD"
+  # A pull request's M2: the variant too, between them.
+  [ -z "$PR_VARIANT" ] || COMMITS="$PR_BASE $PR_VARIANT $PR_HEAD"
   [ -d "$RF/aibrix.git" ] || git init -q --bare "$RF/aibrix.git"
   read -r -a commits <<< "$COMMITS"
   if [ -n "$PR_NAME" ]; then
@@ -1252,6 +1320,12 @@ fetch_aibrix() {
       GIT_TERMINAL_PROMPT=0 git -C "$RF/aibrix.git" fetch --quiet --depth 1 --no-tags "$PR_HEAD_URL" "$PR_HEAD" ||
         stop 1 "fetching the head from $where failed (is the branch pushed at exactly this commit?)"
     fi
+    # The variant, after the head's ref was checked: from the head url, by
+    # its hash.
+    if [ -n "$PR_VARIANT" ]; then
+      GIT_TERMINAL_PROMPT=0 git -C "$RF/aibrix.git" fetch --quiet --depth 1 --no-tags "$PR_HEAD_URL" "$PR_VARIANT" ||
+        stop 1 "fetching the variant from $where failed (is a branch pushed at exactly this commit?)"
+    fi
   else
     GIT_TERMINAL_PROMPT=0 git -C "$RF/aibrix.git" fetch --quiet --depth 1 --no-tags "$AIBRIX_URL" "${commits[@]}" ||
       stop 1 "fetching AIBrix failed"
@@ -1260,7 +1334,9 @@ fetch_aibrix() {
     got="$(git -C "$RF/aibrix.git" rev-parse --verify -q "$c^{commit}" || true)"
     [ "$got" = "$c" ] || stop 2 "AIBrix commit $c is not in the fetched repository"
   done
-  if [ -n "$PR_NAME" ]; then
+  if [ -n "$PR_VARIANT" ]; then
+    echo "AIBrix: base $PR_BASE (upstream), variant $PR_VARIANT ($where), head $PR_HEAD ($where)"
+  elif [ -n "$PR_NAME" ]; then
     echo "AIBrix: base $PR_BASE (upstream), head $PR_HEAD ($where)"
   else
     echo "AIBrix: $COMMITS"
@@ -1295,6 +1371,14 @@ run_runner() {
     # runner's default, plain, unless the caller's environment sets it). The
     # import on the laptop places only plain runs (amendment E5).
     [ -z "$enc" ] || export M2_ENGINE_ENCODING="$enc"
+    # A pull request's M2: the three roles, the variant's and the head's
+    # source text and the frames, from BUNDLE only, as M1's roles below.
+    if [ "$m" = m2 ] && [ -n "$PR_VARIANT" ]; then
+      export M2_ROLES="base variant head" M2_HEAD_SOURCE="$(head_source)" M2_FRAMES="$B/$PR_FRAMES" \
+        M2_FRAMES_NAME="$PR_FRAMES" M2_ENGINE_ENCODING=plain
+    else
+      unset M2_ROLES M2_HEAD_SOURCE M2_FRAMES M2_FRAMES_NAME
+    fi
     # The M1 runner labels the two commits of a pull request "base" and
     # "head" and writes the head's source text. They come from BUNDLE only:
     # a value in the caller's environment would relabel the pin and main.
@@ -1403,6 +1487,7 @@ run_child() {
     run_session_steps
   else
     step "run-$M"
+    [ -z "$PR_VARIANT" ] || echo "M2 of pull request $PR_NAME at 100, 500 and 1,000 pods: base ${PR_BASE:0:8}, variant ${PR_VARIANT:0:8}, head ${PR_HEAD:0:8}, into m2-scale-${PR_BASE:0:8}: about $M2PR_BUILD_MIN min of build and $M2PR_MIN min of cases, plus an idle wait of up to $IDLE_MAX_MIN min"
     [ "$M" != m3 ] || echo "M3, into m3-${MAIN:0:8}: about $M3_BUILD_MIN min of packages, checks, build and helper tests and $M3_MIN min of probes, windows and re-runs, including an idle wait of up to $IDLE_MAX_MIN min (5.18: the session at most about 1 h 50, about 1 h 40 if the machine is idle at once)"
     run_measurement
   fi
@@ -1519,6 +1604,7 @@ finish() {
     if [ -n "$PR_NAME" ]; then
       echo "pull request: $PR_NAME"
       echo "base: $PR_BASE"
+      [ -z "$PR_VARIANT" ] || echo "variant: $PR_VARIANT"
       echo "head: $PR_HEAD"
     fi
     echo "step: $STEP"

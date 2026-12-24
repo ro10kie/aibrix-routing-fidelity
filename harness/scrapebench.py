@@ -1520,6 +1520,21 @@ def pr_table(dirs: list[Path]) -> str:
     return "\n".join(lines + sections).rstrip() + "\n"
 
 
+def has_modes(subs) -> bool:
+    """Whether every sub-benchmark's name has a `mode=` part, as the
+    comparison of bounds has (docs/design.md 5.24, R4-L): then
+    `benchstat -col /mode` compares the modes. A benchmark without
+    sub-benchmarks ("") has none."""
+    subs = list(subs)
+    return bool(subs) and all(any(p.startswith("mode=") for p in sub.split("/")) for sub in subs)
+
+
+def modes_compare_name(name: str) -> str:
+    """The comparison of the modes of a benchmark at the head only, next to
+    the run directories (harness/scrapeimport.py, compare_modes)."""
+    return f"m1-compare-{name}-modes.txt"
+
+
 def _decimals(text: str) -> int:
     return len(text.split(".")[1]) if "." in text else 0
 
@@ -1543,7 +1558,13 @@ def head_part(run: Path, name: str) -> list[str]:
              f"From the head's `{raw}` and `meta.txt` (docs/design.md 5.24, P4-E): it uses names the base "
              "does not have.", "",
              f"- {run.name}: {_meta(meta, 'head benchmark') or '?'}",
-             f"- rounds: {_meta(meta, 'head rounds') or '?'}", "",
+             f"- rounds: {_meta(meta, 'head rounds') or '?'}"]
+    if has_modes(results):
+        # The import writes it (compare_modes); only its name is read from the raw file here.
+        lines.append(f"- the comparison of the modes: `{modes_compare_name(name)}` beside the run directories, "
+                     f"`benchstat -col /mode {raw}` in {run.name}: the modes as columns, the rest of each name "
+                     "as rows")
+    lines += ["",
              "| Sub-benchmark | n | | median | lowest | highest |",
              "|---|---|---|---:|---:|---:|"]
     for sub, rows in results.items():
