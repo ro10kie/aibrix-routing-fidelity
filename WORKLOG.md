@@ -4,6 +4,25 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-23 — #3993, first review round: the variants and the measuring tools are built
+
+Built on 2026-12-24 (UTC), on the round's tree and in this repository.
+
+- **The simpler approach** (R4-G), `runs/pr3818-4/whole.patch` (sha256 `f9abc35e…`, against the round's tree): the cache keeps the filtered text of the last scrape that parsed and its parse, and a scrape with the same filtered text gets that parse. Its code outside the tests is +108 −8 against the base, where the round's is +232 −17.
+- **The variant for the bounds** (R4-L), `runs/pr3818-4/bound.patch` (sha256 `f3af1376…`): the bound as a variable with a function that sets it, and `BenchmarkPodMetricsScrapeBound` with 44 sub-benchmarks: the sample with 1, 2, 4 and 8 engines, a closed cache and the three bounds, two patterns, and the heap of a kept scrape.
+- **The measuring tools** (`37282ae`, `1ec7197`): a bundle for three commits, `m2pr`; the loop test's settings for the interval and for a workload, with the window's allocations, the figures of a scrape and the heap after a collection; the fake engine's three workloads from the capture; the runner, the import and the table. A full run is 270 cases, about 100 minutes.
+- **Checks.** The suite passes with the tools: 2,218 passed, 1 skipped. Both variants' trees pass the four package groups plain and under `-race`. The placed tables of M2 and of `pr4` are made again byte for byte. The second check of the variants and of the tools is in `runs/pr3818-4/verify-6b/` and in section 5.24, "As built".
+
+**Found by the build: at 1 s the queue bounds the loop.** R4-H says that at 1 s both commits keep up. With the default ten workers and queue of 100, a tick starts about 110 to 130 scrapes (`pkg/cache/cache_metrics.go:337`, `:382` at `09b0f620`), so at 500 and 1,000 pods no commit reaches its target, whatever the CPU. In a laptop smoke, which is no result, 1,000 pods at 1 s had 128 to 129 scrapes a second for each of the three commits, and more than a third of the window's reads found a pod that had not been scraped yet (`runs/pr3818-4/t7/smoke-scale/smoke-scale.log`). The plan posted in the thread has the same wrong sentence.
+
+**Found in the checks: two sets of families.** The pull request's memory benchmark reads 28 of the sample's families, 38,609 bytes, and the worker 26, 36,190 bytes (`runs/pr3818-4/verify-6b/family-sets.log`). So the 104 KB a pod of the pull request's text is the kept scrape of two families more than a gateway reads.
+
+**Proposed** in section 5.24: R4-M, a warm-up at 1 s in which every pod is scraped first, 30 s at 500 pods and 60 s at 1,000, with the default queue; and R4-N, the pull request's base as the base of the bundle for the bounds, because the machine fetches a base from upstream and the round's head is not there before the push.
+
+**Not run.** Nothing on Linux or on a rented machine. The loop ran on the laptop with 8 pods in every case, and with 100 and 1,000 pods for one workload at 1 s.
+
+**Next.** The choices of R4-M and R4-N; the commits in the fork; the runs.
+
 ## 2026-12-23 — #3993, first review round: two more choices
 
 Chosen on 2026-12-24 at about 01:45Z, each as section 5.24 recommends:
