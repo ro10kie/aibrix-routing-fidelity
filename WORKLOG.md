@@ -4,6 +4,17 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-24 — #3993, first review round: the warm-up at 1 s and the base of the bundle for the bounds
+
+Chosen on 2026-12-24 at about 13:25Z, each as section 5.24 recommends:
+
+- R4-M (b): the default queue stays, and at 1 s the cases with 500 and 1,000 pods get a warm-up of 30 s and 60 s, so that every pod has been scraped before the window. These cases compare what a scrape costs, not the scrapes a second. The reply corrects the plan's sentence that both commits keep up at 1 s.
+- R4-N (a): the bundle for the bounds has the pull request's base `09b0f620` as its base.
+
+The runner has a warm-up of 5 s for every case, so R4-M (b) is not built yet.
+
+**Next.** The warm-up in the runner; the commits in the fork; the runs.
+
 ## 2026-12-23 — #3993, first review round: the variants and the measuring tools are built
 
 Built on 2026-12-24 (UTC), on the round's tree and in this repository.
