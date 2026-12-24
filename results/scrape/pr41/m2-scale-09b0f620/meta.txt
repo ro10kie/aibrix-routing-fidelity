@@ -1,0 +1,304 @@
+measurement: M2 of a pull request, docs/design.md 5.24 R4-H and 5.17
+aibrix base: 09b0f6207b56b8d3468fd4688e9707cfc94afde7, fetched from https://github.com/vllm-project/aibrix.git (depth 1), exported with git archive
+aibrix variant: f2bd73d6ed069ce2342d3d241dc3087c2ab16ad1, fetched from the pull request's fork (head url in bundle/BUNDLE) (depth 1), exported with git archive
+aibrix head: e87ba82174088d63d5817de3311adb169c6f65e7, fetched from the pull request's fork (head url in bundle/BUNDLE) (depth 1), exported with git archive
+added: pkg/cache/zz_rf_scrape_loop_test.go (sha256 2a0a107c87d3031a727505adb1ff28853d37edb47753e8abd7f8c6f1bd2e94b5), rf-fake-engine/main.go (sha256 2d960b75a5d561a756c179476c0e57b6839b6b8e139c03aba14158273caafc61), rf-fake-engine/main_test.go (sha256 f574cb7bf387cab65887ac51e0c6012b90a84f77ee943f01e2ed00418ff355ff)
+harness: f91eba37eda834aa092d54edcb8bfa95b04fa7c8
+payload: bench/testdata/vllm-0.34-cpu-metrics-2/payload-load.txt, 56615 bytes, 638 lines, sha256 93afe208bf86f5073766df5bddca3501ad45dc457e3768f1d4165011aaab551c
+frames: bench/testdata/vllm-0.34-cpu-metrics-2/load.jsonl.xz, 279684 bytes (xz, sha256 409a4f7763cbf99b26773a70602157b0ee6c6201ff6b5ff470d639c67d765cf7), 1200 lines decompressed (sha256 1605bf16e7e2d49db84fa4c84c512025f68c2dd44b8ee54f5f12e0b83eed0c51)
+workloads: idle: the payload on every request of every port; replay: the frames in real time, pod i at time t after the engine's start gets frame (floor(t / 50 ms) + (i × 743) mod 1200) mod 1200; completing: each pod's requests get the payload and the payload with every value of the families of the pull request's request_end pattern grown by 1, in turn, the families changed: http_request_duration_highr_seconds,http_request_duration_seconds,vllm:e2e_request_latency_seconds,vllm:generation_tokens_total,vllm:inter_token_latency_seconds,vllm:iteration_tokens_total,vllm:kv_cache_usage_perc,vllm:num_requests_running,vllm:request_decode_time_seconds,vllm:request_generation_tokens,vllm:request_inference_time_seconds,vllm:request_prefill_time_seconds,vllm:request_prompt_tokens,vllm:request_queue_time_seconds,vllm:request_time_per_output_token_seconds
+go: go version go1.22.6 linux/amd64; GOTOOLCHAIN=go1.22.6, GOFLAGS=-modcacherw, CGO_ENABLED=0, -trimpath
+binary base: 09b0f620 go1.22.6, sha256 20940880dce7810eeb74520fc4dce410642d27d70331936c4d6e5ae7a25a6938
+binary variant: f2bd73d6 go1.22.6, sha256 de1dadcb730a879ad570ee2ff4cb779291a24117f421e1c3ffb85adcea8c279a
+binary head: e87ba821 go1.22.6, sha256 b1e2316fd0b648169350bb4c1470c7a4ec5337f4040e58376daab2b5a90a8d61
+fake engine: go1.22.6, sha256 67691da00c1d2099999431b1f556774f2eb5e844f0439ab277f9f455f903f0f2
+machine: Intel(R) Xeon(R) CPU @ 2.60GHz (family 6, model 106, stepping 6), 4 CPUs online, 1 thread(s) per core, 31.4 GiB
+os: Debian GNU/Linux 12 (bookworm)
+kernel: Linux 6.1.0-59-cloud-amd64 x86_64
+gce: n2-standard-8, us-central1-a, cpu platform Intel Ice Lake, image debian-cloud/debian-12-bookworm-v20261222
+apt units: stopped for this boot (apt-daily.timer stop exit 0, now inactive; apt-daily-upgrade.timer stop exit 0, now inactive; apt-daily.service stop exit 0, now inactive; apt-daily-upgrade.service stop exit 0, now inactive; unattended-upgrades.service stop exit 0, now inactive)
+unset variables: none
+served: the workload's bodies as one engine's /metrics on 1000 ports, one per pod; never compressed, although the gateway's client asks for gzip; no delay; the engine started anew for each round, interval and workload
+engine encoding: plain (M2_ENGINE_ENCODING; amendment E5: quoted numbers use plain)
+pinning: the test on CPUs 2-3 for every GOMAXPROCS (taskset -c, checked in the test); the fake engine and this runner on CPUs 0-1; no CPU quota (the shipped gateway's cgroup limit of 1 CPU is not emulated)
+settings: intervals 50 1000 ms (AIBRIX_POD_METRIC_REFRESH_INTERVAL_MS, asserted by the test), 10 workers, queue 100, fetch timeout 5 s (asserted by the test); pods 100 500 1000; GOMAXPROCS 2; warm-up 5s, but at 1000 ms 30s with 500 pods and 60s with 1000 pods (R4-M (b)); window 15s; rounds 5; order: rounds outermost, then interval, then workload, then pods, then the commits, base variant head in odd rounds and head variant base in even ones
+sampling: every pod's KV-cache usage record (vllm:kv_cache_usage_perc, read under the payload's model name; written with the scrape's time on every successful scrape), once in each 100 ms slot of the window, at a uniform random offset inside the slot (AIBRIX_RF_SAMPLE_JITTER=1; seed per case = round × 10000 + GOMAXPROCS × 1000 + pods, in raw.jsonl); age at the time of the read; nearest-rank percentiles
+cpu: getrusage(RUSAGE_SELF) of the test process, user + system, over the window; includes the workers, the scheduler, the HTTP client, GC, the sampler and the window's count reads; excludes the fake engine
+scrapes: completed = responses the fake engine finished writing - the increase of the gateway's aibrix_pod_metrics_fetch_failures_total; a second over count_window_s, the time between the engine's two count reads, which encloses the CPU window
+engine cpu: getrusage of the fake engine's process over the window; recorded, no threshold
+other load: /proc/stat busy (user+nice+system+irq+softirq) and steal ticks of the test's CPUs over the window, all processes; recorded, no threshold
+clock ticks: 100 a second (getconf CLK_TCK)
+allocations: runtime.MemStats TotalAlloc and Mallocs of the test process over the window, read just outside the CPU readings; for a scrape: the window's bytes, objects and CPU a second over the completed scrapes a second (each over its own window); they include the sampler and each tick's work, as the CPU does
+heap: after the window's last reading, runtime.GC() then runtime.MemStats HeapAlloc and HeapInuse; outside the CPU window; the refresh loop still runs, so it includes what the workers allocated since the collection began
+idle: ok
+round 1 interval 50 workload idle pods 100 base: 15:51:15Z, load 0.41 0.55 0.57, steal_ticks 0, apt/dpkg processes 0
+round 1 interval 50 workload idle pods 100 variant: 15:51:35Z, load 0.86 0.65 0.60, steal_ticks 0, apt/dpkg processes 0
+round 1 interval 50 workload idle pods 100 head: 15:51:55Z, load 0.75 0.64 0.60, steal_ticks 0, apt/dpkg processes 0
+round 1 interval 50 workload idle pods 500 base: 15:52:16Z, load 1.24 0.76 0.64, steal_ticks 0, apt/dpkg processes 0
+round 1 interval 50 workload idle pods 500 variant: 15:52:36Z, load 1.69 0.91 0.69, steal_ticks 0, apt/dpkg processes 0
+round 1 interval 50 workload idle pods 500 head: 15:52:57Z, load 1.76 0.96 0.72, steal_ticks 0, apt/dpkg processes 0
+round 1 interval 50 workload idle pods 1000 base: 15:53:18Z, load 1.57 0.97 0.72, steal_ticks 0, apt/dpkg processes 0
+round 1 interval 50 workload idle pods 1000 variant: 15:53:39Z, load 1.69 1.04 0.75, steal_ticks 0, apt/dpkg processes 0
+round 1 interval 50 workload idle pods 1000 head: 15:54:00Z, load 1.85 1.12 0.78, steal_ticks 0, apt/dpkg processes 0
+round 1 interval 50 workload replay pods 100 base: 15:54:22Z, load 1.76 1.16 0.81, steal_ticks 0, apt/dpkg processes 0
+round 1 interval 50 workload replay pods 100 variant: 15:54:42Z, load 1.83 1.21 0.83, steal_ticks 0, apt/dpkg processes 0
+round 1 interval 50 workload replay pods 100 head: 15:55:03Z, load 1.88 1.26 0.86, steal_ticks 0, apt/dpkg processes 0
+round 1 interval 50 workload replay pods 500 base: 15:55:23Z, load 1.98 1.33 0.89, steal_ticks 0, apt/dpkg processes 0
+round 1 interval 50 workload replay pods 500 variant: 15:55:44Z, load 2.25 1.44 0.94, steal_ticks 0, apt/dpkg processes 0
+round 1 interval 50 workload replay pods 500 head: 15:56:04Z, load 2.18 1.47 0.96, steal_ticks 0, apt/dpkg processes 0
+round 1 interval 50 workload replay pods 1000 base: 15:56:25Z, load 2.13 1.51 0.98, steal_ticks 0, apt/dpkg processes 0
+round 1 interval 50 workload replay pods 1000 variant: 15:56:46Z, load 2.08 1.55 1.01, steal_ticks 0, apt/dpkg processes 0
+round 1 interval 50 workload replay pods 1000 head: 15:57:08Z, load 2.12 1.60 1.04, steal_ticks 0, apt/dpkg processes 0
+round 1 interval 50 workload completing pods 100 base: 15:57:29Z, load 2.09 1.62 1.06, steal_ticks 0, apt/dpkg processes 0
+round 1 interval 50 workload completing pods 100 variant: 15:57:49Z, load 2.06 1.65 1.08, steal_ticks 0, apt/dpkg processes 0
+round 1 interval 50 workload completing pods 100 head: 15:58:10Z, load 2.12 1.69 1.11, steal_ticks 0, apt/dpkg processes 0
+round 1 interval 50 workload completing pods 500 base: 15:58:30Z, load 2.09 1.71 1.13, steal_ticks 0, apt/dpkg processes 0
+round 1 interval 50 workload completing pods 500 variant: 15:58:51Z, load 2.06 1.73 1.15, steal_ticks 0, apt/dpkg processes 0
+round 1 interval 50 workload completing pods 500 head: 15:59:11Z, load 2.04 1.75 1.17, steal_ticks 0, apt/dpkg processes 0
+round 1 interval 50 workload completing pods 1000 base: 15:59:32Z, load 2.03 1.77 1.19, steal_ticks 0, apt/dpkg processes 0
+round 1 interval 50 workload completing pods 1000 variant: 15:59:53Z, load 2.02 1.78 1.21, steal_ticks 0, apt/dpkg processes 0
+round 1 interval 50 workload completing pods 1000 head: 16:00:15Z, load 2.01 1.80 1.22, steal_ticks 0, apt/dpkg processes 0
+round 1 interval 1000 workload idle pods 100 base: 16:00:36Z, load 2.01 1.81 1.24, steal_ticks 0, apt/dpkg processes 0
+round 1 interval 1000 workload idle pods 100 variant: 16:00:56Z, load 1.82 1.78 1.25, steal_ticks 0, apt/dpkg processes 0
+round 1 interval 1000 workload idle pods 100 head: 16:01:16Z, load 1.31 1.66 1.22, steal_ticks 0, apt/dpkg processes 0
+round 1 interval 1000 workload idle pods 500 base: 16:01:37Z, load 0.93 1.56 1.19, steal_ticks 0, apt/dpkg processes 0
+round 1 interval 1000 workload idle pods 500 variant: 16:02:22Z, load 0.44 1.34 1.13, steal_ticks 0, apt/dpkg processes 0
+round 1 interval 1000 workload idle pods 500 head: 16:03:08Z, load 0.21 1.15 1.08, steal_ticks 0, apt/dpkg processes 0
+round 1 interval 1000 workload idle pods 1000 base: 16:03:53Z, load 0.10 0.98 1.03, steal_ticks 0, apt/dpkg processes 0
+round 1 interval 1000 workload idle pods 1000 variant: 16:05:09Z, load 0.31 0.88 0.98, steal_ticks 0, apt/dpkg processes 0
+round 1 interval 1000 workload idle pods 1000 head: 16:06:25Z, load 0.09 0.68 0.90, steal_ticks 0, apt/dpkg processes 0
+round 1 interval 1000 workload replay pods 100 base: 16:07:41Z, load 0.02 0.52 0.83, steal_ticks 0, apt/dpkg processes 0
+round 1 interval 1000 workload replay pods 100 variant: 16:08:01Z, load 0.02 0.49 0.81, steal_ticks 0, apt/dpkg processes 0
+round 1 interval 1000 workload replay pods 100 head: 16:08:21Z, load 0.01 0.46 0.79, steal_ticks 0, apt/dpkg processes 0
+round 1 interval 1000 workload replay pods 500 base: 16:08:42Z, load 0.58 0.55 0.82, steal_ticks 0, apt/dpkg processes 0
+round 1 interval 1000 workload replay pods 500 variant: 16:09:27Z, load 0.27 0.47 0.78, steal_ticks 0, apt/dpkg processes 0
+round 1 interval 1000 workload replay pods 500 head: 16:10:13Z, load 0.13 0.40 0.74, steal_ticks 0, apt/dpkg processes 0
+round 1 interval 1000 workload replay pods 1000 base: 16:10:58Z, load 0.06 0.34 0.70, steal_ticks 0, apt/dpkg processes 0
+round 1 interval 1000 workload replay pods 1000 variant: 16:12:14Z, load 0.01 0.26 0.64, steal_ticks 0, apt/dpkg processes 0
+round 1 interval 1000 workload replay pods 1000 head: 16:13:30Z, load 0.00 0.20 0.59, steal_ticks 0, apt/dpkg processes 0
+round 1 interval 1000 workload completing pods 100 base: 16:14:45Z, load 0.92 0.38 0.62, steal_ticks 0, apt/dpkg processes 0
+round 1 interval 1000 workload completing pods 100 variant: 16:15:06Z, load 0.66 0.36 0.60, steal_ticks 0, apt/dpkg processes 0
+round 1 interval 1000 workload completing pods 100 head: 16:15:26Z, load 0.47 0.33 0.59, steal_ticks 0, apt/dpkg processes 0
+round 1 interval 1000 workload completing pods 500 base: 16:15:46Z, load 0.34 0.31 0.58, steal_ticks 0, apt/dpkg processes 0
+round 1 interval 1000 workload completing pods 500 variant: 16:16:32Z, load 0.16 0.26 0.55, steal_ticks 0, apt/dpkg processes 0
+round 1 interval 1000 workload completing pods 500 head: 16:17:17Z, load 1.22 0.54 0.62, steal_ticks 0, apt/dpkg processes 0
+round 1 interval 1000 workload completing pods 1000 base: 16:18:03Z, load 0.58 0.46 0.59, steal_ticks 0, apt/dpkg processes 0
+round 1 interval 1000 workload completing pods 1000 variant: 16:19:19Z, load 0.99 0.62 0.64, steal_ticks 0, apt/dpkg processes 0
+round 1 interval 1000 workload completing pods 1000 head: 16:20:34Z, load 0.28 0.48 0.59, steal_ticks 0, apt/dpkg processes 0
+round 2 interval 50 workload idle pods 100 head: 16:21:51Z, load 0.08 0.37 0.54, steal_ticks 0, apt/dpkg processes 0
+round 2 interval 50 workload idle pods 100 variant: 16:22:11Z, load 0.06 0.35 0.53, steal_ticks 0, apt/dpkg processes 0
+round 2 interval 50 workload idle pods 100 base: 16:22:31Z, load 0.35 0.39 0.54, steal_ticks 0, apt/dpkg processes 0
+round 2 interval 50 workload idle pods 500 head: 16:22:51Z, load 0.82 0.49 0.57, steal_ticks 0, apt/dpkg processes 0
+round 2 interval 50 workload idle pods 500 variant: 16:23:12Z, load 1.23 0.61 0.61, steal_ticks 0, apt/dpkg processes 0
+round 2 interval 50 workload idle pods 500 base: 16:23:32Z, load 1.24 0.66 0.62, steal_ticks 0, apt/dpkg processes 0
+round 2 interval 50 workload idle pods 1000 head: 16:23:53Z, load 1.53 0.76 0.66, steal_ticks 0, apt/dpkg processes 0
+round 2 interval 50 workload idle pods 1000 variant: 16:24:14Z, load 1.26 0.75 0.65, steal_ticks 0, apt/dpkg processes 0
+round 2 interval 50 workload idle pods 1000 base: 16:24:35Z, load 1.47 0.83 0.68, steal_ticks 0, apt/dpkg processes 0
+round 2 interval 50 workload replay pods 100 head: 16:24:57Z, load 1.62 0.90 0.71, steal_ticks 0, apt/dpkg processes 0
+round 2 interval 50 workload replay pods 100 variant: 16:25:17Z, load 1.66 0.96 0.74, steal_ticks 0, apt/dpkg processes 0
+round 2 interval 50 workload replay pods 100 base: 16:25:38Z, load 1.78 1.04 0.77, steal_ticks 0, apt/dpkg processes 0
+round 2 interval 50 workload replay pods 500 head: 16:25:58Z, load 1.84 1.11 0.80, steal_ticks 0, apt/dpkg processes 0
+round 2 interval 50 workload replay pods 500 variant: 16:26:19Z, load 1.89 1.17 0.83, steal_ticks 0, apt/dpkg processes 0
+round 2 interval 50 workload replay pods 500 base: 16:26:40Z, load 1.99 1.24 0.86, steal_ticks 0, apt/dpkg processes 0
+round 2 interval 50 workload replay pods 1000 head: 16:27:00Z, load 2.00 1.29 0.88, steal_ticks 0, apt/dpkg processes 0
+round 2 interval 50 workload replay pods 1000 variant: 16:27:22Z, load 2.00 1.33 0.91, steal_ticks 0, apt/dpkg processes 0
+round 2 interval 50 workload replay pods 1000 base: 16:27:44Z, load 1.88 1.36 0.93, steal_ticks 0, apt/dpkg processes 0
+round 2 interval 50 workload completing pods 100 head: 16:28:05Z, load 1.91 1.40 0.95, steal_ticks 0, apt/dpkg processes 0
+round 2 interval 50 workload completing pods 100 variant: 16:28:25Z, load 1.94 1.44 0.97, steal_ticks 0, apt/dpkg processes 0
+round 2 interval 50 workload completing pods 100 base: 16:28:46Z, load 1.96 1.48 1.00, steal_ticks 0, apt/dpkg processes 0
+round 2 interval 50 workload completing pods 500 head: 16:29:06Z, load 1.97 1.51 1.02, steal_ticks 0, apt/dpkg processes 0
+round 2 interval 50 workload completing pods 500 variant: 16:29:27Z, load 1.98 1.54 1.04, steal_ticks 0, apt/dpkg processes 0
+round 2 interval 50 workload completing pods 500 base: 16:29:47Z, load 2.13 1.61 1.07, steal_ticks 0, apt/dpkg processes 0
+round 2 interval 50 workload completing pods 1000 head: 16:30:08Z, load 2.04 1.62 1.09, steal_ticks 0, apt/dpkg processes 0
+round 2 interval 50 workload completing pods 1000 variant: 16:30:30Z, load 2.02 1.65 1.11, steal_ticks 0, apt/dpkg processes 0
+round 2 interval 50 workload completing pods 1000 base: 16:30:51Z, load 2.10 1.69 1.14, steal_ticks 0, apt/dpkg processes 0
+round 2 interval 1000 workload idle pods 100 head: 16:31:13Z, load 2.06 1.72 1.16, steal_ticks 0, apt/dpkg processes 0
+round 2 interval 1000 workload idle pods 100 variant: 16:31:33Z, load 1.48 1.60 1.14, steal_ticks 0, apt/dpkg processes 0
+round 2 interval 1000 workload idle pods 100 base: 16:31:53Z, load 1.06 1.50 1.11, steal_ticks 0, apt/dpkg processes 0
+round 2 interval 1000 workload idle pods 500 head: 16:32:13Z, load 0.76 1.40 1.09, steal_ticks 0, apt/dpkg processes 0
+round 2 interval 1000 workload idle pods 500 variant: 16:32:59Z, load 0.36 1.20 1.03, steal_ticks 0, apt/dpkg processes 0
+round 2 interval 1000 workload idle pods 500 base: 16:33:44Z, load 0.17 1.03 0.98, steal_ticks 0, apt/dpkg processes 0
+round 2 interval 1000 workload idle pods 1000 head: 16:34:30Z, load 0.08 0.89 0.93, steal_ticks 0, apt/dpkg processes 0
+round 2 interval 1000 workload idle pods 1000 variant: 16:35:46Z, load 0.02 0.69 0.86, steal_ticks 0, apt/dpkg processes 0
+round 2 interval 1000 workload idle pods 1000 base: 16:37:01Z, load 0.00 0.53 0.79, steal_ticks 0, apt/dpkg processes 0
+round 2 interval 1000 workload replay pods 100 head: 16:38:18Z, load 0.00 0.41 0.72, steal_ticks 0, apt/dpkg processes 0
+round 2 interval 1000 workload replay pods 100 variant: 16:38:38Z, load 0.00 0.38 0.71, steal_ticks 0, apt/dpkg processes 0
+round 2 interval 1000 workload replay pods 100 base: 16:38:58Z, load 0.06 0.37 0.69, steal_ticks 0, apt/dpkg processes 0
+round 2 interval 1000 workload replay pods 500 head: 16:39:18Z, load 0.04 0.34 0.68, steal_ticks 0, apt/dpkg processes 0
+round 2 interval 1000 workload replay pods 500 variant: 16:40:04Z, load 0.02 0.29 0.64, steal_ticks 0, apt/dpkg processes 0
+round 2 interval 1000 workload replay pods 500 base: 16:40:49Z, load 0.01 0.25 0.61, steal_ticks 0, apt/dpkg processes 0
+round 2 interval 1000 workload replay pods 1000 head: 16:41:35Z, load 0.00 0.21 0.58, steal_ticks 0, apt/dpkg processes 0
+round 2 interval 1000 workload replay pods 1000 variant: 16:42:51Z, load 1.53 0.64 0.70, steal_ticks 0, apt/dpkg processes 0
+round 2 interval 1000 workload replay pods 1000 base: 16:44:07Z, load 0.66 0.58 0.68, steal_ticks 0, apt/dpkg processes 0
+round 2 interval 1000 workload completing pods 100 head: 16:45:23Z, load 0.19 0.45 0.62, steal_ticks 0, apt/dpkg processes 0
+round 2 interval 1000 workload completing pods 100 variant: 16:45:43Z, load 0.13 0.42 0.61, steal_ticks 0, apt/dpkg processes 0
+round 2 interval 1000 workload completing pods 100 base: 16:46:03Z, load 0.10 0.39 0.60, steal_ticks 0, apt/dpkg processes 0
+round 2 interval 1000 workload completing pods 500 head: 16:46:23Z, load 0.07 0.37 0.58, steal_ticks 0, apt/dpkg processes 0
+round 2 interval 1000 workload completing pods 500 variant: 16:47:09Z, load 0.10 0.34 0.56, steal_ticks 0, apt/dpkg processes 0
+round 2 interval 1000 workload completing pods 500 base: 16:47:54Z, load 0.05 0.29 0.53, steal_ticks 0, apt/dpkg processes 0
+round 2 interval 1000 workload completing pods 1000 head: 16:48:40Z, load 1.07 0.51 0.60, steal_ticks 0, apt/dpkg processes 0
+round 2 interval 1000 workload completing pods 1000 variant: 16:49:55Z, load 0.30 0.40 0.55, steal_ticks 0, apt/dpkg processes 0
+round 2 interval 1000 workload completing pods 1000 base: 16:51:11Z, load 0.77 0.47 0.56, steal_ticks 0, apt/dpkg processes 0
+round 3 interval 50 workload idle pods 100 base: 16:52:27Z, load 0.29 0.39 0.52, steal_ticks 0, apt/dpkg processes 0
+round 3 interval 50 workload idle pods 100 variant: 16:52:47Z, load 0.77 0.49 0.55, steal_ticks 0, apt/dpkg processes 0
+round 3 interval 50 workload idle pods 100 head: 16:53:08Z, load 0.71 0.50 0.55, steal_ticks 0, apt/dpkg processes 0
+round 3 interval 50 workload idle pods 500 base: 16:53:28Z, load 1.08 0.59 0.58, steal_ticks 0, apt/dpkg processes 0
+round 3 interval 50 workload idle pods 500 variant: 16:53:49Z, load 1.48 0.72 0.63, steal_ticks 0, apt/dpkg processes 0
+round 3 interval 50 workload idle pods 500 head: 16:54:09Z, load 1.48 0.77 0.65, steal_ticks 0, apt/dpkg processes 0
+round 3 interval 50 workload idle pods 1000 base: 16:54:30Z, load 1.18 0.75 0.64, steal_ticks 0, apt/dpkg processes 0
+round 3 interval 50 workload idle pods 1000 variant: 16:54:51Z, load 1.41 0.84 0.67, steal_ticks 0, apt/dpkg processes 0
+round 3 interval 50 workload idle pods 1000 head: 16:55:12Z, load 1.66 0.93 0.71, steal_ticks 0, apt/dpkg processes 0
+round 3 interval 50 workload replay pods 100 base: 16:55:34Z, load 1.45 0.94 0.72, steal_ticks 0, apt/dpkg processes 0
+round 3 interval 50 workload replay pods 100 variant: 16:55:54Z, load 1.94 1.09 0.77, steal_ticks 0, apt/dpkg processes 0
+round 3 interval 50 workload replay pods 100 head: 16:56:15Z, load 2.22 1.21 0.82, steal_ticks 0, apt/dpkg processes 0
+round 3 interval 50 workload replay pods 500 base: 16:56:35Z, load 2.22 1.28 0.85, steal_ticks 0, apt/dpkg processes 0
+round 3 interval 50 workload replay pods 500 variant: 16:56:56Z, load 2.16 1.33 0.88, steal_ticks 0, apt/dpkg processes 0
+round 3 interval 50 workload replay pods 500 head: 16:57:16Z, load 2.11 1.37 0.90, steal_ticks 0, apt/dpkg processes 0
+round 3 interval 50 workload replay pods 1000 base: 16:57:37Z, load 2.15 1.43 0.93, steal_ticks 0, apt/dpkg processes 0
+round 3 interval 50 workload replay pods 1000 variant: 16:57:59Z, load 2.11 1.47 0.95, steal_ticks 0, apt/dpkg processes 0
+round 3 interval 50 workload replay pods 1000 head: 16:58:20Z, load 2.07 1.51 0.98, steal_ticks 0, apt/dpkg processes 0
+round 3 interval 50 workload completing pods 100 base: 16:58:42Z, load 2.05 1.54 1.01, steal_ticks 0, apt/dpkg processes 0
+round 3 interval 50 workload completing pods 100 variant: 16:59:02Z, load 2.04 1.57 1.03, steal_ticks 0, apt/dpkg processes 0
+round 3 interval 50 workload completing pods 100 head: 16:59:22Z, load 2.02 1.60 1.05, steal_ticks 0, apt/dpkg processes 0
+round 3 interval 50 workload completing pods 500 base: 16:59:43Z, load 2.14 1.66 1.08, steal_ticks 0, apt/dpkg processes 0
+round 3 interval 50 workload completing pods 500 variant: 17:00:03Z, load 2.23 1.71 1.11, steal_ticks 0, apt/dpkg processes 0
+round 3 interval 50 workload completing pods 500 head: 17:00:24Z, load 2.15 1.74 1.14, steal_ticks 0, apt/dpkg processes 0
+round 3 interval 50 workload completing pods 1000 base: 17:00:45Z, load 2.10 1.76 1.16, steal_ticks 0, apt/dpkg processes 0
+round 3 interval 50 workload completing pods 1000 variant: 17:01:06Z, load 2.07 1.77 1.18, steal_ticks 0, apt/dpkg processes 0
+round 3 interval 50 workload completing pods 1000 head: 17:01:28Z, load 2.05 1.79 1.19, steal_ticks 0, apt/dpkg processes 0
+round 3 interval 1000 workload idle pods 100 base: 17:01:49Z, load 2.04 1.80 1.21, steal_ticks 0, apt/dpkg processes 0
+round 3 interval 1000 workload idle pods 100 variant: 17:02:09Z, load 1.98 1.81 1.23, steal_ticks 0, apt/dpkg processes 0
+round 3 interval 1000 workload idle pods 100 head: 17:02:29Z, load 1.42 1.69 1.20, steal_ticks 0, apt/dpkg processes 0
+round 3 interval 1000 workload idle pods 500 base: 17:02:50Z, load 1.02 1.58 1.17, steal_ticks 0, apt/dpkg processes 0
+round 3 interval 1000 workload idle pods 500 variant: 17:03:35Z, load 0.48 1.35 1.12, steal_ticks 0, apt/dpkg processes 0
+round 3 interval 1000 workload idle pods 500 head: 17:04:21Z, load 0.22 1.16 1.06, steal_ticks 0, apt/dpkg processes 0
+round 3 interval 1000 workload idle pods 1000 base: 17:05:06Z, load 0.10 1.00 1.01, steal_ticks 0, apt/dpkg processes 0
+round 3 interval 1000 workload idle pods 1000 variant: 17:06:22Z, load 0.08 0.80 0.94, steal_ticks 0, apt/dpkg processes 0
+round 3 interval 1000 workload idle pods 1000 head: 17:07:37Z, load 0.02 0.62 0.86, steal_ticks 0, apt/dpkg processes 0
+round 3 interval 1000 workload replay pods 100 base: 17:08:54Z, load 0.00 0.48 0.79, steal_ticks 0, apt/dpkg processes 0
+round 3 interval 1000 workload replay pods 100 variant: 17:09:14Z, load 0.00 0.45 0.77, steal_ticks 0, apt/dpkg processes 0
+round 3 interval 1000 workload replay pods 100 head: 17:09:34Z, load 0.00 0.42 0.76, steal_ticks 0, apt/dpkg processes 0
+round 3 interval 1000 workload replay pods 500 base: 17:09:55Z, load 0.63 0.53 0.78, steal_ticks 0, apt/dpkg processes 0
+round 3 interval 1000 workload replay pods 500 variant: 17:10:40Z, load 0.30 0.45 0.74, steal_ticks 0, apt/dpkg processes 0
+round 3 interval 1000 workload replay pods 500 head: 17:11:26Z, load 0.14 0.39 0.71, steal_ticks 0, apt/dpkg processes 0
+round 3 interval 1000 workload replay pods 1000 base: 17:12:11Z, load 0.06 0.33 0.67, steal_ticks 0, apt/dpkg processes 0
+round 3 interval 1000 workload replay pods 1000 variant: 17:13:27Z, load 0.02 0.26 0.62, steal_ticks 0, apt/dpkg processes 0
+round 3 interval 1000 workload replay pods 1000 head: 17:14:43Z, load 0.08 0.21 0.57, steal_ticks 0, apt/dpkg processes 0
+round 3 interval 1000 workload completing pods 100 base: 17:15:59Z, load 0.02 0.16 0.52, steal_ticks 0, apt/dpkg processes 0
+round 3 interval 1000 workload completing pods 100 variant: 17:16:19Z, load 0.58 0.28 0.56, steal_ticks 0, apt/dpkg processes 0
+round 3 interval 1000 workload completing pods 100 head: 17:16:39Z, load 0.42 0.26 0.54, steal_ticks 0, apt/dpkg processes 0
+round 3 interval 1000 workload completing pods 500 base: 17:16:59Z, load 0.30 0.25 0.53, steal_ticks 0, apt/dpkg processes 0
+round 3 interval 1000 workload completing pods 500 variant: 17:17:45Z, load 0.14 0.21 0.50, steal_ticks 0, apt/dpkg processes 0
+round 3 interval 1000 workload completing pods 500 head: 17:18:30Z, load 0.10 0.19 0.48, steal_ticks 0, apt/dpkg processes 0
+round 3 interval 1000 workload completing pods 1000 base: 17:19:16Z, load 0.04 0.16 0.45, steal_ticks 0, apt/dpkg processes 0
+round 3 interval 1000 workload completing pods 1000 variant: 17:20:32Z, load 1.32 0.55 0.57, steal_ticks 0, apt/dpkg processes 0
+round 3 interval 1000 workload completing pods 1000 head: 17:21:47Z, load 0.38 0.43 0.52, steal_ticks 0, apt/dpkg processes 0
+round 4 interval 50 workload idle pods 100 head: 17:23:03Z, load 0.10 0.33 0.48, steal_ticks 0, apt/dpkg processes 0
+round 4 interval 50 workload idle pods 100 variant: 17:23:24Z, load 0.26 0.35 0.48, steal_ticks 0, apt/dpkg processes 0
+round 4 interval 50 workload idle pods 100 base: 17:23:44Z, load 0.79 0.46 0.52, steal_ticks 0, apt/dpkg processes 0
+round 4 interval 50 workload idle pods 500 head: 17:24:04Z, load 1.14 0.56 0.55, steal_ticks 0, apt/dpkg processes 0
+round 4 interval 50 workload idle pods 500 variant: 17:24:25Z, load 1.25 0.62 0.57, steal_ticks 0, apt/dpkg processes 0
+round 4 interval 50 workload idle pods 500 base: 17:24:45Z, load 1.30 0.68 0.59, steal_ticks 0, apt/dpkg processes 0
+round 4 interval 50 workload idle pods 1000 head: 17:25:06Z, load 1.60 0.80 0.63, steal_ticks 0, apt/dpkg processes 0
+round 4 interval 50 workload idle pods 1000 variant: 17:25:27Z, load 1.43 0.82 0.64, steal_ticks 0, apt/dpkg processes 0
+round 4 interval 50 workload idle pods 1000 base: 17:25:48Z, load 1.16 0.80 0.64, steal_ticks 0, apt/dpkg processes 0
+round 4 interval 50 workload replay pods 100 head: 17:26:10Z, load 1.28 0.86 0.66, steal_ticks 0, apt/dpkg processes 0
+round 4 interval 50 workload replay pods 100 variant: 17:26:31Z, load 1.69 0.98 0.71, steal_ticks 0, apt/dpkg processes 0
+round 4 interval 50 workload replay pods 100 base: 17:26:51Z, load 1.86 1.07 0.74, steal_ticks 0, apt/dpkg processes 0
+round 4 interval 50 workload replay pods 500 head: 17:27:11Z, load 1.83 1.11 0.77, steal_ticks 0, apt/dpkg processes 0
+round 4 interval 50 workload replay pods 500 variant: 17:27:32Z, load 2.02 1.20 0.80, steal_ticks 0, apt/dpkg processes 0
+round 4 interval 50 workload replay pods 500 base: 17:27:53Z, load 2.01 1.25 0.83, steal_ticks 0, apt/dpkg processes 0
+round 4 interval 50 workload replay pods 1000 head: 17:28:14Z, load 2.15 1.34 0.87, steal_ticks 0, apt/dpkg processes 0
+round 4 interval 50 workload replay pods 1000 variant: 17:28:35Z, load 2.17 1.40 0.90, steal_ticks 0, apt/dpkg processes 0
+round 4 interval 50 workload replay pods 1000 base: 17:28:57Z, load 2.11 1.45 0.93, steal_ticks 0, apt/dpkg processes 0
+round 4 interval 50 workload completing pods 100 head: 17:29:18Z, load 2.15 1.50 0.96, steal_ticks 0, apt/dpkg processes 0
+round 4 interval 50 workload completing pods 100 variant: 17:29:38Z, load 2.19 1.55 0.98, steal_ticks 0, apt/dpkg processes 0
+round 4 interval 50 workload completing pods 100 base: 17:29:59Z, load 2.13 1.58 1.01, steal_ticks 0, apt/dpkg processes 0
+round 4 interval 50 workload completing pods 500 head: 17:30:19Z, load 2.09 1.61 1.03, steal_ticks 0, apt/dpkg processes 0
+round 4 interval 50 workload completing pods 500 variant: 17:30:40Z, load 2.07 1.63 1.05, steal_ticks 0, apt/dpkg processes 0
+round 4 interval 50 workload completing pods 500 base: 17:31:01Z, load 2.04 1.66 1.08, steal_ticks 0, apt/dpkg processes 0
+round 4 interval 50 workload completing pods 1000 head: 17:31:21Z, load 2.18 1.72 1.11, steal_ticks 0, apt/dpkg processes 0
+round 4 interval 50 workload completing pods 1000 variant: 17:31:43Z, load 2.13 1.74 1.13, steal_ticks 0, apt/dpkg processes 0
+round 4 interval 50 workload completing pods 1000 base: 17:32:04Z, load 2.17 1.77 1.15, steal_ticks 0, apt/dpkg processes 0
+round 4 interval 1000 workload idle pods 100 head: 17:32:26Z, load 2.81 1.94 1.23, steal_ticks 0, apt/dpkg processes 0
+round 4 interval 1000 workload idle pods 100 variant: 17:32:46Z, load 2.01 1.81 1.20, steal_ticks 0, apt/dpkg processes 0
+round 4 interval 1000 workload idle pods 100 base: 17:33:06Z, load 1.44 1.70 1.17, steal_ticks 0, apt/dpkg processes 0
+round 4 interval 1000 workload idle pods 500 head: 17:33:26Z, load 1.03 1.59 1.15, steal_ticks 0, apt/dpkg processes 0
+round 4 interval 1000 workload idle pods 500 variant: 17:34:12Z, load 0.48 1.36 1.09, steal_ticks 0, apt/dpkg processes 0
+round 4 interval 1000 workload idle pods 500 base: 17:34:57Z, load 0.23 1.17 1.04, steal_ticks 0, apt/dpkg processes 0
+round 4 interval 1000 workload idle pods 1000 head: 17:35:43Z, load 0.10 1.00 0.98, steal_ticks 0, apt/dpkg processes 0
+round 4 interval 1000 workload idle pods 1000 variant: 17:36:58Z, load 0.03 0.78 0.90, steal_ticks 0, apt/dpkg processes 0
+round 4 interval 1000 workload idle pods 1000 base: 17:38:14Z, load 0.01 0.60 0.83, steal_ticks 0, apt/dpkg processes 0
+round 4 interval 1000 workload replay pods 100 head: 17:39:30Z, load 0.00 0.46 0.76, steal_ticks 0, apt/dpkg processes 0
+round 4 interval 1000 workload replay pods 100 variant: 17:39:51Z, load 0.00 0.43 0.75, steal_ticks 0, apt/dpkg processes 0
+round 4 interval 1000 workload replay pods 100 base: 17:40:11Z, load 0.57 0.53 0.77, steal_ticks 0, apt/dpkg processes 0
+round 4 interval 1000 workload replay pods 500 head: 17:40:31Z, load 0.41 0.49 0.75, steal_ticks 0, apt/dpkg processes 0
+round 4 interval 1000 workload replay pods 500 variant: 17:41:17Z, load 0.19 0.42 0.71, steal_ticks 0, apt/dpkg processes 0
+round 4 interval 1000 workload replay pods 500 base: 17:42:02Z, load 0.64 0.52 0.73, steal_ticks 0, apt/dpkg processes 0
+round 4 interval 1000 workload replay pods 1000 head: 17:42:48Z, load 0.30 0.44 0.70, steal_ticks 0, apt/dpkg processes 0
+round 4 interval 1000 workload replay pods 1000 variant: 17:44:03Z, load 0.08 0.34 0.64, steal_ticks 0, apt/dpkg processes 0
+round 4 interval 1000 workload replay pods 1000 base: 17:45:19Z, load 0.02 0.26 0.59, steal_ticks 0, apt/dpkg processes 0
+round 4 interval 1000 workload completing pods 100 head: 17:46:35Z, load 0.00 0.20 0.54, steal_ticks 0, apt/dpkg processes 0
+round 4 interval 1000 workload completing pods 100 variant: 17:46:56Z, load 0.00 0.19 0.52, steal_ticks 0, apt/dpkg processes 0
+round 4 interval 1000 workload completing pods 100 base: 17:47:16Z, load 0.00 0.17 0.51, steal_ticks 0, apt/dpkg processes 0
+round 4 interval 1000 workload completing pods 500 head: 17:47:36Z, load 0.00 0.16 0.50, steal_ticks 0, apt/dpkg processes 0
+round 4 interval 1000 workload completing pods 500 variant: 17:48:22Z, load 0.56 0.29 0.53, steal_ticks 0, apt/dpkg processes 0
+round 4 interval 1000 workload completing pods 500 base: 17:49:07Z, load 0.26 0.25 0.50, steal_ticks 0, apt/dpkg processes 0
+round 4 interval 1000 workload completing pods 1000 head: 17:49:53Z, load 0.80 0.40 0.54, steal_ticks 0, apt/dpkg processes 0
+round 4 interval 1000 workload completing pods 1000 variant: 17:51:08Z, load 0.23 0.31 0.50, steal_ticks 0, apt/dpkg processes 0
+round 4 interval 1000 workload completing pods 1000 base: 17:52:24Z, load 0.45 0.32 0.48, steal_ticks 0, apt/dpkg processes 0
+round 5 interval 50 workload idle pods 100 base: 17:53:40Z, load 0.13 0.24 0.44, steal_ticks 0, apt/dpkg processes 0
+round 5 interval 50 workload idle pods 100 variant: 17:54:00Z, load 0.66 0.36 0.47, steal_ticks 0, apt/dpkg processes 0
+round 5 interval 50 workload idle pods 100 head: 17:54:21Z, load 0.71 0.39 0.48, steal_ticks 0, apt/dpkg processes 0
+round 5 interval 50 workload idle pods 500 base: 17:54:41Z, load 0.77 0.42 0.49, steal_ticks 0, apt/dpkg processes 0
+round 5 interval 50 workload idle pods 500 variant: 17:55:02Z, load 1.19 0.54 0.53, steal_ticks 0, apt/dpkg processes 0
+round 5 interval 50 workload idle pods 500 head: 17:55:22Z, load 1.61 0.69 0.58, steal_ticks 0, apt/dpkg processes 0
+round 5 interval 50 workload idle pods 1000 base: 17:55:43Z, load 1.34 0.70 0.58, steal_ticks 0, apt/dpkg processes 0
+round 5 interval 50 workload idle pods 1000 variant: 17:56:04Z, load 1.53 0.78 0.61, steal_ticks 0, apt/dpkg processes 0
+round 5 interval 50 workload idle pods 1000 head: 17:56:25Z, load 1.66 0.86 0.65, steal_ticks 0, apt/dpkg processes 0
+round 5 interval 50 workload replay pods 100 base: 17:56:47Z, load 1.70 0.94 0.68, steal_ticks 0, apt/dpkg processes 0
+round 5 interval 50 workload replay pods 100 variant: 17:57:07Z, load 1.79 1.01 0.71, steal_ticks 0, apt/dpkg processes 0
+round 5 interval 50 workload replay pods 100 head: 17:57:28Z, load 1.92 1.09 0.74, steal_ticks 0, apt/dpkg processes 0
+round 5 interval 50 workload replay pods 500 base: 17:57:48Z, load 1.94 1.15 0.77, steal_ticks 0, apt/dpkg processes 0
+round 5 interval 50 workload replay pods 500 variant: 17:58:09Z, load 1.96 1.20 0.79, steal_ticks 0, apt/dpkg processes 0
+round 5 interval 50 workload replay pods 500 head: 17:58:30Z, load 2.03 1.27 0.83, steal_ticks 0, apt/dpkg processes 0
+round 5 interval 50 workload replay pods 1000 base: 17:58:51Z, load 2.02 1.32 0.85, steal_ticks 0, apt/dpkg processes 0
+round 5 interval 50 workload replay pods 1000 variant: 17:59:12Z, load 2.01 1.38 0.88, steal_ticks 0, apt/dpkg processes 0
+round 5 interval 50 workload replay pods 1000 head: 17:59:33Z, load 2.01 1.42 0.91, steal_ticks 0, apt/dpkg processes 0
+round 5 interval 50 workload completing pods 100 base: 17:59:55Z, load 2.01 1.46 0.93, steal_ticks 0, apt/dpkg processes 0
+round 5 interval 50 workload completing pods 100 variant: 18:00:15Z, load 2.08 1.51 0.96, steal_ticks 0, apt/dpkg processes 0
+round 5 interval 50 workload completing pods 100 head: 18:00:36Z, load 2.06 1.54 0.99, steal_ticks 0, apt/dpkg processes 0
+round 5 interval 50 workload completing pods 500 base: 18:00:56Z, load 2.04 1.57 1.01, steal_ticks 0, apt/dpkg processes 0
+round 5 interval 50 workload completing pods 500 variant: 18:01:17Z, load 2.19 1.64 1.04, steal_ticks 0, apt/dpkg processes 0
+round 5 interval 50 workload completing pods 500 head: 18:01:38Z, load 2.01 1.63 1.06, steal_ticks 0, apt/dpkg processes 0
+round 5 interval 50 workload completing pods 1000 base: 18:01:58Z, load 2.01 1.66 1.08, steal_ticks 0, apt/dpkg processes 0
+round 5 interval 50 workload completing pods 1000 variant: 18:02:20Z, load 2.07 1.70 1.10, steal_ticks 0, apt/dpkg processes 0
+round 5 interval 50 workload completing pods 1000 head: 18:02:41Z, load 2.05 1.72 1.12, steal_ticks 0, apt/dpkg processes 0
+round 5 interval 1000 workload idle pods 100 base: 18:03:03Z, load 2.03 1.74 1.15, steal_ticks 0, apt/dpkg processes 0
+round 5 interval 1000 workload idle pods 100 variant: 18:03:23Z, load 2.02 1.76 1.17, steal_ticks 0, apt/dpkg processes 0
+round 5 interval 1000 workload idle pods 100 head: 18:03:43Z, load 1.45 1.65 1.14, steal_ticks 0, apt/dpkg processes 0
+round 5 interval 1000 workload idle pods 500 base: 18:04:04Z, load 1.03 1.54 1.12, steal_ticks 0, apt/dpkg processes 0
+round 5 interval 1000 workload idle pods 500 variant: 18:04:49Z, load 0.49 1.32 1.06, steal_ticks 0, apt/dpkg processes 0
+round 5 interval 1000 workload idle pods 500 head: 18:05:35Z, load 0.30 1.15 1.01, steal_ticks 0, apt/dpkg processes 0
+round 5 interval 1000 workload idle pods 1000 base: 18:06:20Z, load 0.14 0.99 0.96, steal_ticks 0, apt/dpkg processes 0
+round 5 interval 1000 workload idle pods 1000 variant: 18:07:36Z, load 0.97 1.09 1.00, steal_ticks 0, apt/dpkg processes 0
+round 5 interval 1000 workload idle pods 1000 head: 18:08:51Z, load 0.28 0.84 0.92, steal_ticks 0, apt/dpkg processes 0
+round 5 interval 1000 workload replay pods 100 base: 18:10:08Z, load 0.15 0.66 0.85, steal_ticks 0, apt/dpkg processes 0
+round 5 interval 1000 workload replay pods 100 variant: 18:10:28Z, load 0.11 0.61 0.83, steal_ticks 0, apt/dpkg processes 0
+round 5 interval 1000 workload replay pods 100 head: 18:10:48Z, load 0.08 0.57 0.81, steal_ticks 0, apt/dpkg processes 0
+round 5 interval 1000 workload replay pods 500 base: 18:11:09Z, load 0.05 0.54 0.79, steal_ticks 0, apt/dpkg processes 0
+round 5 interval 1000 workload replay pods 500 variant: 18:11:54Z, load 0.02 0.46 0.75, steal_ticks 0, apt/dpkg processes 0
+round 5 interval 1000 workload replay pods 500 head: 18:12:40Z, load 0.01 0.39 0.72, steal_ticks 0, apt/dpkg processes 0
+round 5 interval 1000 workload replay pods 1000 base: 18:13:25Z, load 0.00 0.34 0.68, steal_ticks 0, apt/dpkg processes 0
+round 5 interval 1000 workload replay pods 1000 variant: 18:14:41Z, load 0.00 0.26 0.62, steal_ticks 0, apt/dpkg processes 0
+round 5 interval 1000 workload replay pods 1000 head: 18:15:57Z, load 0.00 0.20 0.57, steal_ticks 0, apt/dpkg processes 0
+round 5 interval 1000 workload completing pods 100 base: 18:17:12Z, load 0.00 0.15 0.52, steal_ticks 0, apt/dpkg processes 0
+round 5 interval 1000 workload completing pods 100 variant: 18:17:33Z, load 0.00 0.14 0.51, steal_ticks 0, apt/dpkg processes 0
+round 5 interval 1000 workload completing pods 100 head: 18:17:53Z, load 0.06 0.14 0.50, steal_ticks 0, apt/dpkg processes 0
+round 5 interval 1000 workload completing pods 500 base: 18:18:13Z, load 0.04 0.13 0.49, steal_ticks 0, apt/dpkg processes 0
+round 5 interval 1000 workload completing pods 500 variant: 18:18:59Z, load 0.02 0.11 0.47, steal_ticks 0, apt/dpkg processes 0
+round 5 interval 1000 workload completing pods 500 head: 18:19:44Z, load 0.89 0.32 0.52, steal_ticks 0, apt/dpkg processes 0
+round 5 interval 1000 workload completing pods 1000 base: 18:20:30Z, load 0.42 0.27 0.49, steal_ticks 0, apt/dpkg processes 0
+round 5 interval 1000 workload completing pods 1000 variant: 18:21:45Z, load 0.12 0.21 0.45, steal_ticks 0, apt/dpkg processes 0
+round 5 interval 1000 workload completing pods 1000 head: 18:23:01Z, load 0.03 0.16 0.41, steal_ticks 0, apt/dpkg processes 0
+done: 2026-12-24T18:24:17Z
