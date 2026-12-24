@@ -1,0 +1,94 @@
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/cache
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+                                                    │    closed    │                64KiB                 │               128KiB                │               256KiB                │
+                                                    │    sec/op    │    sec/op     vs base                │   sec/op     vs base                │   sec/op     vs base                │
+PodMetricsScrapeBound/engines=1/pattern=unchanged     1615.1µ ± 1%    561.6µ ± 0%  -65.23% (p=0.000 n=10)   564.4µ ± 1%  -65.05% (p=0.000 n=10)   565.0µ ± 1%  -65.02% (p=0.000 n=10)
+PodMetricsScrapeBound/engines=1/pattern=request_end    1.618m ± 1%    1.484m ± 0%   -8.31% (p=0.000 n=10)   1.486m ± 1%   -8.15% (p=0.000 n=10)   1.488m ± 1%   -8.06% (p=0.000 n=10)
+PodMetricsScrapeBound/engines=1/pattern=heap                          334.5m ± 0%                           334.6m ± 0%                           334.4m ± 0%
+PodMetricsScrapeBound/engines=2/pattern=unchanged     2631.6µ ± 0%    739.1µ ± 1%  -71.92% (p=0.000 n=10)   736.5µ ± 1%  -72.01% (p=0.000 n=10)   737.4µ ± 1%  -71.98% (p=0.000 n=10)
+PodMetricsScrapeBound/engines=2/pattern=request_end    2.625m ± 0%    2.381m ± 0%   -9.29% (p=0.000 n=10)   2.380m ± 1%   -9.35% (p=0.000 n=10)   2.376m ± 1%   -9.51% (p=0.000 n=10)
+PodMetricsScrapeBound/engines=2/pattern=heap                          547.2m ± 1%                           547.5m ± 1%                           548.0m ± 0%
+PodMetricsScrapeBound/engines=4/pattern=unchanged     4511.4µ ± 1%   4541.8µ ± 1%   +0.67% (p=0.015 n=10)   951.2µ ± 0%  -78.92% (p=0.000 n=10)   956.4µ ± 2%  -78.80% (p=0.000 n=10)
+PodMetricsScrapeBound/engines=4/pattern=request_end    4.509m ± 0%    4.525m ± 0%        ~ (p=0.353 n=10)   4.014m ± 0%  -10.97% (p=0.000 n=10)   4.030m ± 1%  -10.63% (p=0.000 n=10)
+PodMetricsScrapeBound/engines=4/pattern=heap                          901.4m ± 0%                           956.3m ± 0%                           954.8m ± 0%
+PodMetricsScrapeBound/engines=8/pattern=unchanged      8.292m ± 0%    8.299m ± 0%        ~ (p=0.105 n=10)   8.317m ± 1%        ~ (p=0.143 n=10)   1.363m ± 1%  -83.56% (p=0.000 n=10)
+PodMetricsScrapeBound/engines=8/pattern=request_end    8.275m ± 1%    8.274m ± 1%        ~ (p=0.393 n=10)   8.262m ± 1%        ~ (p=0.631 n=10)   7.270m ± 0%  -12.15% (p=0.000 n=10)
+PodMetricsScrapeBound/engines=8/pattern=heap                           1.646 ± 0%                            1.643 ± 0%                            1.748 ± 0%
+geomean                                                3.550m         16.95m       -26.84%                  14.81m       -40.69%                  12.68m       -53.38%
+
+                                                    │    closed    │             64KiB              │             128KiB             │            256KiB            │
+                                                    │     kept     │    kept     vs base            │    kept     vs base            │    kept     vs base          │
+PodMetricsScrapeBound/engines=1/pattern=unchanged     0.000 ± 0%     1.000 ± 0%  ? (p=0.000 n=10)     1.000 ± 0%  ? (p=0.000 n=10)     1.000 ± 0%  ? (p=0.000 n=10)
+PodMetricsScrapeBound/engines=1/pattern=request_end   0.000 ± 0%     1.000 ± 0%  ? (p=0.000 n=10)     1.000 ± 0%  ? (p=0.000 n=10)     1.000 ± 0%  ? (p=0.000 n=10)
+PodMetricsScrapeBound/engines=2/pattern=unchanged     0.000 ± 0%     1.000 ± 0%  ? (p=0.000 n=10)     1.000 ± 0%  ? (p=0.000 n=10)     1.000 ± 0%  ? (p=0.000 n=10)
+PodMetricsScrapeBound/engines=2/pattern=request_end   0.000 ± 0%     1.000 ± 0%  ? (p=0.000 n=10)     1.000 ± 0%  ? (p=0.000 n=10)     1.000 ± 0%  ? (p=0.000 n=10)
+PodMetricsScrapeBound/engines=4/pattern=unchanged     0.000 ± 0%     0.000 ± 0%  ~ (p=1.000 n=10) ¹   1.000 ± 0%  ? (p=0.000 n=10)     1.000 ± 0%  ? (p=0.000 n=10)
+PodMetricsScrapeBound/engines=4/pattern=request_end   0.000 ± 0%     0.000 ± 0%  ~ (p=1.000 n=10) ¹   1.000 ± 0%  ? (p=0.000 n=10)     1.000 ± 0%  ? (p=0.000 n=10)
+PodMetricsScrapeBound/engines=8/pattern=unchanged     0.000 ± 0%     0.000 ± 0%  ~ (p=1.000 n=10) ¹   0.000 ± 0%  ~ (p=1.000 n=10) ¹   1.000 ± 0%  ? (p=0.000 n=10)
+PodMetricsScrapeBound/engines=8/pattern=request_end   0.000 ± 0%     0.000 ± 0%  ~ (p=1.000 n=10) ¹   0.000 ± 0%  ~ (p=1.000 n=10) ¹   1.000 ± 0%  ? (p=0.000 n=10)
+geomean                                                          ²               ?                ²               ?                ²   1.000       ?
+¹ all samples are equal
+² summaries must be >0 to compute geomean
+
+                                                    │    closed    │                 64KiB                 │                128KiB                 │                256KiB                 │
+                                                    │    read-B    │    read-B     vs base                 │    read-B     vs base                 │    read-B     vs base                 │
+PodMetricsScrapeBound/engines=1/pattern=unchanged     35.34Ki ± 0%   35.34Ki ± 0%       ~ (p=1.000 n=10) ¹   35.34Ki ± 0%       ~ (p=1.000 n=10) ¹   35.34Ki ± 0%       ~ (p=1.000 n=10) ¹
+PodMetricsScrapeBound/engines=1/pattern=request_end   35.34Ki ± 0%   35.34Ki ± 0%       ~ (p=1.000 n=10) ¹   35.34Ki ± 0%       ~ (p=1.000 n=10) ¹   35.34Ki ± 0%       ~ (p=1.000 n=10) ¹
+PodMetricsScrapeBound/engines=1/pattern=heap                         35.34Ki ± 0%                            35.34Ki ± 0%                            35.34Ki ± 0%
+PodMetricsScrapeBound/engines=2/pattern=unchanged     63.67Ki ± 0%   63.67Ki ± 0%       ~ (p=1.000 n=10) ¹   63.67Ki ± 0%       ~ (p=1.000 n=10) ¹   63.67Ki ± 0%       ~ (p=1.000 n=10) ¹
+PodMetricsScrapeBound/engines=2/pattern=request_end   63.67Ki ± 0%   63.67Ki ± 0%       ~ (p=1.000 n=10) ¹   63.67Ki ± 0%       ~ (p=1.000 n=10) ¹   63.67Ki ± 0%       ~ (p=1.000 n=10) ¹
+PodMetricsScrapeBound/engines=2/pattern=heap                         63.67Ki ± 0%                            63.67Ki ± 0%                            63.67Ki ± 0%
+PodMetricsScrapeBound/engines=4/pattern=unchanged     120.3Ki ± 0%   120.3Ki ± 0%       ~ (p=1.000 n=10) ¹   120.3Ki ± 0%       ~ (p=1.000 n=10) ¹   120.3Ki ± 0%       ~ (p=1.000 n=10) ¹
+PodMetricsScrapeBound/engines=4/pattern=request_end   120.3Ki ± 0%   120.3Ki ± 0%       ~ (p=1.000 n=10) ¹   120.3Ki ± 0%       ~ (p=1.000 n=10) ¹   120.3Ki ± 0%       ~ (p=1.000 n=10) ¹
+PodMetricsScrapeBound/engines=4/pattern=heap                         120.3Ki ± 0%                            120.3Ki ± 0%                            120.3Ki ± 0%
+PodMetricsScrapeBound/engines=8/pattern=unchanged     233.6Ki ± 0%   233.6Ki ± 0%       ~ (p=1.000 n=10) ¹   233.6Ki ± 0%       ~ (p=1.000 n=10) ¹   233.6Ki ± 0%       ~ (p=1.000 n=10) ¹
+PodMetricsScrapeBound/engines=8/pattern=request_end   233.6Ki ± 0%   233.6Ki ± 0%       ~ (p=1.000 n=10) ¹   233.6Ki ± 0%       ~ (p=1.000 n=10) ¹   233.6Ki ± 0%       ~ (p=1.000 n=10) ¹
+PodMetricsScrapeBound/engines=8/pattern=heap                         233.6Ki ± 0%                            233.6Ki ± 0%                            233.6Ki ± 0%
+geomean                                               89.18Ki        89.18Ki       +0.00%                    89.18Ki       +0.00%                    89.18Ki       +0.00%
+¹ all samples are equal
+
+                                                    │    closed     │                 64KiB                 │                128KiB                 │                256KiB                │
+                                                    │     B/op      │     B/op       vs base                │     B/op       vs base                │     B/op      vs base                │
+PodMetricsScrapeBound/engines=1/pattern=unchanged      484.6Ki ± 0%    139.5Ki ± 0%  -71.21% (p=0.000 n=10)    140.5Ki ± 0%  -71.01% (p=0.000 n=10)   140.5Ki ± 0%  -71.01% (p=0.000 n=10)
+PodMetricsScrapeBound/engines=1/pattern=request_end    484.8Ki ± 0%    471.9Ki ± 0%   -2.66% (p=0.000 n=10)    472.6Ki ± 0%   -2.52% (p=0.000 n=10)   473.3Ki ± 0%   -2.37% (p=0.000 n=10)
+PodMetricsScrapeBound/engines=2/pattern=unchanged      834.0Ki ± 0%    191.5Ki ± 0%  -77.04% (p=0.000 n=10)    194.6Ki ± 0%  -76.67% (p=0.000 n=10)   194.5Ki ± 0%  -76.67% (p=0.000 n=10)
+PodMetricsScrapeBound/engines=2/pattern=request_end    834.2Ki ± 0%    800.2Ki ± 0%   -4.07% (p=0.000 n=10)    801.8Ki ± 0%   -3.87% (p=0.000 n=10)   801.7Ki ± 0%   -3.89% (p=0.000 n=10)
+PodMetricsScrapeBound/engines=4/pattern=unchanged     1467.7Ki ± 0%   1471.3Ki ± 0%   +0.24% (p=0.000 n=10)    233.1Ki ± 0%  -84.12% (p=0.000 n=10)   240.9Ki ± 0%  -83.59% (p=0.000 n=10)
+PodMetricsScrapeBound/engines=4/pattern=request_end    1.434Mi ± 0%    1.437Mi ± 0%   +0.24% (p=0.000 n=10)    1.354Mi ± 0%   -5.54% (p=0.000 n=10)   1.362Mi ± 0%   -4.98% (p=0.000 n=10)
+PodMetricsScrapeBound/engines=8/pattern=unchanged     2738.1Ki ± 0%   2741.7Ki ± 0%   +0.13% (p=0.000 n=10)   2741.7Ki ± 0%   +0.13% (p=0.000 n=10)   317.8Ki ± 0%  -88.39% (p=0.000 n=10)
+PodMetricsScrapeBound/engines=8/pattern=request_end    2.674Mi ± 0%    2.678Mi ± 0%   +0.13% (p=0.000 n=10)    2.677Mi ± 0%   +0.13% (p=0.000 n=10)   2.504Mi ± 0%   -6.38% (p=0.000 n=10)
+geomean                                                1.103Mi         797.9Ki       -29.33%                   631.1Ki       -44.10%                  480.4Ki       -57.45%
+
+                                                    │    closed    │                64KiB                 │                128KiB                │               256KiB                │
+                                                    │  allocs/op   │  allocs/op    vs base                │  allocs/op    vs base                │  allocs/op   vs base                │
+PodMetricsScrapeBound/engines=1/pattern=unchanged     12.295k ± 0%    2.383k ± 0%  -80.62% (p=0.000 n=10)    2.395k ± 0%  -80.52% (p=0.000 n=10)   2.395k ± 0%  -80.52% (p=0.000 n=10)
+PodMetricsScrapeBound/engines=1/pattern=request_end    12.30k ± 0%    10.83k ± 0%  -11.92% (p=0.000 n=10)    10.84k ± 0%  -11.85% (p=0.000 n=10)   10.85k ± 0%  -11.80% (p=0.000 n=10)
+PodMetricsScrapeBound/engines=2/pattern=unchanged     22.131k ± 0%    3.959k ± 0%  -82.11% (p=0.000 n=10)    3.941k ± 1%  -82.19% (p=0.000 n=10)   3.941k ± 1%  -82.19% (p=0.000 n=10)
+PodMetricsScrapeBound/engines=2/pattern=request_end    22.13k ± 0%    19.43k ± 0%  -12.20% (p=0.000 n=10)    19.43k ± 0%  -12.19% (p=0.000 n=10)   19.43k ± 0%  -12.20% (p=0.000 n=10)
+PodMetricsScrapeBound/engines=4/pattern=unchanged     40.102k ± 0%   40.133k ± 0%   +0.08% (p=0.005 n=10)    5.436k ± 1%  -86.44% (p=0.000 n=10)   5.447k ± 1%  -86.42% (p=0.000 n=10)
+PodMetricsScrapeBound/engines=4/pattern=request_end    40.10k ± 0%    40.13k ± 0%   +0.08% (p=0.000 n=10)    34.95k ± 0%  -12.86% (p=0.000 n=10)   34.96k ± 0%  -12.83% (p=0.000 n=10)
+PodMetricsScrapeBound/engines=8/pattern=unchanged     76.005k ± 0%   76.037k ± 0%   +0.04% (p=0.006 n=10)   76.037k ± 0%   +0.04% (p=0.001 n=10)   8.401k ± 0%  -88.95% (p=0.000 n=10)
+PodMetricsScrapeBound/engines=8/pattern=request_end    76.01k ± 0%    76.04k ± 0%   +0.04% (p=0.000 n=10)    76.04k ± 0%   +0.04% (p=0.000 n=10)   65.97k ± 0%  -13.20% (p=0.000 n=10)
+geomean                                                30.18k         19.20k       -36.37%                   14.70k       -51.28%                  10.97k       -63.65%
+
+                                             │       64KiB        │                      128KiB                       │                     256KiB                      │
+                                             │ heap-alloc-B/cache │ heap-alloc-B/cache  vs base                       │ heap-alloc-B/cache  vs base                     │
+PodMetricsScrapeBound/engines=1/pattern=heap       94.71Ki ± 0%           94.73Ki ± 0%           ~ (p=0.305 n=10)             94.72Ki ± 0%           ~ (p=0.210 n=10)
+PodMetricsScrapeBound/engines=2/pattern=heap       165.1Ki ± 0%           165.1Ki ± 0%           ~ (p=0.781 n=10)             165.1Ki ± 0%           ~ (p=0.839 n=10)
+PodMetricsScrapeBound/engines=4/pattern=heap      -2.691Ki ± 0%         305.261Ki ± 0%  -11442.05% (p=0.000 n=10)           305.271Ki ± 0%  -11442.45% (p=0.000 n=10)
+PodMetricsScrapeBound/engines=8/pattern=heap      -5.347Ki ± 0%          -5.347Ki ± 0%           ~ (p=1.000 n=10)           581.042Ki ± 0%  -10967.33% (p=0.000 n=10)
+geomean                                                         ¹                       ?                         ¹ ²         229.5Ki       ?                         ²
+¹ summaries must be >0 to compute geomean
+² ratios must be >0 to compute geomean
+
+                                             │       64KiB        │                      128KiB                       │                     256KiB                      │
+                                             │ heap-inuse-B/cache │ heap-inuse-B/cache  vs base                       │ heap-inuse-B/cache  vs base                     │
+PodMetricsScrapeBound/engines=1/pattern=heap      218.8Ki ±  1%           217.6Ki ± 1%           ~ (p=0.065 n=10)             217.9Ki ± 1%           ~ (p=0.143 n=10)
+PodMetricsScrapeBound/engines=2/pattern=heap      314.2Ki ±  1%           314.0Ki ± 0%           ~ (p=0.698 n=10)             313.7Ki ± 1%           ~ (p=0.699 n=10)
+PodMetricsScrapeBound/engines=4/pattern=heap     -3.160Ki ±  0%         514.320Ki ± 1%  -16375.14% (p=0.000 n=10)           515.140Ki ± 1%  -16401.10% (p=0.000 n=10)
+PodMetricsScrapeBound/engines=8/pattern=heap     -5.840Ki ± -3%          -5.840Ki ± 0%           ~ (p=0.518 n=10)           846.960Ki ± 1%  -14603.13% (p=0.000 n=10)
+geomean                                                         ¹                       ?                         ¹ ²         415.5Ki       ?                         ²
+¹ summaries must be >0 to compute geomean
+² ratios must be >0 to compute geomean

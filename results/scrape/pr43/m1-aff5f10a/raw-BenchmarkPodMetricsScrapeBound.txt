@@ -1,0 +1,490 @@
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/cache
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkPodMetricsScrapeBound/engines=1/mode=closed/pattern=unchanged         	     756	   1616641 ns/op	         0 kept	     36190 read-B	  496235 B/op	   12295 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=closed/pattern=request_end       	     730	   1619800 ns/op	         0 kept	     36190 read-B	  496447 B/op	   12297 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=64KiB/pattern=unchanged          	    1916	    560926 ns/op	         1.000 kept	     36190 read-B	  142872 B/op	    2383 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=64KiB/pattern=request_end        	     795	   1482338 ns/op	         1.000 kept	     36190 read-B	  483260 B/op	   10831 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=128KiB/pattern=unchanged         	    1938	    561111 ns/op	         1.000 kept	     36190 read-B	  143836 B/op	    2395 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=128KiB/pattern=request_end       	     790	   1479954 ns/op	         1.000 kept	     36190 read-B	  483930 B/op	   10840 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=256KiB/pattern=unchanged         	    1939	    560968 ns/op	         1.000 kept	     36190 read-B	  143848 B/op	    2395 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=256KiB/pattern=request_end       	     795	   1479420 ns/op	         1.000 kept	     36190 read-B	  484655 B/op	   10846 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=64KiB/pattern=heap               	       3	 334365914 ns/op	     96968 heap-alloc-B/cache	    221867 heap-inuse-B/cache	     36190 read-B
+BenchmarkPodMetricsScrapeBound/engines=1/mode=128KiB/pattern=heap              	       3	 333554885 ns/op	     97007 heap-alloc-B/cache	    222686 heap-inuse-B/cache	     36190 read-B
+BenchmarkPodMetricsScrapeBound/engines=1/mode=256KiB/pattern=heap              	       3	 334163579 ns/op	     96971 heap-alloc-B/cache	    223450 heap-inuse-B/cache	     36190 read-B
+BenchmarkPodMetricsScrapeBound/engines=2/mode=closed/pattern=unchanged         	     448	   2621320 ns/op	         0 kept	     65196 read-B	  853928 B/op	   22130 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=closed/pattern=request_end       	     450	   2616667 ns/op	         0 kept	     65196 read-B	  854183 B/op	   22133 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=64KiB/pattern=unchanged          	    1509	    734807 ns/op	         1.000 kept	     65196 read-B	  196099 B/op	    3959 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=64KiB/pattern=request_end        	     487	   2375599 ns/op	         1.000 kept	     65196 read-B	  819400 B/op	   19436 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=128KiB/pattern=unchanged         	    1530	    734836 ns/op	         1.000 kept	     65196 read-B	  199948 B/op	    3970 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=128KiB/pattern=request_end       	     486	   2377259 ns/op	         1.000 kept	     65196 read-B	  821062 B/op	   19441 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=256KiB/pattern=unchanged         	    1515	    735824 ns/op	         1.000 kept	     65196 read-B	  199942 B/op	    3971 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=256KiB/pattern=request_end       	     483	   2361200 ns/op	         1.000 kept	     65196 read-B	  821119 B/op	   19442 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=64KiB/pattern=heap               	       2	 546082078 ns/op	    169060 heap-alloc-B/cache	    320840 heap-inuse-B/cache	     65196 read-B
+BenchmarkPodMetricsScrapeBound/engines=2/mode=128KiB/pattern=heap              	       2	 549081503 ns/op	    169085 heap-alloc-B/cache	    322970 heap-inuse-B/cache	     65196 read-B
+BenchmarkPodMetricsScrapeBound/engines=2/mode=256KiB/pattern=heap              	       2	 550505632 ns/op	    169087 heap-alloc-B/cache	    322847 heap-inuse-B/cache	     65196 read-B
+BenchmarkPodMetricsScrapeBound/engines=4/mode=closed/pattern=unchanged         	     264	   4511736 ns/op	         0 kept	    123208 read-B	 1503112 B/op	   40102 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=closed/pattern=request_end       	     265	   4499636 ns/op	         0 kept	    123208 read-B	 1503212 B/op	   40103 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=64KiB/pattern=unchanged          	     265	   4567460 ns/op	         0 kept	    123208 read-B	 1506600 B/op	   40133 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=64KiB/pattern=request_end        	     265	   4498624 ns/op	         0 kept	    123208 read-B	 1506811 B/op	   40136 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=128KiB/pattern=unchanged         	    1226	    949777 ns/op	         1.000 kept	    123208 read-B	  238765 B/op	    5436 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=128KiB/pattern=request_end       	     295	   4030055 ns/op	         1.000 kept	    123208 read-B	 1419977 B/op	   34948 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=256KiB/pattern=unchanged         	    1230	    957663 ns/op	         1.000 kept	    123208 read-B	  246723 B/op	    5448 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=256KiB/pattern=request_end       	     296	   4036591 ns/op	         1.000 kept	    123208 read-B	 1428365 B/op	   34959 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=64KiB/pattern=heap               	       2	 904877844 ns/op	     -2756 heap-alloc-B/cache	     -3236 heap-inuse-B/cache	    123208 read-B
+BenchmarkPodMetricsScrapeBound/engines=4/mode=128KiB/pattern=heap              	       2	 964099500 ns/op	    312587 heap-alloc-B/cache	    520356 heap-inuse-B/cache	    123208 read-B
+BenchmarkPodMetricsScrapeBound/engines=4/mode=256KiB/pattern=heap              	       2	 955204732 ns/op	    312596 heap-alloc-B/cache	    528957 heap-inuse-B/cache	    123208 read-B
+BenchmarkPodMetricsScrapeBound/engines=8/mode=closed/pattern=unchanged         	     145	   8295660 ns/op	         0 kept	    239232 read-B	 2803838 B/op	   76005 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=closed/pattern=request_end       	     146	   8236312 ns/op	         0 kept	    239232 read-B	 2804176 B/op	   76009 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=64KiB/pattern=unchanged          	     145	   8298380 ns/op	         0 kept	    239232 read-B	 2807446 B/op	   76037 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=64KiB/pattern=request_end        	     146	   8284597 ns/op	         0 kept	    239232 read-B	 2807776 B/op	   76042 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=128KiB/pattern=unchanged         	     145	   8285832 ns/op	         0 kept	    239232 read-B	 2807426 B/op	   76038 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=128KiB/pattern=request_end       	     146	   8243168 ns/op	         0 kept	    239232 read-B	 2807814 B/op	   76042 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=256KiB/pattern=unchanged         	     787	   1365386 ns/op	         1.000 kept	    239232 read-B	  325402 B/op	    8401 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=256KiB/pattern=request_end       	     163	   7268422 ns/op	         1.000 kept	    239232 read-B	 2625284 B/op	   65971 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=64KiB/pattern=heap               	       1	1645185212 ns/op	     -5475 heap-alloc-B/cache	     -5980 heap-inuse-B/cache	    239232 read-B
+BenchmarkPodMetricsScrapeBound/engines=8/mode=128KiB/pattern=heap              	       1	1643306641 ns/op	     -5475 heap-alloc-B/cache	     -5980 heap-inuse-B/cache	    239232 read-B
+BenchmarkPodMetricsScrapeBound/engines=8/mode=256KiB/pattern=heap              	       1	1755557689 ns/op	    595009 heap-alloc-B/cache	    879903 heap-inuse-B/cache	    239232 read-B
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/cache
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkPodMetricsScrapeBound/engines=1/mode=closed/pattern=unchanged         	     756	   1619210 ns/op	         0 kept	     36190 read-B	  496245 B/op	   12295 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=closed/pattern=request_end       	     732	   1617595 ns/op	         0 kept	     36190 read-B	  496465 B/op	   12297 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=64KiB/pattern=unchanged          	    1938	    561873 ns/op	         1.000 kept	     36190 read-B	  142869 B/op	    2383 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=64KiB/pattern=request_end        	     789	   1488953 ns/op	         1.000 kept	     36190 read-B	  483265 B/op	   10831 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=128KiB/pattern=unchanged         	    1930	    564043 ns/op	         1.000 kept	     36190 read-B	  143818 B/op	    2395 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=128KiB/pattern=request_end       	     788	   1496087 ns/op	         1.000 kept	     36190 read-B	  483922 B/op	   10840 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=256KiB/pattern=unchanged         	    1874	    567702 ns/op	         1.000 kept	     36190 read-B	  143841 B/op	    2395 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=256KiB/pattern=request_end       	     792	   1497051 ns/op	         1.000 kept	     36190 read-B	  484630 B/op	   10845 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=64KiB/pattern=heap               	       3	 334946852 ns/op	     96986 heap-alloc-B/cache	    221129 heap-inuse-B/cache	     36190 read-B
+BenchmarkPodMetricsScrapeBound/engines=1/mode=128KiB/pattern=heap              	       3	 335094970 ns/op	     96959 heap-alloc-B/cache	    222003 heap-inuse-B/cache	     36190 read-B
+BenchmarkPodMetricsScrapeBound/engines=1/mode=256KiB/pattern=heap              	       3	 334619060 ns/op	     97000 heap-alloc-B/cache	    219136 heap-inuse-B/cache	     36190 read-B
+BenchmarkPodMetricsScrapeBound/engines=2/mode=closed/pattern=unchanged         	     446	   2633568 ns/op	         0 kept	     65196 read-B	  854028 B/op	   22131 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=closed/pattern=request_end       	     448	   2626507 ns/op	         0 kept	     65196 read-B	  854226 B/op	   22133 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=64KiB/pattern=unchanged          	    1503	    743231 ns/op	         1.000 kept	     65196 read-B	  196096 B/op	    3959 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=64KiB/pattern=request_end        	     486	   2384671 ns/op	         1.000 kept	     65196 read-B	  819540 B/op	   19432 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=128KiB/pattern=unchanged         	    1543	    736334 ns/op	         1.000 kept	     65196 read-B	  199155 B/op	    3938 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=128KiB/pattern=request_end       	     484	   2396754 ns/op	         1.000 kept	     65196 read-B	  821254 B/op	   19434 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=256KiB/pattern=unchanged         	    1569	    732939 ns/op	         1.000 kept	     65196 read-B	  199145 B/op	    3938 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=256KiB/pattern=request_end       	     478	   2384762 ns/op	         1.000 kept	     65196 read-B	  821335 B/op	   19434 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=64KiB/pattern=heap               	       2	 549731223 ns/op	    169081 heap-alloc-B/cache	    321331 heap-inuse-B/cache	     65196 read-B
+BenchmarkPodMetricsScrapeBound/engines=2/mode=128KiB/pattern=heap              	       2	 547598217 ns/op	    169058 heap-alloc-B/cache	    321085 heap-inuse-B/cache	     65196 read-B
+BenchmarkPodMetricsScrapeBound/engines=2/mode=256KiB/pattern=heap              	       2	 547596136 ns/op	    169074 heap-alloc-B/cache	    321249 heap-inuse-B/cache	     65196 read-B
+BenchmarkPodMetricsScrapeBound/engines=4/mode=closed/pattern=unchanged         	     265	   4511106 ns/op	         0 kept	    123208 read-B	 1502978 B/op	   40102 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=closed/pattern=request_end       	     264	   4513396 ns/op	         0 kept	    123208 read-B	 1503211 B/op	   40103 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=64KiB/pattern=unchanged          	     264	   4556831 ns/op	         0 kept	    123208 read-B	 1506618 B/op	   40133 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=64KiB/pattern=request_end        	     265	   4540295 ns/op	         0 kept	    123208 read-B	 1506817 B/op	   40136 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=128KiB/pattern=unchanged         	    1218	    953767 ns/op	         1.000 kept	    123208 read-B	  238718 B/op	    5436 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=128KiB/pattern=request_end       	     295	   4019730 ns/op	         1.000 kept	    123208 read-B	 1420021 B/op	   34948 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=256KiB/pattern=unchanged         	    1218	    960634 ns/op	         1.000 kept	    123208 read-B	  246856 B/op	    5448 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=256KiB/pattern=request_end       	     295	   4032737 ns/op	         1.000 kept	    123208 read-B	 1428318 B/op	   34959 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=64KiB/pattern=heap               	       2	 905621522 ns/op	     -2756 heap-alloc-B/cache	     -3236 heap-inuse-B/cache	    123208 read-B
+BenchmarkPodMetricsScrapeBound/engines=4/mode=128KiB/pattern=heap              	       2	 956926342 ns/op	    312560 heap-alloc-B/cache	    524657 heap-inuse-B/cache	    123208 read-B
+BenchmarkPodMetricsScrapeBound/engines=4/mode=256KiB/pattern=heap              	       2	 959029649 ns/op	    312596 heap-alloc-B/cache	    531087 heap-inuse-B/cache	    123208 read-B
+BenchmarkPodMetricsScrapeBound/engines=8/mode=closed/pattern=unchanged         	     145	   8301842 ns/op	         0 kept	    239232 read-B	 2803951 B/op	   76007 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=closed/pattern=request_end       	     145	   8267369 ns/op	         0 kept	    239232 read-B	 2804051 B/op	   76008 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=64KiB/pattern=unchanged          	     144	   8336805 ns/op	         0 kept	    239232 read-B	 2807653 B/op	   76040 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=64KiB/pattern=request_end        	     144	   8327395 ns/op	         0 kept	    239232 read-B	 2807685 B/op	   76039 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=128KiB/pattern=unchanged         	     144	   8334519 ns/op	         0 kept	    239232 read-B	 2807583 B/op	   76039 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=128KiB/pattern=request_end       	     145	   8314176 ns/op	         0 kept	    239232 read-B	 2807543 B/op	   76038 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=256KiB/pattern=unchanged         	     788	   1369288 ns/op	         1.000 kept	    239232 read-B	  325435 B/op	    8402 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=256KiB/pattern=request_end       	     163	   7313915 ns/op	         1.000 kept	    239232 read-B	 2625267 B/op	   65970 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=64KiB/pattern=heap               	       1	1644566635 ns/op	     -5475 heap-alloc-B/cache	     -5980 heap-inuse-B/cache	    239232 read-B
+BenchmarkPodMetricsScrapeBound/engines=8/mode=128KiB/pattern=heap              	       1	1642778539 ns/op	     -5475 heap-alloc-B/cache	     -5980 heap-inuse-B/cache	    239232 read-B
+BenchmarkPodMetricsScrapeBound/engines=8/mode=256KiB/pattern=heap              	       1	1741994320 ns/op	    594960 heap-alloc-B/cache	    866468 heap-inuse-B/cache	    239232 read-B
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/cache
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkPodMetricsScrapeBound/engines=1/mode=closed/pattern=unchanged         	     751	   1620100 ns/op	         0 kept	     36190 read-B	  496271 B/op	   12295 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=closed/pattern=request_end       	     730	   1621690 ns/op	         0 kept	     36190 read-B	  496467 B/op	   12297 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=64KiB/pattern=unchanged          	    1953	    560304 ns/op	         1.000 kept	     36190 read-B	  142873 B/op	    2383 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=64KiB/pattern=request_end        	     792	   1487313 ns/op	         1.000 kept	     36190 read-B	  483248 B/op	   10831 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=128KiB/pattern=unchanged         	    1878	    563526 ns/op	         1.000 kept	     36190 read-B	  143841 B/op	    2395 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=128KiB/pattern=request_end       	     789	   1498944 ns/op	         1.000 kept	     36190 read-B	  483898 B/op	   10840 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=256KiB/pattern=unchanged         	    1960	    561440 ns/op	         1.000 kept	     36190 read-B	  143819 B/op	    2395 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=256KiB/pattern=request_end       	     798	   1490916 ns/op	         1.000 kept	     36190 read-B	  484753 B/op	   10846 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=64KiB/pattern=heap               	       3	 335957411 ns/op	     96994 heap-alloc-B/cache	    223997 heap-inuse-B/cache	     36190 read-B
+BenchmarkPodMetricsScrapeBound/engines=1/mode=128KiB/pattern=heap              	       3	 336367619 ns/op	     96972 heap-alloc-B/cache	    221020 heap-inuse-B/cache	     36190 read-B
+BenchmarkPodMetricsScrapeBound/engines=1/mode=256KiB/pattern=heap              	       3	 335133943 ns/op	     96994 heap-alloc-B/cache	    219901 heap-inuse-B/cache	     36190 read-B
+BenchmarkPodMetricsScrapeBound/engines=2/mode=closed/pattern=unchanged         	     448	   2645221 ns/op	         0 kept	     65196 read-B	  853982 B/op	   22131 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=closed/pattern=request_end       	     447	   2631407 ns/op	         0 kept	     65196 read-B	  854164 B/op	   22132 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=64KiB/pattern=unchanged          	    1524	    740398 ns/op	         1.000 kept	     65196 read-B	  196072 B/op	    3958 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=64KiB/pattern=request_end        	     484	   2374734 ns/op	         1.000 kept	     65196 read-B	  819603 B/op	   19437 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=128KiB/pattern=unchanged         	    1537	    737692 ns/op	         1.000 kept	     65196 read-B	  199915 B/op	    3970 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=128KiB/pattern=request_end       	     480	   2382298 ns/op	         1.000 kept	     65196 read-B	  821072 B/op	   19441 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=256KiB/pattern=unchanged         	    1533	    743283 ns/op	         1.000 kept	     65196 read-B	  199909 B/op	    3970 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=256KiB/pattern=request_end       	     487	   2388019 ns/op	         1.000 kept	     65196 read-B	  821050 B/op	   19441 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=64KiB/pattern=heap               	       2	 550355505 ns/op	    169063 heap-alloc-B/cache	    323379 heap-inuse-B/cache	     65196 read-B
+BenchmarkPodMetricsScrapeBound/engines=2/mode=128KiB/pattern=heap              	       2	 554834466 ns/op	    169082 heap-alloc-B/cache	    330424 heap-inuse-B/cache	     65196 read-B
+BenchmarkPodMetricsScrapeBound/engines=2/mode=256KiB/pattern=heap              	       2	 552216140 ns/op	    169069 heap-alloc-B/cache	    330875 heap-inuse-B/cache	     65196 read-B
+BenchmarkPodMetricsScrapeBound/engines=4/mode=closed/pattern=unchanged         	     264	   4536089 ns/op	         0 kept	    123208 read-B	 1503084 B/op	   40103 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=closed/pattern=request_end       	     264	   4510073 ns/op	         0 kept	    123208 read-B	 1503275 B/op	   40104 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=64KiB/pattern=unchanged          	     261	   4555541 ns/op	         0 kept	    123208 read-B	 1506570 B/op	   40133 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=64KiB/pattern=request_end        	     262	   4545051 ns/op	         0 kept	    123208 read-B	 1506844 B/op	   40136 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=128KiB/pattern=unchanged         	    1213	    951757 ns/op	         1.000 kept	    123208 read-B	  238742 B/op	    5436 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=128KiB/pattern=request_end       	     295	   4040508 ns/op	         1.000 kept	    123208 read-B	 1419885 B/op	   34947 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=256KiB/pattern=unchanged         	    1204	    971295 ns/op	         1.000 kept	    123208 read-B	  246504 B/op	    5447 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=256KiB/pattern=request_end       	     292	   4039195 ns/op	         1.000 kept	    123208 read-B	 1428436 B/op	   34960 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=64KiB/pattern=heap               	       2	 901280476 ns/op	     -2756 heap-alloc-B/cache	     -3400 heap-inuse-B/cache	    123208 read-B
+BenchmarkPodMetricsScrapeBound/engines=4/mode=128KiB/pattern=heap              	       2	 952245764 ns/op	    312575 heap-alloc-B/cache	    519782 heap-inuse-B/cache	    123208 read-B
+BenchmarkPodMetricsScrapeBound/engines=4/mode=256KiB/pattern=heap              	       2	 952391646 ns/op	    312591 heap-alloc-B/cache	    520028 heap-inuse-B/cache	    123208 read-B
+BenchmarkPodMetricsScrapeBound/engines=8/mode=closed/pattern=unchanged         	     145	   8290035 ns/op	         0 kept	    239232 read-B	 2803939 B/op	   76007 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=closed/pattern=request_end       	     145	   8296328 ns/op	         0 kept	    239232 read-B	 2804151 B/op	   76008 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=64KiB/pattern=unchanged          	     144	   8356705 ns/op	         0 kept	    239232 read-B	 2807616 B/op	   76040 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=64KiB/pattern=request_end        	     144	   8302255 ns/op	         0 kept	    239232 read-B	 2807762 B/op	   76041 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=128KiB/pattern=unchanged         	     144	   8341567 ns/op	         0 kept	    239232 read-B	 2807498 B/op	   76037 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=128KiB/pattern=request_end       	     144	   8317853 ns/op	         0 kept	    239232 read-B	 2807640 B/op	   76039 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=256KiB/pattern=unchanged         	     783	   1364134 ns/op	         1.000 kept	    239232 read-B	  325434 B/op	    8402 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=256KiB/pattern=request_end       	     164	   7271485 ns/op	         1.000 kept	    239232 read-B	 2625154 B/op	   65976 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=64KiB/pattern=heap               	       1	1648838706 ns/op	     -5475 heap-alloc-B/cache	     -6308 heap-inuse-B/cache	    239232 read-B
+BenchmarkPodMetricsScrapeBound/engines=8/mode=128KiB/pattern=heap              	       1	1643801256 ns/op	     -5475 heap-alloc-B/cache	     -6144 heap-inuse-B/cache	    239232 read-B
+BenchmarkPodMetricsScrapeBound/engines=8/mode=256KiB/pattern=heap              	       1	1755618779 ns/op	    595030 heap-alloc-B/cache	    861962 heap-inuse-B/cache	    239232 read-B
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/cache
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkPodMetricsScrapeBound/engines=1/mode=closed/pattern=unchanged         	     768	   1626872 ns/op	         0 kept	     36190 read-B	  496218 B/op	   12295 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=closed/pattern=request_end       	     729	   1625024 ns/op	         0 kept	     36190 read-B	  496401 B/op	   12297 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=64KiB/pattern=unchanged          	    1900	    565967 ns/op	         1.000 kept	     36190 read-B	  142841 B/op	    2382 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=64KiB/pattern=request_end        	     788	   1494250 ns/op	         1.000 kept	     36190 read-B	  483257 B/op	   10831 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=128KiB/pattern=unchanged         	    1878	    566591 ns/op	         1.000 kept	     36190 read-B	  143857 B/op	    2395 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=128KiB/pattern=request_end       	     793	   1484755 ns/op	         1.000 kept	     36190 read-B	  483952 B/op	   10840 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=256KiB/pattern=unchanged         	    1928	    566116 ns/op	         1.000 kept	     36190 read-B	  143849 B/op	    2395 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=256KiB/pattern=request_end       	     795	   1496819 ns/op	         1.000 kept	     36190 read-B	  484742 B/op	   10846 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=64KiB/pattern=heap               	       3	 334425902 ns/op	     96969 heap-alloc-B/cache	    224133 heap-inuse-B/cache	     36190 read-B
+BenchmarkPodMetricsScrapeBound/engines=1/mode=128KiB/pattern=heap              	       3	 334452052 ns/op	     96987 heap-alloc-B/cache	    223860 heap-inuse-B/cache	     36190 read-B
+BenchmarkPodMetricsScrapeBound/engines=1/mode=256KiB/pattern=heap              	       3	 334921816 ns/op	     97022 heap-alloc-B/cache	    222822 heap-inuse-B/cache	     36190 read-B
+BenchmarkPodMetricsScrapeBound/engines=2/mode=closed/pattern=unchanged         	     444	   2635710 ns/op	         0 kept	     65196 read-B	  853957 B/op	   22131 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=closed/pattern=request_end       	     447	   2635637 ns/op	         0 kept	     65196 read-B	  854200 B/op	   22133 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=64KiB/pattern=unchanged          	    1500	    748986 ns/op	         1.000 kept	     65196 read-B	  196123 B/op	    3959 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=64KiB/pattern=request_end        	     480	   2394811 ns/op	         1.000 kept	     65196 read-B	  819639 B/op	   19433 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=128KiB/pattern=unchanged         	    1549	    734763 ns/op	         1.000 kept	     65196 read-B	  199160 B/op	    3938 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=128KiB/pattern=request_end       	     480	   2394959 ns/op	         1.000 kept	     65196 read-B	  821223 B/op	   19434 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=256KiB/pattern=unchanged         	    1501	    741689 ns/op	         1.000 kept	     65196 read-B	  199163 B/op	    3939 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=256KiB/pattern=request_end       	     481	   2396446 ns/op	         1.000 kept	     65196 read-B	  821288 B/op	   19434 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=64KiB/pattern=heap               	       2	 549896382 ns/op	    169066 heap-alloc-B/cache	    322724 heap-inuse-B/cache	     65196 read-B
+BenchmarkPodMetricsScrapeBound/engines=2/mode=128KiB/pattern=heap              	       2	 552379642 ns/op	    169093 heap-alloc-B/cache	    323052 heap-inuse-B/cache	     65196 read-B
+BenchmarkPodMetricsScrapeBound/engines=2/mode=256KiB/pattern=heap              	       2	 547357490 ns/op	    169051 heap-alloc-B/cache	    321085 heap-inuse-B/cache	     65196 read-B
+BenchmarkPodMetricsScrapeBound/engines=4/mode=closed/pattern=unchanged         	     265	   4523804 ns/op	         0 kept	    123208 read-B	 1503087 B/op	   40102 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=closed/pattern=request_end       	     262	   4540362 ns/op	         0 kept	    123208 read-B	 1503108 B/op	   40102 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=64KiB/pattern=unchanged          	     262	   4549094 ns/op	         0 kept	    123208 read-B	 1506638 B/op	   40133 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=64KiB/pattern=request_end        	     264	   4538680 ns/op	         0 kept	    123208 read-B	 1506757 B/op	   40134 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=128KiB/pattern=unchanged         	    1210	    952001 ns/op	         1.000 kept	    123208 read-B	  238746 B/op	    5436 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=128KiB/pattern=request_end       	     295	   4017602 ns/op	         1.000 kept	    123208 read-B	 1419962 B/op	   34947 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=256KiB/pattern=unchanged         	    1215	    964038 ns/op	         1.000 kept	    123208 read-B	  246616 B/op	    5447 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=256KiB/pattern=request_end       	     296	   4028886 ns/op	         1.000 kept	    123208 read-B	 1428371 B/op	   34960 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=64KiB/pattern=heap               	       2	 904859377 ns/op	     -2756 heap-alloc-B/cache	     -3236 heap-inuse-B/cache	    123208 read-B
+BenchmarkPodMetricsScrapeBound/engines=4/mode=128KiB/pattern=heap              	       2	 958571555 ns/op	    312583 heap-alloc-B/cache	    531415 heap-inuse-B/cache	    123208 read-B
+BenchmarkPodMetricsScrapeBound/engines=4/mode=256KiB/pattern=heap              	       2	 956327350 ns/op	    312600 heap-alloc-B/cache	    526582 heap-inuse-B/cache	    123208 read-B
+BenchmarkPodMetricsScrapeBound/engines=8/mode=closed/pattern=unchanged         	     145	   8296428 ns/op	         0 kept	    239232 read-B	 2803916 B/op	   76006 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=closed/pattern=request_end       	     145	   8286238 ns/op	         0 kept	    239232 read-B	 2803957 B/op	   76005 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=64KiB/pattern=unchanged          	     145	   8289282 ns/op	         0 kept	    239232 read-B	 2807613 B/op	   76039 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=64KiB/pattern=request_end        	     145	   8279464 ns/op	         0 kept	    239232 read-B	 2807871 B/op	   76042 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=128KiB/pattern=unchanged         	     144	   8323494 ns/op	         0 kept	    239232 read-B	 2807551 B/op	   76039 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=128KiB/pattern=request_end       	     145	   8278827 ns/op	         0 kept	    239232 read-B	 2807795 B/op	   76042 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=256KiB/pattern=unchanged         	     793	   1366810 ns/op	         1.000 kept	    239232 read-B	  325401 B/op	    8402 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=256KiB/pattern=request_end       	     162	   7300962 ns/op	         1.000 kept	    239232 read-B	 2625236 B/op	   65976 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=64KiB/pattern=heap               	       1	1645176719 ns/op	     -5475 heap-alloc-B/cache	     -5980 heap-inuse-B/cache	    239232 read-B
+BenchmarkPodMetricsScrapeBound/engines=8/mode=128KiB/pattern=heap              	       1	1643990155 ns/op	     -5475 heap-alloc-B/cache	     -5980 heap-inuse-B/cache	    239232 read-B
+BenchmarkPodMetricsScrapeBound/engines=8/mode=256KiB/pattern=heap              	       1	1750947953 ns/op	    594980 heap-alloc-B/cache	    879411 heap-inuse-B/cache	    239232 read-B
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/cache
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkPodMetricsScrapeBound/engines=1/mode=closed/pattern=unchanged         	     756	   1603342 ns/op	         0 kept	     36190 read-B	  496244 B/op	   12295 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=closed/pattern=request_end       	     735	   1606047 ns/op	         0 kept	     36190 read-B	  496420 B/op	   12297 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=64KiB/pattern=unchanged          	    1912	    563411 ns/op	         1.000 kept	     36190 read-B	  142866 B/op	    2382 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=64KiB/pattern=request_end        	     794	   1483344 ns/op	         1.000 kept	     36190 read-B	  483268 B/op	   10831 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=128KiB/pattern=unchanged         	    1903	    563125 ns/op	         1.000 kept	     36190 read-B	  143820 B/op	    2395 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=128KiB/pattern=request_end       	     804	   1481093 ns/op	         1.000 kept	     36190 read-B	  483947 B/op	   10840 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=256KiB/pattern=unchanged         	    1957	    558733 ns/op	         1.000 kept	     36190 read-B	  143841 B/op	    2395 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=256KiB/pattern=request_end       	     796	   1484430 ns/op	         1.000 kept	     36190 read-B	  484671 B/op	   10846 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=64KiB/pattern=heap               	       3	 337719099 ns/op	     96984 heap-alloc-B/cache	    225335 heap-inuse-B/cache	     36190 read-B
+BenchmarkPodMetricsScrapeBound/engines=1/mode=128KiB/pattern=heap              	       3	 335405110 ns/op	     97007 heap-alloc-B/cache	    225335 heap-inuse-B/cache	     36190 read-B
+BenchmarkPodMetricsScrapeBound/engines=1/mode=256KiB/pattern=heap              	       3	 333814340 ns/op	     96987 heap-alloc-B/cache	    223396 heap-inuse-B/cache	     36190 read-B
+BenchmarkPodMetricsScrapeBound/engines=2/mode=closed/pattern=unchanged         	     447	   2622787 ns/op	         0 kept	     65196 read-B	  854035 B/op	   22131 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=closed/pattern=request_end       	     444	   2623785 ns/op	         0 kept	     65196 read-B	  854166 B/op	   22132 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=64KiB/pattern=unchanged          	    1512	    734302 ns/op	         1.000 kept	     65196 read-B	  196083 B/op	    3959 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=64KiB/pattern=request_end        	     487	   2382847 ns/op	         1.000 kept	     65196 read-B	  819237 B/op	   19435 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=128KiB/pattern=unchanged         	    1496	    738328 ns/op	         1.000 kept	     65196 read-B	  199956 B/op	    3971 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=128KiB/pattern=request_end       	     484	   2372762 ns/op	         1.000 kept	     65196 read-B	  821086 B/op	   19441 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=256KiB/pattern=unchanged         	    1514	    740095 ns/op	         1.000 kept	     65196 read-B	  200006 B/op	    3971 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=256KiB/pattern=request_end       	     484	   2364325 ns/op	         1.000 kept	     65196 read-B	  821032 B/op	   19441 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=64KiB/pattern=heap               	       2	 546783044 ns/op	    169068 heap-alloc-B/cache	    322068 heap-inuse-B/cache	     65196 read-B
+BenchmarkPodMetricsScrapeBound/engines=2/mode=128KiB/pattern=heap              	       2	 546964386 ns/op	    169056 heap-alloc-B/cache	    322232 heap-inuse-B/cache	     65196 read-B
+BenchmarkPodMetricsScrapeBound/engines=2/mode=256KiB/pattern=heap              	       2	 548538382 ns/op	    169086 heap-alloc-B/cache	    320307 heap-inuse-B/cache	     65196 read-B
+BenchmarkPodMetricsScrapeBound/engines=4/mode=closed/pattern=unchanged         	     266	   4501501 ns/op	         0 kept	    123208 read-B	 1502967 B/op	   40101 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=closed/pattern=request_end       	     266	   4504351 ns/op	         0 kept	    123208 read-B	 1503264 B/op	   40103 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=64KiB/pattern=unchanged          	     264	   4531897 ns/op	         0 kept	    123208 read-B	 1506634 B/op	   40133 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=64KiB/pattern=request_end        	     265	   4511293 ns/op	         0 kept	    123208 read-B	 1506859 B/op	   40136 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=128KiB/pattern=unchanged         	    1227	    950603 ns/op	         1.000 kept	    123208 read-B	  238733 B/op	    5436 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=128KiB/pattern=request_end       	     297	   4011240 ns/op	         1.000 kept	    123208 read-B	 1419971 B/op	   34948 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=256KiB/pattern=unchanged         	    1227	    952589 ns/op	         1.000 kept	    123208 read-B	  246726 B/op	    5447 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=256KiB/pattern=request_end       	     295	   4030609 ns/op	         1.000 kept	    123208 read-B	 1428449 B/op	   34961 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=64KiB/pattern=heap               	       2	 900772096 ns/op	     -2756 heap-alloc-B/cache	     -3236 heap-inuse-B/cache	    123208 read-B
+BenchmarkPodMetricsScrapeBound/engines=4/mode=128KiB/pattern=heap              	       2	 956309486 ns/op	    312600 heap-alloc-B/cache	    528998 heap-inuse-B/cache	    123208 read-B
+BenchmarkPodMetricsScrapeBound/engines=4/mode=256KiB/pattern=heap              	       2	 953998518 ns/op	    312591 heap-alloc-B/cache	    527565 heap-inuse-B/cache	    123208 read-B
+BenchmarkPodMetricsScrapeBound/engines=8/mode=closed/pattern=unchanged         	     145	   8276217 ns/op	         0 kept	    239232 read-B	 2803811 B/op	   76006 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=closed/pattern=request_end       	     145	   8293737 ns/op	         0 kept	    239232 read-B	 2804161 B/op	   76008 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=64KiB/pattern=unchanged          	     145	   8290371 ns/op	         0 kept	    239232 read-B	 2807494 B/op	   76038 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=64KiB/pattern=request_end        	     145	   8246697 ns/op	         0 kept	    239232 read-B	 2807669 B/op	   76040 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=128KiB/pattern=unchanged         	     145	   8274177 ns/op	         0 kept	    239232 read-B	 2807489 B/op	   76038 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=128KiB/pattern=request_end       	     146	   8238637 ns/op	         0 kept	    239232 read-B	 2807795 B/op	   76041 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=256KiB/pattern=unchanged         	     787	   1352623 ns/op	         1.000 kept	    239232 read-B	  325395 B/op	    8401 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=256KiB/pattern=request_end       	     164	   7240750 ns/op	         1.000 kept	    239232 read-B	 2625303 B/op	   65971 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=64KiB/pattern=heap               	       1	1647695682 ns/op	     -5475 heap-alloc-B/cache	     -6308 heap-inuse-B/cache	    239232 read-B
+BenchmarkPodMetricsScrapeBound/engines=8/mode=128KiB/pattern=heap              	       1	1640475154 ns/op	     -5475 heap-alloc-B/cache	     -6144 heap-inuse-B/cache	    239232 read-B
+BenchmarkPodMetricsScrapeBound/engines=8/mode=256KiB/pattern=heap              	       1	1751732381 ns/op	    594993 heap-alloc-B/cache	    879411 heap-inuse-B/cache	    239232 read-B
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/cache
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkPodMetricsScrapeBound/engines=1/mode=closed/pattern=unchanged         	     762	   1622391 ns/op	         0 kept	     36190 read-B	  496220 B/op	   12295 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=closed/pattern=request_end       	     738	   1609813 ns/op	         0 kept	     36190 read-B	  496447 B/op	   12297 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=64KiB/pattern=unchanged          	    1929	    559809 ns/op	         1.000 kept	     36190 read-B	  142874 B/op	    2383 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=64KiB/pattern=request_end        	     799	   1475181 ns/op	         1.000 kept	     36190 read-B	  483245 B/op	   10831 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=128KiB/pattern=unchanged         	    1920	    564773 ns/op	         1.000 kept	     36190 read-B	  143824 B/op	    2395 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=128KiB/pattern=request_end       	     792	   1491605 ns/op	         1.000 kept	     36190 read-B	  483962 B/op	   10840 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=256KiB/pattern=unchanged         	    1875	    567798 ns/op	         1.000 kept	     36190 read-B	  143873 B/op	    2395 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=256KiB/pattern=request_end       	     795	   1489284 ns/op	         1.000 kept	     36190 read-B	  484675 B/op	   10846 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=64KiB/pattern=heap               	       3	 334497523 ns/op	     96976 heap-alloc-B/cache	    223969 heap-inuse-B/cache	     36190 read-B
+BenchmarkPodMetricsScrapeBound/engines=1/mode=128KiB/pattern=heap              	       3	 333857561 ns/op	     97004 heap-alloc-B/cache	    220747 heap-inuse-B/cache	     36190 read-B
+BenchmarkPodMetricsScrapeBound/engines=1/mode=256KiB/pattern=heap              	       3	 334240944 ns/op	     97000 heap-alloc-B/cache	    224843 heap-inuse-B/cache	     36190 read-B
+BenchmarkPodMetricsScrapeBound/engines=2/mode=closed/pattern=unchanged         	     448	   2621988 ns/op	         0 kept	     65196 read-B	  853210 B/op	   22099 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=closed/pattern=request_end       	     448	   2611029 ns/op	         0 kept	     65196 read-B	  853384 B/op	   22100 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=64KiB/pattern=unchanged          	    1527	    734319 ns/op	         1.000 kept	     65196 read-B	  195323 B/op	    3926 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=64KiB/pattern=request_end        	     490	   2366908 ns/op	         1.000 kept	     65196 read-B	  818669 B/op	   19404 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=128KiB/pattern=unchanged         	    1516	    730215 ns/op	         1.000 kept	     65196 read-B	  199204 B/op	    3939 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=128KiB/pattern=request_end       	     487	   2369002 ns/op	         1.000 kept	     65196 read-B	  820313 B/op	   19409 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=256KiB/pattern=unchanged         	    1554	    728201 ns/op	         1.000 kept	     65196 read-B	  199139 B/op	    3938 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=256KiB/pattern=request_end       	     489	   2368827 ns/op	         1.000 kept	     65196 read-B	  820237 B/op	   19409 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=64KiB/pattern=heap               	       2	 542897874 ns/op	    169093 heap-alloc-B/cache	    320758 heap-inuse-B/cache	     65196 read-B
+BenchmarkPodMetricsScrapeBound/engines=2/mode=128KiB/pattern=heap              	       2	 543614995 ns/op	    169068 heap-alloc-B/cache	    320922 heap-inuse-B/cache	     65196 read-B
+BenchmarkPodMetricsScrapeBound/engines=2/mode=256KiB/pattern=heap              	       2	 545278700 ns/op	    169056 heap-alloc-B/cache	    321167 heap-inuse-B/cache	     65196 read-B
+BenchmarkPodMetricsScrapeBound/engines=4/mode=closed/pattern=unchanged         	     265	   4507249 ns/op	         0 kept	    123208 read-B	 1502195 B/op	   40069 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=closed/pattern=request_end       	     265	   4510607 ns/op	         0 kept	    123208 read-B	 1502367 B/op	   40070 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=64KiB/pattern=unchanged          	     261	   4560856 ns/op	         0 kept	    123208 read-B	 1505838 B/op	   40100 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=64KiB/pattern=request_end        	     265	   4506070 ns/op	         0 kept	    123208 read-B	 1506100 B/op	   40104 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=128KiB/pattern=unchanged         	    1221	    953278 ns/op	         1.000 kept	    123208 read-B	  237974 B/op	    5404 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=128KiB/pattern=request_end       	     295	   4002338 ns/op	         1.000 kept	    123208 read-B	 1419113 B/op	   34915 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=256KiB/pattern=unchanged         	    1209	    952391 ns/op	         1.000 kept	    123208 read-B	  245783 B/op	    5415 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=256KiB/pattern=request_end       	     294	   4003868 ns/op	         1.000 kept	    123208 read-B	 1427619 B/op	   34928 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=64KiB/pattern=heap               	       2	 899047795 ns/op	     -2756 heap-alloc-B/cache	     -3195 heap-inuse-B/cache	    123208 read-B
+BenchmarkPodMetricsScrapeBound/engines=4/mode=128KiB/pattern=heap              	       2	 953270808 ns/op	    312625 heap-alloc-B/cache	    525107 heap-inuse-B/cache	    123208 read-B
+BenchmarkPodMetricsScrapeBound/engines=4/mode=256KiB/pattern=heap              	       2	 954348817 ns/op	    312610 heap-alloc-B/cache	    530801 heap-inuse-B/cache	    123208 read-B
+BenchmarkPodMetricsScrapeBound/engines=8/mode=closed/pattern=unchanged         	     146	   8259140 ns/op	         0 kept	    239232 read-B	 2803238 B/op	   75977 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=closed/pattern=request_end       	     146	   8230300 ns/op	         0 kept	    239232 read-B	 2803287 B/op	   75976 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=64KiB/pattern=unchanged          	     145	   8293786 ns/op	         0 kept	    239232 read-B	 2806610 B/op	   76005 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=64KiB/pattern=request_end        	     145	   8253176 ns/op	         0 kept	    239232 read-B	 2807003 B/op	   76009 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=128KiB/pattern=unchanged         	     145	   8272946 ns/op	         0 kept	    239232 read-B	 2806886 B/op	   76007 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=128KiB/pattern=request_end       	     146	   8245226 ns/op	         0 kept	    239232 read-B	 2807005 B/op	   76008 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=256KiB/pattern=unchanged         	     787	   1354158 ns/op	         1.000 kept	    239232 read-B	  324655 B/op	    8369 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=256KiB/pattern=request_end       	     162	   7240732 ns/op	         1.000 kept	    239232 read-B	 2624464 B/op	   65944 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=64KiB/pattern=heap               	       1	1651566742 ns/op	     -5468 heap-alloc-B/cache	     -5816 heap-inuse-B/cache	    239232 read-B
+BenchmarkPodMetricsScrapeBound/engines=8/mode=128KiB/pattern=heap              	       1	1642969085 ns/op	     -5475 heap-alloc-B/cache	     -5980 heap-inuse-B/cache	    239232 read-B
+BenchmarkPodMetricsScrapeBound/engines=8/mode=256KiB/pattern=heap              	       1	1742304344 ns/op	    594989 heap-alloc-B/cache	    860815 heap-inuse-B/cache	    239232 read-B
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/cache
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkPodMetricsScrapeBound/engines=1/mode=closed/pattern=unchanged         	     752	   1603989 ns/op	         0 kept	     36190 read-B	  496220 B/op	   12295 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=closed/pattern=request_end       	     730	   1613487 ns/op	         0 kept	     36190 read-B	  496456 B/op	   12297 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=64KiB/pattern=unchanged          	    1904	    562251 ns/op	         1.000 kept	     36190 read-B	  142879 B/op	    2383 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=64KiB/pattern=request_end        	     793	   1485595 ns/op	         1.000 kept	     36190 read-B	  483236 B/op	   10831 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=128KiB/pattern=unchanged         	    1878	    565994 ns/op	         1.000 kept	     36190 read-B	  143846 B/op	    2395 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=128KiB/pattern=request_end       	     788	   1487829 ns/op	         1.000 kept	     36190 read-B	  483911 B/op	   10840 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=256KiB/pattern=unchanged         	    1939	    564264 ns/op	         1.000 kept	     36190 read-B	  143862 B/op	    2395 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=256KiB/pattern=request_end       	     789	   1481455 ns/op	         1.000 kept	     36190 read-B	  484537 B/op	   10845 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=64KiB/pattern=heap               	       3	 333465454 ns/op	     96983 heap-alloc-B/cache	    224925 heap-inuse-B/cache	     36190 read-B
+BenchmarkPodMetricsScrapeBound/engines=1/mode=128KiB/pattern=heap              	       3	 333875701 ns/op	     97004 heap-alloc-B/cache	    223041 heap-inuse-B/cache	     36190 read-B
+BenchmarkPodMetricsScrapeBound/engines=1/mode=256KiB/pattern=heap              	       3	 334141307 ns/op	     97007 heap-alloc-B/cache	    221211 heap-inuse-B/cache	     36190 read-B
+BenchmarkPodMetricsScrapeBound/engines=2/mode=closed/pattern=unchanged         	     448	   2635834 ns/op	         0 kept	     65196 read-B	  854074 B/op	   22132 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=closed/pattern=request_end       	     447	   2622575 ns/op	         0 kept	     65196 read-B	  854249 B/op	   22133 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=64KiB/pattern=unchanged          	    1510	    737720 ns/op	         1.000 kept	     65196 read-B	  196127 B/op	    3959 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=64KiB/pattern=request_end        	     488	   2383969 ns/op	         1.000 kept	     65196 read-B	  819499 B/op	   19432 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=128KiB/pattern=unchanged         	    1530	    736698 ns/op	         1.000 kept	     65196 read-B	  199162 B/op	    3938 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=128KiB/pattern=request_end       	     480	   2375413 ns/op	         1.000 kept	     65196 read-B	  821232 B/op	   19434 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=256KiB/pattern=unchanged         	    1531	    738795 ns/op	         1.000 kept	     65196 read-B	  199158 B/op	    3938 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=256KiB/pattern=request_end       	     477	   2372685 ns/op	         1.000 kept	     65196 read-B	  820377 B/op	   19411 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=64KiB/pattern=heap               	       2	 547652915 ns/op	    169047 heap-alloc-B/cache	    323871 heap-inuse-B/cache	     65196 read-B
+BenchmarkPodMetricsScrapeBound/engines=2/mode=128KiB/pattern=heap              	       2	 547673810 ns/op	    169073 heap-alloc-B/cache	    320717 heap-inuse-B/cache	     65196 read-B
+BenchmarkPodMetricsScrapeBound/engines=2/mode=256KiB/pattern=heap              	       2	 546960074 ns/op	    169079 heap-alloc-B/cache	    322150 heap-inuse-B/cache	     65196 read-B
+BenchmarkPodMetricsScrapeBound/engines=4/mode=closed/pattern=unchanged         	     265	   4500456 ns/op	         0 kept	    123208 read-B	 1502248 B/op	   40070 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=closed/pattern=request_end       	     266	   4507763 ns/op	         0 kept	    123208 read-B	 1502334 B/op	   40070 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=64KiB/pattern=unchanged          	     265	   4520739 ns/op	         0 kept	    123208 read-B	 1505759 B/op	   40101 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=64KiB/pattern=request_end        	     265	   4503516 ns/op	         0 kept	    123208 read-B	 1506159 B/op	   40105 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=128KiB/pattern=unchanged         	    1215	    947691 ns/op	         1.000 kept	    123208 read-B	  238009 B/op	    5405 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=128KiB/pattern=request_end       	     296	   4008330 ns/op	         1.000 kept	    123208 read-B	 1419155 B/op	   34915 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=256KiB/pattern=unchanged         	    1233	    950907 ns/op	         1.000 kept	    123208 read-B	  245921 B/op	    5415 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=256KiB/pattern=request_end       	     295	   3989433 ns/op	         1.000 kept	    123208 read-B	 1427687 B/op	   34928 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=64KiB/pattern=heap               	       2	 897683684 ns/op	     -2756 heap-alloc-B/cache	     -3318 heap-inuse-B/cache	    123208 read-B
+BenchmarkPodMetricsScrapeBound/engines=4/mode=128KiB/pattern=heap              	       2	 947089726 ns/op	    312587 heap-alloc-B/cache	    518717 heap-inuse-B/cache	    123208 read-B
+BenchmarkPodMetricsScrapeBound/engines=4/mode=256KiB/pattern=heap              	       2	 954246765 ns/op	    312610 heap-alloc-B/cache	    534282 heap-inuse-B/cache	    123208 read-B
+BenchmarkPodMetricsScrapeBound/engines=8/mode=closed/pattern=unchanged         	     145	   8294086 ns/op	         0 kept	    239232 read-B	 2803187 B/op	   75976 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=closed/pattern=request_end       	     146	   8235052 ns/op	         0 kept	    239232 read-B	 2803206 B/op	   75975 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=64KiB/pattern=unchanged          	     145	   8275579 ns/op	         0 kept	    239232 read-B	 2806773 B/op	   76005 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=64KiB/pattern=request_end        	     145	   8251296 ns/op	         0 kept	    239232 read-B	 2806912 B/op	   76009 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=128KiB/pattern=unchanged         	     145	   8264988 ns/op	         0 kept	    239232 read-B	 2806666 B/op	   76005 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=128KiB/pattern=request_end       	     146	   8241847 ns/op	         0 kept	    239232 read-B	 2806815 B/op	   76007 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=256KiB/pattern=unchanged         	     790	   1349156 ns/op	         1.000 kept	    239232 read-B	  324541 B/op	    8368 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=256KiB/pattern=request_end       	     164	   7232347 ns/op	         1.000 kept	    239232 read-B	 2624232 B/op	   65942 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=64KiB/pattern=heap               	       1	1637260665 ns/op	     -5475 heap-alloc-B/cache	     -5980 heap-inuse-B/cache	    239232 read-B
+BenchmarkPodMetricsScrapeBound/engines=8/mode=128KiB/pattern=heap              	       1	1645392228 ns/op	     -5468 heap-alloc-B/cache	     -5816 heap-inuse-B/cache	    239232 read-B
+BenchmarkPodMetricsScrapeBound/engines=8/mode=256KiB/pattern=heap              	       1	1734665431 ns/op	    594984 heap-alloc-B/cache	    861471 heap-inuse-B/cache	    239232 read-B
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/cache
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkPodMetricsScrapeBound/engines=1/mode=closed/pattern=unchanged         	     750	   1608822 ns/op	         0 kept	     36190 read-B	  496234 B/op	   12295 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=closed/pattern=request_end       	     727	   1620576 ns/op	         0 kept	     36190 read-B	  496445 B/op	   12297 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=64KiB/pattern=unchanged          	    1914	    562201 ns/op	         1.000 kept	     36190 read-B	  142894 B/op	    2383 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=64KiB/pattern=request_end        	     790	   1484159 ns/op	         1.000 kept	     36190 read-B	  483183 B/op	   10830 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=128KiB/pattern=unchanged         	    1888	    566099 ns/op	         1.000 kept	     36190 read-B	  143825 B/op	    2395 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=128KiB/pattern=request_end       	     795	   1480288 ns/op	         1.000 kept	     36190 read-B	  483918 B/op	   10840 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=256KiB/pattern=unchanged         	    1896	    566484 ns/op	         1.000 kept	     36190 read-B	  143858 B/op	    2395 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=256KiB/pattern=request_end       	     790	   1488665 ns/op	         1.000 kept	     36190 read-B	  484600 B/op	   10845 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=64KiB/pattern=heap               	       3	 334513173 ns/op	     97022 heap-alloc-B/cache	    222768 heap-inuse-B/cache	     36190 read-B
+BenchmarkPodMetricsScrapeBound/engines=1/mode=128KiB/pattern=heap              	       3	 334658944 ns/op	     96990 heap-alloc-B/cache	    223614 heap-inuse-B/cache	     36190 read-B
+BenchmarkPodMetricsScrapeBound/engines=1/mode=256KiB/pattern=heap              	       3	 335874507 ns/op	     96994 heap-alloc-B/cache	    223532 heap-inuse-B/cache	     36190 read-B
+BenchmarkPodMetricsScrapeBound/engines=2/mode=closed/pattern=unchanged         	     446	   2629713 ns/op	         0 kept	     65196 read-B	  853751 B/op	   22119 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=closed/pattern=request_end       	     446	   2621733 ns/op	         0 kept	     65196 read-B	  853853 B/op	   22121 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=64KiB/pattern=unchanged          	    1504	    747159 ns/op	         1.000 kept	     65196 read-B	  195856 B/op	    3947 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=64KiB/pattern=request_end        	     487	   2376860 ns/op	         1.000 kept	     65196 read-B	  819099 B/op	   19424 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=128KiB/pattern=unchanged         	    1515	    744705 ns/op	         1.000 kept	     65196 read-B	  199657 B/op	    3959 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=128KiB/pattern=request_end       	     484	   2392893 ns/op	         1.000 kept	     65196 read-B	  820777 B/op	   19429 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=256KiB/pattern=unchanged         	    1521	    747280 ns/op	         1.000 kept	     65196 read-B	  199658 B/op	    3959 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=256KiB/pattern=request_end       	     482	   2378402 ns/op	         1.000 kept	     65196 read-B	  820640 B/op	   19421 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=64KiB/pattern=heap               	       2	 546599168 ns/op	    169068 heap-alloc-B/cache	    321044 heap-inuse-B/cache	     65196 read-B
+BenchmarkPodMetricsScrapeBound/engines=2/mode=128KiB/pattern=heap              	       2	 547327367 ns/op	    169068 heap-alloc-B/cache	    320553 heap-inuse-B/cache	     65196 read-B
+BenchmarkPodMetricsScrapeBound/engines=2/mode=256KiB/pattern=heap              	       2	 548638696 ns/op	    169079 heap-alloc-B/cache	    320758 heap-inuse-B/cache	     65196 read-B
+BenchmarkPodMetricsScrapeBound/engines=4/mode=closed/pattern=unchanged         	     264	   4536212 ns/op	         0 kept	    123208 read-B	 1502731 B/op	   40089 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=closed/pattern=request_end       	     265	   4515413 ns/op	         0 kept	    123208 read-B	 1502926 B/op	   40091 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=64KiB/pattern=unchanged          	     265	   4508932 ns/op	         0 kept	    123208 read-B	 1506444 B/op	   40122 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=64KiB/pattern=request_end        	     265	   4828654 ns/op	         0 kept	    123208 read-B	 1506456 B/op	   40122 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=128KiB/pattern=unchanged         	    1207	    963196 ns/op	         1.000 kept	    123208 read-B	  238407 B/op	    5424 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=128KiB/pattern=request_end       	     291	   3998190 ns/op	         1.000 kept	    123208 read-B	 1419632 B/op	   34935 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=256KiB/pattern=unchanged         	    1196	    974964 ns/op	         1.000 kept	    123208 read-B	  246923 B/op	    5437 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=256KiB/pattern=request_end       	     294	   4033445 ns/op	         1.000 kept	    123208 read-B	 1428156 B/op	   34948 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=64KiB/pattern=heap               	       2	 901573630 ns/op	     -2756 heap-alloc-B/cache	     -3236 heap-inuse-B/cache	    123208 read-B
+BenchmarkPodMetricsScrapeBound/engines=4/mode=128KiB/pattern=heap              	       2	 957478343 ns/op	    312606 heap-alloc-B/cache	    529203 heap-inuse-B/cache	    123208 read-B
+BenchmarkPodMetricsScrapeBound/engines=4/mode=256KiB/pattern=heap              	       2	 957169598 ns/op	    312616 heap-alloc-B/cache	    527442 heap-inuse-B/cache	    123208 read-B
+BenchmarkPodMetricsScrapeBound/engines=8/mode=closed/pattern=unchanged         	     145	   8259998 ns/op	         0 kept	    239232 read-B	 2803560 B/op	   75994 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=closed/pattern=request_end       	     146	   8206740 ns/op	         0 kept	    239232 read-B	 2803680 B/op	   75995 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=64KiB/pattern=unchanged          	     144	   8338705 ns/op	         0 kept	    239232 read-B	 2807250 B/op	   76026 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=64KiB/pattern=request_end        	     145	   8260425 ns/op	         0 kept	    239232 read-B	 2807332 B/op	   76028 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=128KiB/pattern=unchanged         	     144	   8354439 ns/op	         0 kept	    239232 read-B	 2807088 B/op	   76024 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=128KiB/pattern=request_end       	     145	   8292016 ns/op	         0 kept	    239232 read-B	 2807444 B/op	   76028 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=256KiB/pattern=unchanged         	     786	   1361835 ns/op	         1.000 kept	    239232 read-B	  325077 B/op	    8389 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=256KiB/pattern=request_end       	     163	   7266405 ns/op	         1.000 kept	    239232 read-B	 2625170 B/op	   65977 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=64KiB/pattern=heap               	       1	1654691699 ns/op	     -5475 heap-alloc-B/cache	     -5816 heap-inuse-B/cache	    239232 read-B
+BenchmarkPodMetricsScrapeBound/engines=8/mode=128KiB/pattern=heap              	       1	1640162895 ns/op	     -5475 heap-alloc-B/cache	     -5980 heap-inuse-B/cache	    239232 read-B
+BenchmarkPodMetricsScrapeBound/engines=8/mode=256KiB/pattern=heap              	       1	1745147958 ns/op	    595014 heap-alloc-B/cache	    860979 heap-inuse-B/cache	    239232 read-B
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/cache
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkPodMetricsScrapeBound/engines=1/mode=closed/pattern=unchanged         	     765	   1613615 ns/op	         0 kept	     36190 read-B	  496235 B/op	   12295 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=closed/pattern=request_end       	     728	   1618777 ns/op	         0 kept	     36190 read-B	  496422 B/op	   12297 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=64KiB/pattern=unchanged          	    1915	    561263 ns/op	         1.000 kept	     36190 read-B	  142855 B/op	    2382 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=64KiB/pattern=request_end        	     788	   1480315 ns/op	         1.000 kept	     36190 read-B	  483286 B/op	   10831 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=128KiB/pattern=unchanged         	    1891	    565194 ns/op	         1.000 kept	     36190 read-B	  143841 B/op	    2395 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=128KiB/pattern=request_end       	     790	   1489453 ns/op	         1.000 kept	     36190 read-B	  483936 B/op	   10840 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=256KiB/pattern=unchanged         	    1891	    565725 ns/op	         1.000 kept	     36190 read-B	  143843 B/op	    2395 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=256KiB/pattern=request_end       	     790	   1486795 ns/op	         1.000 kept	     36190 read-B	  484597 B/op	   10845 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=64KiB/pattern=heap               	       3	 334117047 ns/op	     96979 heap-alloc-B/cache	    225198 heap-inuse-B/cache	     36190 read-B
+BenchmarkPodMetricsScrapeBound/engines=1/mode=128KiB/pattern=heap              	       3	 334790274 ns/op	     97007 heap-alloc-B/cache	    223369 heap-inuse-B/cache	     36190 read-B
+BenchmarkPodMetricsScrapeBound/engines=1/mode=256KiB/pattern=heap              	       3	 335171515 ns/op	     96968 heap-alloc-B/cache	    224816 heap-inuse-B/cache	     36190 read-B
+BenchmarkPodMetricsScrapeBound/engines=2/mode=closed/pattern=unchanged         	     445	   2635354 ns/op	         0 kept	     65196 read-B	  854041 B/op	   22131 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=closed/pattern=request_end       	     448	   2626679 ns/op	         0 kept	     65196 read-B	  854250 B/op	   22133 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=64KiB/pattern=unchanged          	    1509	    741794 ns/op	         1.000 kept	     65196 read-B	  196064 B/op	    3959 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=64KiB/pattern=request_end        	     482	   2390173 ns/op	         1.000 kept	     65196 read-B	  819525 B/op	   19431 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=128KiB/pattern=unchanged         	    1504	    736904 ns/op	         1.000 kept	     65196 read-B	  199156 B/op	    3939 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=128KiB/pattern=request_end       	     483	   2395068 ns/op	         1.000 kept	     65196 read-B	  821272 B/op	   19434 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=256KiB/pattern=unchanged         	    1502	    735945 ns/op	         1.000 kept	     65196 read-B	  199168 B/op	    3938 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=256KiB/pattern=request_end       	     480	   2385055 ns/op	         1.000 kept	     65196 read-B	  820431 B/op	   19413 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=64KiB/pattern=heap               	       2	 548862020 ns/op	    169088 heap-alloc-B/cache	    324977 heap-inuse-B/cache	     65196 read-B
+BenchmarkPodMetricsScrapeBound/engines=2/mode=128KiB/pattern=heap              	       2	 544582661 ns/op	    169062 heap-alloc-B/cache	    322068 heap-inuse-B/cache	     65196 read-B
+BenchmarkPodMetricsScrapeBound/engines=2/mode=256KiB/pattern=heap              	       2	 548306033 ns/op	    169071 heap-alloc-B/cache	    322396 heap-inuse-B/cache	     65196 read-B
+BenchmarkPodMetricsScrapeBound/engines=4/mode=closed/pattern=unchanged         	     265	   4522378 ns/op	         0 kept	    123208 read-B	 1502329 B/op	   40070 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=closed/pattern=request_end       	     264	   4502353 ns/op	         0 kept	    123208 read-B	 1502465 B/op	   40071 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=64KiB/pattern=unchanged          	     264	   4534564 ns/op	         0 kept	    123208 read-B	 1505810 B/op	   40102 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=64KiB/pattern=request_end        	     264	   4543946 ns/op	         0 kept	    123208 read-B	 1506016 B/op	   40104 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=128KiB/pattern=unchanged         	    1218	    945902 ns/op	         1.000 kept	    123208 read-B	  237939 B/op	    5404 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=128KiB/pattern=request_end       	     291	   3982436 ns/op	         1.000 kept	    123208 read-B	 1419089 B/op	   34915 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=256KiB/pattern=unchanged         	    1224	    955055 ns/op	         1.000 kept	    123208 read-B	  245708 B/op	    5415 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=256KiB/pattern=request_end       	     292	   4007872 ns/op	         1.000 kept	    123208 read-B	 1427585 B/op	   34928 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=64KiB/pattern=heap               	       2	 901906606 ns/op	     -2756 heap-alloc-B/cache	     -3236 heap-inuse-B/cache	    123208 read-B
+BenchmarkPodMetricsScrapeBound/engines=4/mode=128KiB/pattern=heap              	       2	 952206566 ns/op	    312598 heap-alloc-B/cache	    528220 heap-inuse-B/cache	    123208 read-B
+BenchmarkPodMetricsScrapeBound/engines=4/mode=256KiB/pattern=heap              	       2	 958401186 ns/op	    312596 heap-alloc-B/cache	    522363 heap-inuse-B/cache	    123208 read-B
+BenchmarkPodMetricsScrapeBound/engines=8/mode=closed/pattern=unchanged         	     144	   8329353 ns/op	         0 kept	    239232 read-B	 2803254 B/op	   75975 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=closed/pattern=request_end       	     145	   8283013 ns/op	         0 kept	    239232 read-B	 2803446 B/op	   75977 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=64KiB/pattern=unchanged          	     145	   8325732 ns/op	         0 kept	    239232 read-B	 2806688 B/op	   76006 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=64KiB/pattern=request_end        	     145	   8355883 ns/op	         0 kept	    239232 read-B	 2806972 B/op	   76010 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=128KiB/pattern=unchanged         	     145	   8325987 ns/op	         0 kept	    239232 read-B	 2806695 B/op	   76007 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=128KiB/pattern=request_end       	     145	   8286104 ns/op	         0 kept	    239232 read-B	 2807122 B/op	   76010 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=256KiB/pattern=unchanged         	     790	   1361155 ns/op	         1.000 kept	    239232 read-B	  324648 B/op	    8369 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=256KiB/pattern=request_end       	     163	   7296483 ns/op	         1.000 kept	    239232 read-B	 2624441 B/op	   65945 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=64KiB/pattern=heap               	       1	1644542837 ns/op	     -5475 heap-alloc-B/cache	     -5980 heap-inuse-B/cache	    239232 read-B
+BenchmarkPodMetricsScrapeBound/engines=8/mode=128KiB/pattern=heap              	       1	1647684304 ns/op	     -5475 heap-alloc-B/cache	     -5980 heap-inuse-B/cache	    239232 read-B
+BenchmarkPodMetricsScrapeBound/engines=8/mode=256KiB/pattern=heap              	       1	1745947882 ns/op	    594972 heap-alloc-B/cache	    868106 heap-inuse-B/cache	    239232 read-B
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/cache
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkPodMetricsScrapeBound/engines=1/mode=closed/pattern=unchanged         	     754	   1609181 ns/op	         0 kept	     36190 read-B	  496260 B/op	   12295 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=closed/pattern=request_end       	     747	   1613219 ns/op	         0 kept	     36190 read-B	  496458 B/op	   12297 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=64KiB/pattern=unchanged          	    1917	    560682 ns/op	         1.000 kept	     36190 read-B	  142892 B/op	    2383 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=64KiB/pattern=request_end        	     805	   1480869 ns/op	         1.000 kept	     36190 read-B	  483269 B/op	   10831 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=128KiB/pattern=unchanged         	    1922	    561221 ns/op	         1.000 kept	     36190 read-B	  143845 B/op	    2395 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=128KiB/pattern=request_end       	     800	   1476068 ns/op	         1.000 kept	     36190 read-B	  483898 B/op	   10840 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=256KiB/pattern=unchanged         	    1918	    562832 ns/op	         1.000 kept	     36190 read-B	  143867 B/op	    2395 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=256KiB/pattern=request_end       	     807	   1481974 ns/op	         1.000 kept	     36190 read-B	  484684 B/op	   10846 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=1/mode=64KiB/pattern=heap               	       3	 333986158 ns/op	     97008 heap-alloc-B/cache	    224242 heap-inuse-B/cache	     36190 read-B
+BenchmarkPodMetricsScrapeBound/engines=1/mode=128KiB/pattern=heap              	       4	 331901016 ns/op	     96999 heap-alloc-B/cache	    220652 heap-inuse-B/cache	     36190 read-B
+BenchmarkPodMetricsScrapeBound/engines=1/mode=256KiB/pattern=heap              	       4	 334144377 ns/op	     97018 heap-alloc-B/cache	    222802 heap-inuse-B/cache	     36190 read-B
+BenchmarkPodMetricsScrapeBound/engines=2/mode=closed/pattern=unchanged         	     447	   2620126 ns/op	         0 kept	     65196 read-B	  854006 B/op	   22131 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=closed/pattern=request_end       	     451	   2627542 ns/op	         0 kept	     65196 read-B	  854144 B/op	   22132 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=64KiB/pattern=unchanged          	    1513	    735632 ns/op	         1.000 kept	     65196 read-B	  196088 B/op	    3958 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=64KiB/pattern=request_end        	     486	   2379769 ns/op	         1.000 kept	     65196 read-B	  819267 B/op	   19429 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=128KiB/pattern=unchanged         	    1540	    729668 ns/op	         1.000 kept	     65196 read-B	  199258 B/op	    3942 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=128KiB/pattern=request_end       	     489	   2372896 ns/op	         1.000 kept	     65196 read-B	  820885 B/op	   19429 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=256KiB/pattern=unchanged         	    1526	    730574 ns/op	         1.000 kept	     65196 read-B	  199243 B/op	    3942 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=256KiB/pattern=request_end       	     484	   2369276 ns/op	         1.000 kept	     65196 read-B	  820904 B/op	   19430 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=2/mode=64KiB/pattern=heap               	       2	 543848006 ns/op	    169101 heap-alloc-B/cache	    320143 heap-inuse-B/cache	     65196 read-B
+BenchmarkPodMetricsScrapeBound/engines=2/mode=128KiB/pattern=heap              	       2	 544707686 ns/op	    169066 heap-alloc-B/cache	    318505 heap-inuse-B/cache	     65196 read-B
+BenchmarkPodMetricsScrapeBound/engines=2/mode=256KiB/pattern=heap              	       2	 543312455 ns/op	    169054 heap-alloc-B/cache	    320471 heap-inuse-B/cache	     65196 read-B
+BenchmarkPodMetricsScrapeBound/engines=4/mode=closed/pattern=unchanged         	     264	   4502501 ns/op	         0 kept	    123208 read-B	 1503056 B/op	   40102 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=closed/pattern=request_end       	     265	   4504750 ns/op	         0 kept	    123208 read-B	 1503310 B/op	   40104 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=64KiB/pattern=unchanged          	     266	   4516115 ns/op	         0 kept	    123208 read-B	 1506670 B/op	   40134 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=64KiB/pattern=request_end        	     265	   4502412 ns/op	         0 kept	    123208 read-B	 1506803 B/op	   40135 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=128KiB/pattern=unchanged         	    1209	    946846 ns/op	         1.000 kept	    123208 read-B	  238761 B/op	    5437 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=128KiB/pattern=request_end       	     300	   4019095 ns/op	         1.000 kept	    123208 read-B	 1419883 B/op	   34947 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=256KiB/pattern=unchanged         	    1220	    952847 ns/op	         1.000 kept	    123208 read-B	  246813 B/op	    5448 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=256KiB/pattern=request_end       	     295	   3997180 ns/op	         1.000 kept	    123208 read-B	 1428445 B/op	   34960 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=4/mode=64KiB/pattern=heap               	       2	 900754018 ns/op	     -2756 heap-alloc-B/cache	     -3236 heap-inuse-B/cache	    123208 read-B
+BenchmarkPodMetricsScrapeBound/engines=4/mode=128KiB/pattern=heap              	       2	 956345362 ns/op	    312567 heap-alloc-B/cache	    539238 heap-inuse-B/cache	    123208 read-B
+BenchmarkPodMetricsScrapeBound/engines=4/mode=256KiB/pattern=heap              	       2	 951384320 ns/op	    312602 heap-alloc-B/cache	    527319 heap-inuse-B/cache	    123208 read-B
+BenchmarkPodMetricsScrapeBound/engines=8/mode=closed/pattern=unchanged         	     146	   8257829 ns/op	         0 kept	    239232 read-B	 2803951 B/op	   76006 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=closed/pattern=request_end       	     145	   8289807 ns/op	         0 kept	    239232 read-B	 2803963 B/op	   76006 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=64KiB/pattern=unchanged          	     145	   8298778 ns/op	         0 kept	    239232 read-B	 2807739 B/op	   76040 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=64KiB/pattern=request_end        	     146	   8268966 ns/op	         0 kept	    239232 read-B	 2807842 B/op	   76042 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=128KiB/pattern=unchanged         	     145	   8311255 ns/op	         0 kept	    239232 read-B	 2807484 B/op	   76039 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=128KiB/pattern=request_end       	     146	   8232125 ns/op	         0 kept	    239232 read-B	 2807576 B/op	   76038 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=256KiB/pattern=unchanged         	     782	   1367402 ns/op	         1.000 kept	    239232 read-B	  325429 B/op	    8402 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=256KiB/pattern=request_end       	     164	   7275556 ns/op	         1.000 kept	    239232 read-B	 2625312 B/op	   65969 allocs/op
+BenchmarkPodMetricsScrapeBound/engines=8/mode=64KiB/pattern=heap               	       1	1651423669 ns/op	     -5468 heap-alloc-B/cache	     -5816 heap-inuse-B/cache	    239232 read-B
+BenchmarkPodMetricsScrapeBound/engines=8/mode=128KiB/pattern=heap              	       1	1637262627 ns/op	     -5475 heap-alloc-B/cache	     -6144 heap-inuse-B/cache	    239232 read-B
+BenchmarkPodMetricsScrapeBound/engines=8/mode=256KiB/pattern=heap              	       1	1750425358 ns/op	    594972 heap-alloc-B/cache	    870646 heap-inuse-B/cache	    239232 read-B
+PASS
