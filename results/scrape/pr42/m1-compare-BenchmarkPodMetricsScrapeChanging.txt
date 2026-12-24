@@ -1,0 +1,37 @@
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/cache
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+                                     │     base     │                head                 │
+                                     │    sec/op    │   sec/op     vs base                │
+PodMetricsScrapeChanging/unchanged     1643.7µ ± 0%   515.9µ ± 1%  -68.62% (p=0.000 n=10)
+PodMetricsScrapeChanging/generating     1.651m ± 1%   1.687m ± 1%   +2.18% (p=0.000 n=10)
+PodMetricsScrapeChanging/request_end    1.644m ± 0%   1.676m ± 0%   +1.93% (p=0.000 n=10)
+PodMetricsScrapeChanging/all            1.646m ± 1%   1.681m ± 0%   +2.13% (p=0.000 n=10)
+geomean                                 1.646m        1.251m       -23.99%
+
+                                     │     base     │                head                 │
+                                     │   %changed   │  %changed   vs base                 │
+PodMetricsScrapeChanging/unchanged     0.000 ± 0%     0.000 ± 0%       ~ (p=1.000 n=10) ¹
+PodMetricsScrapeChanging/generating    13.02 ± 0%     13.02 ± 0%       ~ (p=1.000 n=10) ¹
+PodMetricsScrapeChanging/request_end   83.12 ± 0%     83.12 ± 0%       ~ (p=1.000 n=10) ¹
+PodMetricsScrapeChanging/all           100.0 ± 0%     100.0 ± 0%       ~ (p=1.000 n=10) ¹
+geomean                                           ²               +0.00%                ²
+¹ all samples are equal
+² summaries must be >0 to compute geomean
+
+                                     │     base     │                 head                 │
+                                     │     B/op     │     B/op      vs base                │
+PodMetricsScrapeChanging/unchanged     484.6Ki ± 0%   117.1Ki ± 0%  -75.84% (p=0.000 n=10)
+PodMetricsScrapeChanging/generating    484.8Ki ± 0%   528.3Ki ± 0%   +8.98% (p=0.000 n=10)
+PodMetricsScrapeChanging/request_end   484.7Ki ± 0%   528.3Ki ± 0%   +8.99% (p=0.000 n=10)
+PodMetricsScrapeChanging/all           486.3Ki ± 0%   529.8Ki ± 0%   +8.94% (p=0.000 n=10)
+geomean                                485.1Ki        362.7Ki       -25.22%
+
+                                     │     base     │                head                 │
+                                     │  allocs/op   │  allocs/op   vs base                │
+PodMetricsScrapeChanging/unchanged     12.294k ± 0%   1.682k ± 0%  -86.32% (p=0.000 n=10)
+PodMetricsScrapeChanging/generating     12.30k ± 0%   12.33k ± 0%   +0.25% (p=0.000 n=10)
+PodMetricsScrapeChanging/request_end    12.30k ± 0%   12.33k ± 0%   +0.25% (p=0.000 n=10)
+PodMetricsScrapeChanging/all            12.31k ± 0%   12.34k ± 0%   +0.24% (p=0.000 n=10)
+geomean                                 12.30k        7.495k       -39.07%

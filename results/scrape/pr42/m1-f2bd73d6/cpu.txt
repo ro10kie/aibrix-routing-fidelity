@@ -1,0 +1,88 @@
+File: cache-f2bd73d6.test
+Type: cpu
+Time: Dec 24, 2026 at 3:41pm (UTC)
+Duration: 79.21s, Total samples = 79.08s (99.83%)
+Showing nodes accounting for 38.46s, 48.63% of 79.08s total
+Dropped 639 nodes (cum <= 0.40s)
+Showing top 80 nodes out of 214
+      flat  flat%   sum%        cum   cum%
+         0     0%     0%     63.98s 80.91%  github.com/vllm-project/aibrix/pkg/cache.BenchmarkPodMetricsScrape
+         0     0%     0%     63.98s 80.91%  github.com/vllm-project/aibrix/pkg/cache.BenchmarkPodMetricsScrape.func2 (inline)
+         0     0%     0%     63.98s 80.91%  testing.(*B).launch
+         0     0%     0%     63.98s 80.91%  testing.(*B).runN
+     0.02s 0.025% 0.025%     63.95s 80.87%  github.com/vllm-project/aibrix/pkg/cache.(*Store).worker
+     0.07s 0.089%  0.11%     63.72s 80.58%  github.com/vllm-project/aibrix/pkg/cache.(*Store).worker.func1
+         0     0%  0.11%     41.62s 52.63%  github.com/vllm-project/aibrix/pkg/metrics.(*EngineMetricsFetcher).FetchAllTypedMetricsWithCache (inline)
+     0.16s   0.2%  0.32%     41.62s 52.63%  github.com/vllm-project/aibrix/pkg/metrics.(*EngineMetricsFetcher).fetchTypedMetrics
+     0.02s 0.025%  0.34%     21.54s 27.24%  github.com/vllm-project/aibrix/pkg/metrics.(*EngineMetricsFetcher).fetchMetricsFromURLWithCache
+         0     0%  0.34%     18.22s 23.04%  github.com/vllm-project/aibrix/pkg/metrics.parseFamilies
+     0.51s  0.64%  0.99%     16.60s 20.99%  github.com/vllm-project/aibrix/pkg/metrics.(*familyLineFilter).apply
+     0.02s 0.025%  1.01%     16.44s 20.79%  github.com/vllm-project/aibrix/pkg/metrics.EmitEngineMetricToPrometheus
+     0.06s 0.076%  1.09%     15.30s 19.35%  github.com/vllm-project/aibrix/pkg/metrics.EmitMetricToPrometheus
+     0.63s   0.8%  1.88%     14.96s 18.92%  github.com/vllm-project/aibrix/pkg/metrics.(*familyLineFilter).keep
+     0.04s 0.051%  1.93%     14.12s 17.86%  github.com/vllm-project/aibrix/pkg/metrics.(*EngineMetricsFetcher).parseMetricInstance
+     0.08s   0.1%  2.04%     14.06s 17.78%  github.com/vllm-project/aibrix/pkg/metrics.(*EngineMetricsFetcher).parseModelMetricsFromFamily
+     0.60s  0.76%  2.79%     13.57s 17.16%  github.com/vllm-project/aibrix/pkg/metrics.GetHistogramValue
+     2.97s  3.76%  6.55%     10.79s 13.64%  runtime.mallocgc
+     0.04s 0.051%  6.60%     10.74s 13.58%  runtime.systemstack
+     0.16s   0.2%  6.80%      9.27s 11.72%  fmt.Sprintf
+     0.48s  0.61%  7.41%      7.35s  9.29%  fmt.(*pp).doPrintf
+         0     0%  7.41%      7.15s  9.04%  runtime.gcBgMarkWorker
+         0     0%  7.41%      7.13s  9.02%  runtime.gcBgMarkWorker.func2
+     0.05s 0.063%  7.47%      7.12s  9.00%  runtime.gcDrain
+         0     0%  7.47%      7.07s  8.94%  runtime.gcDrainMarkWorkerFractional (inline)
+     1.91s  2.42%  9.89%         7s  8.85%  runtime.scanobject
+     0.28s  0.35% 10.24%      6.83s  8.64%  fmt.(*pp).printArg
+     3.02s  3.82% 14.06%      6.41s  8.11%  runtime.mapaccess2_faststr
+     1.64s  2.07% 16.14%      6.20s  7.84%  runtime.mapassign_faststr
+     0.52s  0.66% 16.79%      6.11s  7.73%  github.com/vllm-project/aibrix/pkg/metrics.(*familyLineFilter).family
+     0.06s 0.076% 16.87%      6.05s  7.65%  fmt.(*pp).fmtFloat
+     0.18s  0.23% 17.10%      5.99s  7.57%  fmt.(*fmt).fmtFloat
+     0.05s 0.063% 17.16%      5.58s  7.06%  strconv.AppendFloat (inline)
+     0.38s  0.48% 17.64%      5.53s  6.99%  strconv.genericFtoa
+     0.01s 0.013% 17.65%      5.22s  6.60%  github.com/vllm-project/aibrix/pkg/metrics.SetHistogramMetric
+     0.53s  0.67% 18.32%      5.15s  6.51%  strconv.bigFtoa
+     0.19s  0.24% 18.56%      5.07s  6.41%  github.com/vllm-project/aibrix/pkg/metrics.parseHistogramBuckets
+     0.11s  0.14% 18.70%      5.05s  6.39%  github.com/vllm-project/aibrix/pkg/metrics.(*histogramCollector).Set
+     4.56s  5.77% 24.47%      4.56s  5.77%  aeshashbody
+     0.04s 0.051% 24.52%      3.79s  4.79%  net/http.(*conn).serve
+     2.39s  3.02% 27.54%      3.54s  4.48%  runtime.findObject
+         0     0% 27.54%      3.51s  4.44%  internal/poll.ignoringEINTRIO (inline)
+     3.51s  4.44% 31.98%      3.51s  4.44%  runtime/internal/syscall.Syscall6
+     0.04s 0.051% 32.03%      3.48s  4.40%  syscall.Syscall
+     1.65s  2.09% 34.12%      3.46s  4.38%  runtime.mapaccess1_faststr
+     0.01s 0.013% 34.13%      3.35s  4.24%  syscall.RawSyscall6
+     0.18s  0.23% 34.36%      3.29s  4.16%  runtime.newobject (partial-inline)
+     0.08s   0.1% 34.46%      3.02s  3.82%  strconv.ParseFloat
+     0.06s 0.076% 34.53%      2.94s  3.72%  strconv.parseFloatPrefix
+     0.11s  0.14% 34.67%      2.88s  3.64%  strconv.atof64
+     0.03s 0.038% 34.71%      2.72s  3.44%  sort.Slice
+     1.72s  2.18% 36.89%      2.66s  3.36%  github.com/vllm-project/aibrix/pkg/metrics.metricNameEnd
+     0.02s 0.025% 36.91%      2.60s  3.29%  github.com/vllm-project/aibrix/pkg/metrics.SetGaugeMetric (inline)
+     0.01s 0.013% 36.92%      2.58s  3.26%  github.com/vllm-project/aibrix/pkg/metrics.defaultSetGaugeMetric
+     0.15s  0.19% 37.11%      2.51s  3.17%  runtime.slicebytetostring
+     0.08s   0.1% 37.22%      2.48s  3.14%  sort.pdqsort_func
+         0     0% 37.22%      2.38s  3.01%  net.(*conn).Write
+         0     0% 37.22%      2.38s  3.01%  net.(*netFD).Write
+     0.01s 0.013% 37.23%      2.37s  3.00%  internal/poll.(*FD).Write
+     0.01s 0.013% 37.24%      2.33s  2.95%  syscall.Write (inline)
+         0     0% 37.24%      2.32s  2.93%  syscall.write
+     2.26s  2.86% 40.10%      2.26s  2.86%  strconv.readFloat
+     2.23s  2.82% 42.92%      2.23s  2.82%  memeqbody
+         0     0% 42.92%      2.18s  2.76%  github.com/vllm-project/aibrix/pkg/metrics.mergeEngineSeries
+     1.84s  2.33% 45.25%      2.16s  2.73%  strconv.(*decimal).Assign
+     0.11s  0.14% 45.38%      2.10s  2.66%  github.com/vllm-project/aibrix/pkg/metrics.mergeByEngineLabel
+         0     0% 45.38%      2.10s  2.66%  github.com/vllm-project/aibrix/pkg/metrics.mergeFamilyEngines (inline)
+     0.04s 0.051% 45.44%      2.07s  2.62%  github.com/vllm-project/aibrix/pkg/metrics.(*familyLineFilter).kept (inline)
+     1.07s  1.35% 46.79%      1.97s  2.49%  runtime.mapiternext
+     0.03s 0.038% 46.83%      1.96s  2.48%  github.com/vllm-project/aibrix/pkg/cache.(*Store).updateRecentMean
+     0.38s  0.48% 47.31%      1.95s  2.47%  gcWriteBarrier
+     0.54s  0.68% 47.99%      1.94s  2.45%  runtime.greyobject
+     0.01s 0.013% 48.00%      1.90s  2.40%  net/http.serverHandler.ServeHTTP
+     0.01s 0.013% 48.01%      1.89s  2.39%  net/http.HandlerFunc.ServeHTTP
+         0     0% 48.01%      1.88s  2.38%  github.com/vllm-project/aibrix/pkg/cache.BenchmarkPodMetricsScrape.func1
+     0.01s 0.013% 48.03%      1.88s  2.38%  net/http.(*response).Write
+         0     0% 48.03%      1.87s  2.36%  net/http.(*response).write
+         0     0% 48.03%      1.87s  2.36%  runtime.wbBufFlush
+         0     0% 48.03%      1.87s  2.36%  runtime.wbBufFlush.func1
+     0.48s  0.61% 48.63%      1.87s  2.36%  runtime.wbBufFlush1

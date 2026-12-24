@@ -1,0 +1,90 @@
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/cache
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkPodMetricsScrapeChanging/unchanged         	     754	   1640874 ns/op	         0 %changed	  496228 B/op	   12295 allocs/op
+BenchmarkPodMetricsScrapeChanging/generating        	     720	   1651099 ns/op	        13.02 %changed	  496374 B/op	   12296 allocs/op
+BenchmarkPodMetricsScrapeChanging/request_end       	     723	   1643401 ns/op	        83.12 %changed	  496396 B/op	   12296 allocs/op
+BenchmarkPodMetricsScrapeChanging/all               	     733	   1633679 ns/op	       100.0 %changed	  497952 B/op	   12314 allocs/op
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/cache
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkPodMetricsScrapeChanging/unchanged         	     746	   1642077 ns/op	         0 %changed	  496190 B/op	   12294 allocs/op
+BenchmarkPodMetricsScrapeChanging/generating        	     717	   1656215 ns/op	        13.02 %changed	  496393 B/op	   12296 allocs/op
+BenchmarkPodMetricsScrapeChanging/request_end       	     727	   1643749 ns/op	        83.12 %changed	  496356 B/op	   12296 allocs/op
+BenchmarkPodMetricsScrapeChanging/all               	     728	   1647125 ns/op	       100.0 %changed	  497971 B/op	   12314 allocs/op
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/cache
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkPodMetricsScrapeChanging/unchanged         	     750	   1659203 ns/op	         0 %changed	  496240 B/op	   12295 allocs/op
+BenchmarkPodMetricsScrapeChanging/generating        	     721	   1662400 ns/op	        13.02 %changed	  496400 B/op	   12296 allocs/op
+BenchmarkPodMetricsScrapeChanging/request_end       	     715	   1649197 ns/op	        83.12 %changed	  496386 B/op	   12296 allocs/op
+BenchmarkPodMetricsScrapeChanging/all               	     715	   1655667 ns/op	       100.0 %changed	  497923 B/op	   12314 allocs/op
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/cache
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkPodMetricsScrapeChanging/unchanged         	     745	   1645407 ns/op	         0 %changed	  496166 B/op	   12294 allocs/op
+BenchmarkPodMetricsScrapeChanging/generating        	     724	   1649132 ns/op	        13.02 %changed	  496403 B/op	   12296 allocs/op
+BenchmarkPodMetricsScrapeChanging/request_end       	     726	   1644150 ns/op	        83.12 %changed	  496413 B/op	   12296 allocs/op
+BenchmarkPodMetricsScrapeChanging/all               	     726	   1643816 ns/op	       100.0 %changed	  498026 B/op	   12314 allocs/op
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/cache
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkPodMetricsScrapeChanging/unchanged         	     747	   1635840 ns/op	         0 %changed	  496211 B/op	   12294 allocs/op
+BenchmarkPodMetricsScrapeChanging/generating        	     723	   1657195 ns/op	        13.02 %changed	  496380 B/op	   12296 allocs/op
+BenchmarkPodMetricsScrapeChanging/request_end       	     714	   1646578 ns/op	        83.12 %changed	  496374 B/op	   12296 allocs/op
+BenchmarkPodMetricsScrapeChanging/all               	     727	   1637645 ns/op	       100.0 %changed	  498014 B/op	   12314 allocs/op
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/cache
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkPodMetricsScrapeChanging/unchanged         	     738	   1648082 ns/op	         0 %changed	  496211 B/op	   12294 allocs/op
+BenchmarkPodMetricsScrapeChanging/generating        	     727	   1641804 ns/op	        13.02 %changed	  496385 B/op	   12296 allocs/op
+BenchmarkPodMetricsScrapeChanging/request_end       	     732	   1633361 ns/op	        83.12 %changed	  496431 B/op	   12297 allocs/op
+BenchmarkPodMetricsScrapeChanging/all               	     729	   1645419 ns/op	       100.0 %changed	  497992 B/op	   12314 allocs/op
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/cache
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkPodMetricsScrapeChanging/unchanged         	     748	   1640634 ns/op	         0 %changed	  496200 B/op	   12294 allocs/op
+BenchmarkPodMetricsScrapeChanging/generating        	     722	   1649484 ns/op	        13.02 %changed	  496342 B/op	   12296 allocs/op
+BenchmarkPodMetricsScrapeChanging/request_end       	     727	   1639771 ns/op	        83.12 %changed	  496364 B/op	   12296 allocs/op
+BenchmarkPodMetricsScrapeChanging/all               	     724	   1640105 ns/op	       100.0 %changed	  497927 B/op	   12313 allocs/op
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/cache
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkPodMetricsScrapeChanging/unchanged         	     754	   1648887 ns/op	         0 %changed	  496204 B/op	   12294 allocs/op
+BenchmarkPodMetricsScrapeChanging/generating        	     724	   1650540 ns/op	        13.02 %changed	  496418 B/op	   12296 allocs/op
+BenchmarkPodMetricsScrapeChanging/request_end       	     729	   1649452 ns/op	        83.12 %changed	  496393 B/op	   12296 allocs/op
+BenchmarkPodMetricsScrapeChanging/all               	     722	   1653044 ns/op	       100.0 %changed	  498033 B/op	   12315 allocs/op
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/cache
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkPodMetricsScrapeChanging/unchanged         	     748	   1637210 ns/op	         0 %changed	  496193 B/op	   12294 allocs/op
+BenchmarkPodMetricsScrapeChanging/generating        	     723	   1647522 ns/op	        13.02 %changed	  496377 B/op	   12296 allocs/op
+BenchmarkPodMetricsScrapeChanging/request_end       	     717	   1641906 ns/op	        83.12 %changed	  496364 B/op	   12296 allocs/op
+BenchmarkPodMetricsScrapeChanging/all               	     727	   1657615 ns/op	       100.0 %changed	  497979 B/op	   12314 allocs/op
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/cache
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkPodMetricsScrapeChanging/unchanged         	     750	   1648094 ns/op	         0 %changed	  496185 B/op	   12294 allocs/op
+BenchmarkPodMetricsScrapeChanging/generating        	     720	   1668969 ns/op	        13.02 %changed	  496411 B/op	   12296 allocs/op
+BenchmarkPodMetricsScrapeChanging/request_end       	     715	   1649114 ns/op	        83.12 %changed	  496370 B/op	   12296 allocs/op
+BenchmarkPodMetricsScrapeChanging/all               	     717	   1661643 ns/op	       100.0 %changed	  497942 B/op	   12313 allocs/op
+PASS
