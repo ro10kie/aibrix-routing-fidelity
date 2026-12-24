@@ -4,6 +4,15 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-23 — #3993, first review round: two more choices
+
+Chosen on 2026-12-24 at about 01:45Z, each as section 5.24 recommends:
+
+- R4-K (a): a scrape over the bound that fails to parse leaves the kept scrape as it was, which is what is built.
+- R4-L (a): the three bounds are compared by one benchmark of a pod's scrape, in a variant outside the pull request that has the bound as a variable, on the sample written with 1, 2, 4 and 8 engines. The bound's value is chosen after that benchmark has run.
+
+**Next.** The two variants, the simpler approach of R4-G and the one for the bounds, and the measuring tools of R4-H.
+
 ## 2026-12-23 — #3993, first review round: the plan is answered, and three bounds are to be compared
 
 The maintainer answered the plan on 2026-12-24 at 00:24Z (`runs/pr3818-4/review-round-1/answer-to-plan.md`, read at 00:47Z).
