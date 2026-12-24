@@ -6,7 +6,7 @@ Entry headings carry the local date of the work, and times inside entries are UT
 
 ## 2026-12-24 — #3993, first review round: the bound stays 256 KiB
 
-Chosen on 2026-12-24 at about 15:40Z: R4-O (a). The bound keeps every pod that the comparison measured, and a smaller one would lower nothing for a pod of one engine. So the round's commit `e87ba821` is its final head.
+Chosen on 2026-12-24 at about 15:23Z: R4-O (a). The bound keeps every pod that the comparison measured, and a smaller one would lower nothing for a pod of one engine. So the round's commit `e87ba821` is its final head.
 
 **Next.** The runs that remain, with `e87ba821` as the head: the base against it, the base against the simpler variant `f2bd73d6`, and the loop at 100, 500 and 1,000 pods for the three.
 
