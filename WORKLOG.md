@@ -4,6 +4,19 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-24 — #3993, first review round: the warm-up at 1 s is built
+
+R4-M (b) is in the runner (`2707678`): a case's warm-up is 5 s, but at 1,000 ms 30 s with 500 pods and 60 s with 1,000. The settings line states the rule, the import checks each record's warm-up against it, and a case has 3 minutes. A full run is now about 160 minutes.
+
+- **A laptop smoke with the run's warm-ups,** no result (`runs/pr3818-4/t8/smoke7.log`): 1,000 ms, the idle workload, one round, the three commits. With 500 and with 1,000 pods each commit made 116 scrapes a second, 23 % and 12 % of the target. After the warm-up no read found a pod without a record, but for one commit at 1,000 pods: 58 of 150,000 reads.
+- **The bundle for the bounds on the pull request's base** (R4-N (a)) went through the maker, the runner, the import and the table in a laptop smoke (`runs/pr3818-4/t8/smoke8.log`). Its command line needs no tool change.
+- **Checks.** The suite passes: 2,227 passed, 1 skipped. The placed tables of M2 and of `pr4` are made again byte for byte.
+- **Upstream** at 13:28Z: main is one commit past `530ac167`, at `ace7b1ed` (#3998), which changes two files under `pkg/controller/stormservice` and none of this change's. The pull request has no new comment.
+
+**Not run.** Anything on Linux or on a rented machine; the rule with the replay and the completing workloads.
+
+**Next.** The commits in the fork: the round's, and the two variants on branches outside the pull request. Then the runs.
+
 ## 2026-12-24 — #3993, first review round: the warm-up at 1 s and the base of the bundle for the bounds
 
 Chosen on 2026-12-24 at about 13:25Z, each as section 5.24 recommends:
