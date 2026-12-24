@@ -4,6 +4,31 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-24 — #3993, first review round: the comparison of bounds ran
+
+The first run of the round, R4-L: the bundle `pr43`, made at `a67d00a`, with the pull request's base `09b0f620` and the variant `aff5f10a` (`bench/make-scrape-bundle.sh pr pr43 <base> <variant> <fork url> --head-bench pkg/cache/pod_metrics_scrape_bound_benchmark_test.go BenchmarkPodMetricsScrapeBound`). On a GCP n2-standard-8, four CPUs online, one thread a core, go1.22.6, from 14:52Z to 15:12Z, finished ok. The import's checks passed and the result is placed in `results/scrape/pr43/` (`c47fea2`).
+
+**The benchmark of the bounds,** at the variant, 1 CPU, ten rounds, medians (`m1-compare-BenchmarkPodMetricsScrapeBound-modes.txt`). A scrape of an unchanged body, in ms:
+
+| Engines | Read lines | Cache closed | 64 KiB | 128 KiB | 256 KiB | Heap of a kept scrape |
+|---|---|---|---|---|---|---|
+| 1 | 35.3 KiB | 1.615 | 0.562 | 0.564 | 0.565 | 94.7 KiB |
+| 2 | 63.7 KiB | 2.632 | 0.739 | 0.737 | 0.737 | 165.1 KiB |
+| 4 | 120.3 KiB | 4.511 | 4.542, not kept | 0.951 | 0.956 | 305.3 KiB |
+| 8 | 233.6 KiB | 8.292 | 8.299, not kept | 8.317, not kept | 1.363 | 581.0 KiB |
+
+- A bound changes nothing for a pod within it, and a pod over it gets nothing: its scrape takes what it takes with the cache closed.
+- The saving grows with the pod, from 65 % of an unchanged scrape for one engine to 84 % for eight. In the pattern `request_end` it is 8 % to 12 %.
+- The heap figures are for the families the worker reads, so one engine keeps 94.7 KiB here, where the pull request's memory benchmark has 104 KB for two families more.
+
+**The bundle's first benchmark,** the base against the variant on upstream's sample: 1,607.2 µs against 561.5 µs at 1 CPU, 65.06 % less, as `pr4` had it for the first commit (64.80 %).
+
+**Checked:** the medians were computed again from `raw-BenchmarkPodMetricsScrapeBound.txt`, 44 sub-benchmarks of ten rounds each, and agree with the placed table. No placed file, the profiles decompressed included, holds a private string or one of the machine's addresses.
+
+**Proposed** in section 5.24 as R4-O: the bound stays 256 KiB, which keeps every measured pod; 128 KiB is the smallest of the three that keeps four engines, by 6 %.
+
+**Next.** The choice of R4-O; then the base against the final head, the base against the simpler variant, and the loop at 100, 500 and 1,000 pods.
+
 ## 2026-12-24 — #3993, first review round: the round's commit and the two variants are in the fork
 
 Three commits, made and pushed to the fork on 2026-12-24 at about 14:22Z, on branches outside the pull request. The pull request's branch is still at `f7cc36a8`: it gets the round's commit in the round's one push, after the measurements.
