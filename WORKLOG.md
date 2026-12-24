@@ -4,6 +4,20 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-24 — #3993, first review round: the round's commit and the two variants are in the fork
+
+Three commits, made and pushed to the fork on 2026-12-24 at about 14:22Z, on branches outside the pull request. The pull request's branch is still at `f7cc36a8`: it gets the round's commit in the round's one push, after the measurements.
+
+- `e87ba821`, the round (R4-A to R4-E), on `f7cc36a8`: five files, +344 −26, tree `b9abeb88…`.
+- `f2bd73d6`, the simpler approach for measuring, on `e87ba821`: three files, +119 −243, tree `351a5624…`.
+- `aff5f10a`, the settable bound and its benchmark for measuring, on `e87ba821`: two files, +264 −1, tree `c7567cdf…`.
+
+**Checked** with `git log` and `git show` in the fork and through `gh api`: each tree is the one a rehearsal in a scratch repository gave (`runs/pr3818-4/rehearsal-trees.txt`), and the rehearsal's files equal the directories that were built and tested; each message is the prepared text with one sign-off, no issue number and no other trailer; the fork has the three branches at these commits. At 14:23Z the pull request and the issue had no new reference and no new comment.
+
+**Upstream** at 14:20Z: main is at `ace7b1ed`, three commits past the pull request's base. They change documentation, `pkg/controller/stormservice` and `pkg/plugins/gateway/algorithms/prefixcache`, none of this change's files. `CONTRIBUTING.md`, `AGENTS.md`, `CLAUDE.md`, the pull-request template, the issue templates and `test/README.md` are the blobs read before.
+
+**Next.** The runs on a rented machine: the bounds first, then the value of the bound, then the rest at the final head.
+
 ## 2026-12-24 — #3993, first review round: the warm-up at 1 s is built
 
 R4-M (b) is in the runner (`2707678`): a case's warm-up is 5 s, but at 1,000 ms 30 s with 500 pods and 60 s with 1,000. The settings line states the rule, the import checks each record's warm-up against it, and a case has 3 minutes. A full run is now about 160 minutes.
