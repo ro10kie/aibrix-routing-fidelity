@@ -4,6 +4,12 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-24 — #3993, first review round: the bound stays 256 KiB
+
+Chosen on 2026-12-24 at about 15:40Z: R4-O (a). The bound keeps every pod that the comparison measured, and a smaller one would lower nothing for a pod of one engine. So the round's commit `e87ba821` is its final head.
+
+**Next.** The runs that remain, with `e87ba821` as the head: the base against it, the base against the simpler variant `f2bd73d6`, and the loop at 100, 500 and 1,000 pods for the three.
+
 ## 2026-12-24 — #3993, first review round: the comparison of bounds ran
 
 The first run of the round, R4-L: the bundle `pr43`, made at `a67d00a`, with the pull request's base `09b0f620` and the variant `aff5f10a` (`bench/make-scrape-bundle.sh pr pr43 <base> <variant> <fork url> --head-bench pkg/cache/pod_metrics_scrape_bound_benchmark_test.go BenchmarkPodMetricsScrapeBound`). On a GCP n2-standard-8, four CPUs online, one thread a core, go1.22.6, from 14:52Z to 15:12Z, finished ok. The import's checks passed and the result is placed in `results/scrape/pr43/` (`c47fea2`).
