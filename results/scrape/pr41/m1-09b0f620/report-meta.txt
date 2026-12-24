@@ -1,0 +1,6 @@
+command: uv run python -m harness.scrapeimport
+archive sha256: d046f86eec196bbf53abf2f88912534b3fac4a37a08b3f6aecb860d8db41a3b3
+imported: 2026-12-24T15:51:25Z
+importer: f91eba37eda834aa092d54edcb8bfa95b04fa7c8
+pprof: go version go1.22.6 darwin/arm64
+benchstat: golang.org/x/perf/cmd/benchstat@v0.0.0-20261117185222-4febdb082b2c, run with go version go1.27.5 darwin/arm64

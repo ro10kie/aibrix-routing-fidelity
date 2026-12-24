@@ -1,0 +1,280 @@
+Total: 63.98s
+ROUTINE ======================== github.com/vllm-project/aibrix/pkg/metrics.(*EngineMetricsFetcher).fetchTypedMetrics in github.com/vllm-project/aibrix/pkg/metrics/engine_fetcher.go
+     180ms     43.23s (flat, cum) 67.57% of Total
+      10ms       10ms    297:func (ef *EngineMetricsFetcher) fetchTypedMetrics(ctx context.Context, endpoint, engineType, identifier, servedModel string, requestedMetrics []string, cache *ScrapeCache) (*EngineMetricsResult, error) {
+      10ms       10ms    298:	result := &EngineMetricsResult{
+         .          .    299:		Identifier:   identifier,
+         .          .    300:		Endpoint:     endpoint,
+         .          .    301:		EngineType:   engineType,
+      10ms       20ms    302:		Metrics:      make(map[string]MetricValue),
+         .       10ms    303:		ModelMetrics: make(map[string]MetricValue),
+         .          .    304:		Errors:       []error{},
+         .          .    305:	}
+         .          .    306:
+         .       80ms    307:	url := fmt.Sprintf("http://%s/%s", endpoint, metricsPathForEngine(engineType))
+         .          .    308:
+         .          .    309:	// Parse requested metrics or all available metrics
+         .          .    310:	// TODO: it's better to return all metrics from the engine instead, right now the interface still accepts a list of metrics for filter.
+         .          .    311:	// filter logic could go outside.
+         .          .    312:	metricsToProcess := requestedMetrics
+         .          .    313:	if len(metricsToProcess) == 0 {
+         .          .    314:		// Get all available metrics for this engine type
+         .          .    315:		metricsToProcess = ef.getAvailableMetricsForEngine(result.EngineType)
+         .          .    316:	}
+         .          .    317:	// A bound ModelClaim scrape selects between vLLM and SGLang for its own endpoint.
+         .          .    318:	preferOmni := servedModel == ""
+         .      840ms    319:	families := rawFamiliesToParse(metricsToProcess, result.EngineType, preferOmni)
+         .          .    320:	if servedModel != "" {
+         .          .    321:		// Engines on one warm Pod may be different types. Parse both supported
+         .          .    322:		// sets of families from this request and select the engine per endpoint.
+         .          .    323:		otherEngine := EngineNameSGLang
+         .          .    324:		if result.EngineType == EngineNameSGLang {
+         .          .    325:			otherEngine = EngineNameVLLM
+         .          .    326:		}
+         .          .    327:		otherMetrics := requestedMetrics
+         .          .    328:		if len(otherMetrics) == 0 {
+         .          .    329:			otherMetrics = ef.getAvailableMetricsForEngine(otherEngine)
+         .          .    330:		}
+         .          .    331:		maps.Copy(families, rawFamiliesToParse(otherMetrics, otherEngine, false))
+         .          .    332:	}
+         .          .    333:
+         .          .    334:	// Fetch raw metrics with retry logic
+         .          .    335:	var allMetrics map[string]*dto.MetricFamily
+         .          .    336:	var err error
+         .          .    337:
+         .          .    338:	for attempt := 0; attempt <= ef.config.MaxRetries; attempt++ {
+         .          .    339:		if attempt > 0 {
+         .          .    340:			delay := ef.calculateBackoffDelay(attempt)
+         .          .    341:			klog.V(4).InfoS("Retrying all typed metrics fetch from engine endpoint",
+         .          .    342:				"attempt", attempt, "delay", delay, "identifier", identifier)
+         .          .    343:
+         .          .    344:			if err := sleepWithContext(ctx, delay); err != nil {
+         .          .    345:				return nil, err
+         .          .    346:			}
+         .          .    347:		}
+         .          .    348:
+         .     25.32s    349:		allMetrics, err = ef.fetchMetricsFromURLWithCache(ctx, url, LLMEngineMetricsQueryFail, families, cache)
+         .          .    350:		if err == nil {
+         .       10ms    351:			if klog.V(4).Enabled() {
+         .          .    352:				klog.V(4).InfoS("Successfully fetched raw metrics from engine endpoint",
+         .          .    353:					"identifier", identifier, "rawMetricsCount", len(allMetrics), "attempt", attempt+1)
+         .          .    354:			}
+         .          .    355:			break
+         .          .    356:		}
+         .          .    357:
+         .          .    358:		klog.V(4).InfoS("Failed to fetch raw metrics from engine endpoint",
+         .          .    359:			"attempt", attempt+1, "identifier", identifier, "error", err)
+         .          .    360:	}
+         .          .    361:
+         .          .    362:	if err != nil {
+         .          .    363:		return nil, fmt.Errorf("failed to fetch raw metrics from engine endpoint %s after %d attempts: %v",
+         .          .    364:			identifier, ef.config.MaxRetries+1, err)
+         .          .    365:	}
+         .          .    366:
+         .          .    367:	if servedModel != "" {
+         .          .    368:		if detected := modelClaimEngineType(allMetrics, ""); detected != "" {
+         .          .    369:			result.EngineType = detected
+         .          .    370:			result.EngineDetected = true
+         .          .    371:		} else {
+         .          .    372:			result.EngineType = engineType
+         .          .    373:		}
+         .          .    374:		if len(requestedMetrics) == 0 && result.EngineType != engineType {
+         .          .    375:			metricsToProcess = ef.getAvailableMetricsForEngine(result.EngineType)
+         .          .    376:		}
+         .          .    377:	}
+         .          .    378:
+         .          .    379:	// Process each requested metric
+      10ms       10ms    380:	for _, metricName := range metricsToProcess {
+      30ms       70ms    381:		if skipAliasedEngineMetric(metricName, result.EngineType, metricsToProcess) {
+         .          .    382:			continue
+         .          .    383:		}
+         .      470ms    384:		metricDef, exists := Metrics[metricName]
+         .          .    385:		if !exists {
+         .          .    386:			result.Errors = append(result.Errors, fmt.Errorf("metric %s not found in central registry", metricName))
+         .          .    387:			continue
+         .          .    388:		}
+         .          .    389:
+         .          .    390:		// Only process raw pod metrics (Prometheus queries handled separately)
+         .          .    391:		if metricDef.MetricSource != PodRawMetrics {
+         .          .    392:			continue
+         .          .    393:		}
+         .          .    394:
+         .          .    395:		// Get raw metric name for this engine
+      10ms       70ms    396:		rawMetricName, exists := metricDef.EngineMetricsNameMapping[result.EngineType]
+         .          .    397:		if !exists {
+         .          .    398:			if klog.V(5).Enabled() {
+         .          .    399:				klog.V(5).InfoS("Metric not supported for engine type", "metric", metricName, "engine", result.EngineType)
+         .          .    400:			}
+         .          .    401:			continue
+         .          .    402:		}
+         .          .    403:		if preferOmni {
+         .       30ms    404:			omniName := omniRequestMetricName(metricName, result.EngineType, metricDef)
+         .       40ms    405:			rawMetricName = resolveRawMetricName(allMetrics, rawMetricName, omniName)
+         .          .    406:		}
+         .          .    407:
+         .          .    408:		// Store in appropriate scope
+         .       30ms    409:		if metricDef.isPodMetricFor(servedModel) {
+         .      1.49s    410:			metricValue, err := ef.parseMetricFromFamily(allMetrics, rawMetricName, result.EngineType, metricDef)
+         .          .    411:			if err != nil {
+         .          .    412:				result.Errors = append(result.Errors, fmt.Errorf("failed to parse metric %s: %v in endpoint %s", metricName, err, identifier))
+         .          .    413:				continue
+         .          .    414:			}
+         .       90ms    415:			result.Metrics[metricName] = metricValue
+      10ms       10ms    416:		} else if metricDef.MetricScope == PodModelMetricScope {
+         .          .    417:			// Parse one value per model_name so models on a multi-model pod don't share a
+         .          .    418:			// single instance taken from metricFamily.Metric[0].
+      10ms     12.39s    419:			modelMetrics, err := ef.parseModelMetricsFromFamily(allMetrics, rawMetricName, metricDef, servedModel)
+      10ms       10ms    420:			if err != nil {
+      30ms      890ms    421:				result.Errors = append(result.Errors, fmt.Errorf("failed to parse metric %s: %v in endpoint %s", metricName, err, identifier))
+         .          .    422:				continue
+         .          .    423:			}
+      20ms      320ms    424:			for modelName, value := range modelMetrics {
+         .      620ms    425:				key := fmt.Sprintf("%s/%s", modelName, metricName)
+         .      360ms    426:				result.ModelMetrics[key] = value
+         .          .    427:			}
+         .          .    428:		}
+         .          .    429:
+         .       10ms    430:		if klog.V(5).Enabled() {
+         .          .    431:			klog.V(5).InfoS("Successfully processed typed metric",
+      10ms       10ms    432:				"identifier", identifier, "metric", metricName, "scope", metricDef.MetricScope)
+         .          .    433:		}
+         .          .    434:	}
+         .          .    435:
+         .          .    436:	if klog.V(4).Enabled() {
+         .          .    437:		klog.V(4).InfoS("Completed typed metrics processing for engine endpoint",
+         .          .    438:			"identifier", identifier, "engine", result.EngineType,
+         .          .    439:			"podMetrics", len(result.Metrics), "modelMetrics", len(result.ModelMetrics),
+         .          .    440:			"errors", len(result.Errors))
+         .          .    441:	}
+         .          .    442:
+      10ms       10ms    443:	return result, nil
+         .          .    444:}
+         .          .    445:
+         .          .    446:// modelClaimEngineType resolves the engine from its own exposition. The hint
+         .          .    447:// breaks ties and handles an empty scrape, which can happen during startup.
+         .          .    448:func modelClaimEngineType(families map[string]*dto.MetricFamily, hint string) string {
+ROUTINE ======================== github.com/vllm-project/aibrix/pkg/metrics.(*histogramCollector).Set in github.com/vllm-project/aibrix/pkg/metrics/custom_metrics.go
+     170ms      4.77s (flat, cum)  7.46% of Total
+         .          .    457:func (c *histogramCollector) Set(value *HistogramMetricValue, labelValues ...string) {
+         .          .    458:	if value == nil || len(labelValues) != len(c.labelNames) {
+         .          .    459:		return
+         .          .    460:	}
+         .          .    461:
+         .      230ms    462:	buckets := make(map[float64]uint64, len(value.Buckets))
+      60ms      720ms    463:	for bound, cumulativeCount := range value.Buckets {
+      20ms      140ms    464:		bound = strings.TrimSpace(bound)
+      10ms      1.72s    465:		upper, err := strconv.ParseFloat(bound, 64)
+         .          .    466:		if err != nil {
+         .          .    467:			continue
+         .          .    468:		}
+         .          .    469:		if cumulativeCount < 0 {
+         .          .    470:			continue
+         .          .    471:		}
+      60ms      1.24s    472:		buckets[upper] = uint64(cumulativeCount)
+         .          .    473:	}
+         .          .    474:
+         .       70ms    475:	snapshot := &histogramSnapshot{
+      10ms      230ms    476:		labelValues: append([]string(nil), labelValues...),
+      10ms       10ms    477:		count:       uint64(value.Count),
+         .          .    478:		sum:         value.Sum,
+         .       10ms    479:		buckets:     buckets,
+         .          .    480:	}
+         .          .    481:
+         .      310ms    482:	key := strings.Join(labelValues, "\xff")
+         .          .    483:
+         .       20ms    484:	c.mu.Lock()
+         .       60ms    485:	c.data[key] = snapshot
+         .       10ms    486:	c.mu.Unlock()
+         .          .    487:}
+         .          .    488:
+         .          .    489:func GetMetricHelp(metricName string) string {
+         .          .    490:	metric, ok := Metrics[metricName]
+         .          .    491:	if !ok {
+ROUTINE ======================== github.com/vllm-project/aibrix/pkg/metrics.GetHistogramValue in github.com/vllm-project/aibrix/pkg/metrics/utils.go
+     340ms     12.06s (flat, cum) 18.85% of Total
+         .          .    199:func GetHistogramValue(metric *dto.Metric) (*HistogramMetricValue, error) {
+         .      110ms    200:	histogram := &HistogramMetricValue{
+         .      110ms    201:		Buckets: make(map[string]float64),
+         .       70ms    202:		Labels:  make(map[string]string),
+         .          .    203:	}
+         .          .    204:	histogramMetric := metric.GetHistogram()
+         .          .    205:	if histogramMetric == nil {
+         .          .    206:		return nil, fmt.Errorf("histogram metric not found")
+         .          .    207:	}
+         .          .    208:
+      20ms       70ms    209:	histogram.Sum = histogramMetric.GetSampleSum()
+      20ms       30ms    210:	histogram.Count = float64(histogramMetric.GetSampleCount())
+      60ms       60ms    211:	for _, bucket := range histogramMetric.GetBucket() {
+     160ms      8.64s    212:		bound := fmt.Sprintf("%f", bucket.GetUpperBound())
+      40ms      2.72s    213:		histogram.Buckets[bound] = float64(bucket.GetCumulativeCount())
+         .          .    214:	}
+      20ms       20ms    215:	for _, labelPair := range metric.Label {
+      10ms      220ms    216:		histogram.Labels[labelPair.GetName()] = labelPair.GetValue()
+         .          .    217:	}
+      10ms       10ms    218:	return histogram, nil
+         .          .    219:}
+         .          .    220:
+         .          .    221:func ParseMetricsURLWithContext(ctx context.Context, url string) (map[string]*dto.MetricFamily, error) {
+         .          .    222:	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
+         .          .    223:	if err != nil {
+ROUTINE ======================== github.com/vllm-project/aibrix/pkg/metrics.buildMetricLabels in github.com/vllm-project/aibrix/pkg/metrics/custom_metrics.go
+      60ms      1.67s (flat, cum)  2.61% of Total
+         .          .    665:func buildMetricLabels(pod *v1.Pod, routingCtx *types.RoutingContext, extras map[string]string) ([]string, []string) {
+      10ms      1.10s    666:	labelNames, labelValues := defaultMetricLabels(pod, routingCtx, len(extras))
+         .          .    667:
+         .          .    668:	if len(extras) > 0 {
+         .      100ms    669:		keys := make([]string, 0, len(extras))
+      10ms      270ms    670:		for k := range extras {
+         .          .    671:			if k == "" {
+         .          .    672:				continue
+         .          .    673:			}
+         .          .    674:			// labelNames holds only the default labels here.
+         .       70ms    675:			if slices.Contains(labelNames, k) {
+         .          .    676:				continue
+         .          .    677:			}
+      10ms       10ms    678:			keys = append(keys, k)
+         .          .    679:		}
+         .       10ms    680:		sort.Strings(keys)
+         .          .    681:		for _, k := range keys {
+      10ms       40ms    682:			labelNames = append(labelNames, k)
+      10ms       60ms    683:			labelValues = append(labelValues, extras[k])
+         .          .    684:		}
+         .          .    685:	}
+      10ms       10ms    686:	return labelNames, labelValues
+         .          .    687:}
+         .          .    688:
+         .          .    689:// DefaultMetricLabels returns the shared gateway metric labels. A nil pod
+         .          .    690:// omits pod-specific labels. The returned map belongs to the caller.
+         .          .    691:func DefaultMetricLabels(pod *v1.Pod, routingCtx *types.RoutingContext) map[string]string {
+ROUTINE ======================== github.com/vllm-project/aibrix/pkg/metrics.mergeEngineSeries in github.com/vllm-project/aibrix/pkg/metrics/engine_series.go
+      30ms      2.09s (flat, cum)  3.27% of Total
+         .          .     44:func mergeEngineSeries(families map[string]*dto.MetricFamily) {
+      10ms      140ms     45:	for name, family := range families {
+      20ms      1.95s     46:		family.Metric = mergeFamilyEngines(name, family)
+         .          .     47:	}
+         .          .     48:}
+         .          .     49:
+         .          .     50:func mergeFamilyEngines(name string, family *dto.MetricFamily) []*dto.Metric {
+         .          .     51:	// sumPodCounter validates each HTTP sample before summing across all labels.
+ROUTINE ======================== github.com/vllm-project/aibrix/pkg/metrics.mergeFamilyEngines in github.com/vllm-project/aibrix/pkg/metrics/engine_series.go
+         0      1.91s (flat, cum)  2.99% of Total
+         .          .     50:func mergeFamilyEngines(name string, family *dto.MetricFamily) []*dto.Metric {
+         .          .     51:	// sumPodCounter validates each HTTP sample before summing across all labels.
+         .          .     52:	if name == HTTPRequestTotal {
+         .          .     53:		return family.Metric
+         .          .     54:	}
+         .      1.91s     55:	return mergeByEngineLabel(name, family)
+         .          .     56:}
+         .          .     57:
+         .          .     58:func mergeByEngineLabel(name string, family *dto.MetricFamily) []*dto.Metric {
+         .          .     59:	switch family.GetType() {
+         .          .     60:	case dto.MetricType_GAUGE, dto.MetricType_COUNTER, dto.MetricType_UNTYPED, dto.MetricType_HISTOGRAM:
+ROUTINE ======================== github.com/vllm-project/aibrix/pkg/metrics.orderedGaugeLabelValues in github.com/vllm-project/aibrix/pkg/metrics/custom_metrics.go
+         0      160ms (flat, cum)  0.25% of Total
+         .          .    196:func orderedGaugeLabelValues(canonicalNames []string, labelNames []string, labelValues []string) []string {
+         .      160ms    197:	if slices.Equal(canonicalNames, labelNames) {
+         .          .    198:		return labelValues
+         .          .    199:	}
+         .          .    200:	labelValueMap := make(map[string]string, len(labelNames))
+         .          .    201:	for i, ln := range labelNames {
+         .          .    202:		labelValueMap[ln] = labelValues[i]
