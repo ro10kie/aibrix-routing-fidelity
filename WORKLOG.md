@@ -4,6 +4,37 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-23 — #3993, first review round: the plan is answered, and three bounds are to be compared
+
+The maintainer answered the plan on 2026-12-24 at 00:24Z (`runs/pr3818-4/review-round-1/answer-to-plan.md`, read at 00:47Z).
+
+- Go ahead with the proposed changes and benchmarks; the handling of a deletion and the comparison with the simpler approach "sound good".
+- The reference copies of the first two changes leave in a test-only pull request of their own, as P4-F (b) has it.
+- **New:** before 256 KiB is settled, 64, 128 and 256 KiB are to be compared on scrapes of several sizes, "including multi-engine or higher-cardinality payloads": the share of scrapes that go past the cache, the CPU of a scrape and the heap kept for a pod. He prefers the smallest bound that keeps most of the saving.
+
+**What the sample says about it** (a laptop probe, no result; `runs/pr3818-4/verify-5b/engine-sizes.log`). The sample is one engine and has 35.3 KiB of read lines. Written with the series of more engines, as a data-parallel vLLM server writes them (`pkg/metrics/engine_series.go:26` to `:28` at `f7cc36a8`), it has 63.7 KiB with two engines, 120.3 KiB with four and 233.6 KiB with eight. So the three bounds hold two, four and eight engines of this sample, the first with 340 bytes to spare.
+
+**Proposed** in section 5.24 as R4-L: one benchmark of a pod's scrape, outside the pull request, with the bound as a variable, for the sample with 1, 2, 4 and 8 engines and each of the three bounds. The value of R4-A is open until it has run. With 64 or with 128 KiB as the constant the cache's tests pass unchanged (`runs/pr3818-4/verify-5b/bound-64-128.log`).
+
+**Upstream** at 00:47Z: main is still `530ac167`, and the pull request is open at `f7cc36a8` with no new review.
+
+**Next.** The choice of R4-L.
+
+## 2026-12-23 — #3993, first review round: the code and its tests are built
+
+The answer of R4-J was posted in the thread on 2026-12-23 at 22:26Z (`runs/pr3818-4/review-round-1/reply-1-posted.md`). R4-A to R4-E are built on an export of the head `f7cc36a8`: `runs/pr3818-4/pr4-round1.patch`, sha256 `846c842a…`, five files, +344 −26. Section 5.24 has it under "As built" in the round's part.
+
+- **The code** is `pkg/metrics/family_filter.go` (+61 −14) and three lines in `pkg/cache/informers.go`: the bound `maxKeptScrapeLines` of 256 KiB; `Close` and `HasKeptScrape` on `ScrapeCache`, with both stores as compare-and-swaps against the kept scrape that `parseFamilies` loads before it reads the body; no new kept scrape when nothing changed; one loop over the blocks; and the call of `Close` in `deletePodLocked`.
+- **The tests:** three new ones, for the bound, for a fetch in flight when its cache is closed, and for a scrape in flight when its pod is deleted or replaced. The table of sequences states for every step whether the kept scrape is the object it was. The benchmark's line loop takes a last line without a newline, and the benchmark requires the sample to end with one.
+- **An existing test changed.** With R4-C, `TestParseFamiliesWithCacheOnRandomText` counted 213 repeated texts where it requires more than 240 of itself; no requirement on a result failed. Its bookkeeping noted the last text only when the kept object had changed. It now notes it after every parse, and the count is 275, where it was 558 at `f7cc36a8`. The threshold is unchanged.
+- **The build's checks** (`runs/pr3818-4/checks-5.log`, `fuzz-round1.log`, `lint-5.log`, `verify-5/run-round1.log`): the four package groups pass plain and under `-race`; ten minutes of fuzzing, 8,330,695 executions, find no failing input; `golangci-lint` v2.13.1 under Go 1.22 reports no issue, after its one finding in the new test of `pkg/cache` was taken (`pod.Pod.DeepCopy()` became `pod.DeepCopy()`). Of 37 deliberate bugs, the 22 of the build and 15 for the round, 35 fail a test in both of two runs.
+- **Two deliberate bugs fail no test.** An unchanged family parsed again changes the work only, as before: in a laptop smoke a scrape of an unchanged body makes 2,480 allocations without the bug and 12,359 with it. An empty kept scrape stored by a first scrape without a read family changes no result.
+- **Not shown.** The test in `pkg/cache` removes the pod before the scrape has loaded the kept scrape, so there the closed cache stops the scrape and not the compare-and-swap. The test in `pkg/metrics` reaches the swap: a plain store in its place fails that test and no other.
+- **Checked a second time** (`runs/pr3818-4/verify-5b/`, on 2026-12-24 from 00:41Z to 00:53Z): the patch applied to a new export of `f7cc36a8` gives the built tree; 36 package results pass plain and 36 under `-race`, with no data race; the new and changed tests pass 20 times plain and 5 times under `-race`; `go doc -all` shows `Close` and `HasKeptScrape` as the only new names; twelve other deliberate bugs each fail a test; three minutes of fuzzing, 1,807,354 executions, find no failing input; and a last line without a newline goes through the line loop, where the head's loop runs into the test's timeout. The linter was not run a second time. All of it ran on `darwin/arm64`.
+- **One case had been left open** and is proposed in section 5.24 as R4-K: a scrape over the bound that fails to parse. As built it leaves the kept scrape, by the issue's rule that the cache is updated only from a successful parse.
+
+**Next.** The choice of R4-K; the round's commit; the variant and the measuring tools.
+
 ## 2026-12-23 — #3993, first review round: the choices
 
 Chosen on 2026-12-23, each as section 5.24 recommends ("The first review round"):
