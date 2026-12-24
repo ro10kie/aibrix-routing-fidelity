@@ -4,6 +4,31 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-24 — #3993, first review round: the refresh loop at 100, 500 and 1,000 pods
+
+The run of R4-H: the bundle `pr41` of the kind M2 (`runs/rf-scrape-bundle-pr41-m2.tar.gz`, made at `f91eba3`), with the base `09b0f620`, the simpler variant `f2bd73d6` and the round's head `e87ba821`. On the same GCP n2-standard-8, go1.22.6, from 15:49Z to 18:24Z, finished ok: 270 cases, five rounds of the three commits at 50 ms and 1,000 ms, with idle, replayed and completing engines and with 100, 500 and 1,000 pods. The test had two CPUs and the default 10 workers and queue of 100. The import's checks passed and the result is placed in `results/scrape/pr41/m2-scale-09b0f620/` (`46589f5`). Every figure is a median of five from its `table.md`; the tables are in `docs/design.md`, section 5.24, "The result of R4-H".
+
+The CPU of a scrape against the base's, over the three numbers of pods:
+
+| Interval | Workload | Simpler variant, the whole text | Round's head, by family |
+|---|---|---|---|
+| 50 ms | idle | 66 to 68 % less | 63 to 65 % less |
+| 50 ms | replay | 15.7 % less with 100 pods, 3.7 % and 2.8 % with 500 and 1,000 | 52.4 %, 33.6 % and 23.5 % less |
+| 50 ms | completing | 3.0 % more to 0.3 % less | 12 to 14 % less |
+| 1 s | idle | 64 to 66 % less | 61 to 62 % less |
+| 1 s | replay | 1.2 % more to 2.9 % less | 5 to 10 % less |
+| 1 s | completing | 3.9 % more to 0.9 % less | 12.5 to 12.8 % less |
+
+- **At the shipped 50 ms with 100 pods** the base reaches 59 % of the target with both CPUs in use. With idle engines the variant and the head reach the target with 1.12 and 1.23 cores. Under the replayed load the head reaches it, 99.9 %, with 1.60 cores, and the variant reaches 70.3 %. With a finished request before every scrape the head reaches 67.7 % and the variant 58.1 %.
+- **With 500 and 1,000 pods at 50 ms** no commit keeps up under load. The head makes 46 % and 30 % more scrapes than the base under the replayed load, the variant 4 % and 3 % more. With idle engines the queue bounds the variant and the head at 2,090 to 2,162 scrapes a second, with 1.31 to 1.49 of the two CPUs in use.
+- **At 1 s the queue bounds every commit** with 500 and 1,000 pods, as R4-M has it: 113 to 116 scrapes a second, and record ages with medians of 2.7 to 6.5 s and 99th percentiles of 15 to 41 s, whatever the commit.
+- **The heap after a collection at 1 s** is 85 to 88 KB a pod above the base's with 500 and 1,000 pods, for the variant and the head alike: 224.7 MB against 137.6 MB at the head with 1,000 idle pods. `HeapInuse` is 104 to 197 KB a pod above the base's.
+- **Worse than hoped:** at 1 s under the replayed load the head saves 5 to 10 % of a scrape's CPU. An unchanged scrape takes 8 to 12 % more CPU at the head than at the simpler variant. After the warm-up of 60 s, six of the 45 rounds with 1,000 pods at 1 s still have reads that found a pod without a record, at most 1.5 % of a round's reads, where R4-M's estimate was fewer than one pod in a thousand; the rounds are counted as they are.
+
+**Checked:** a script that shares no code with the harness computed every cell of the table again from `raw.jsonl`, 1,026 cells and 684 ratios, and none differs (`runs/pr3818-4/verify-m2/`). No fetch failed, no slot was late and no steal was read in any record. No placed file holds a private string or an address.
+
+**Next.** The cluster comparison at the round's head `e87ba821` (R4-I).
+
 ## 2026-12-24 — #3993, first review round: a single scrape at the round's head and with the simpler variant
 
 Two more runs on the same GCP n2-standard-8, go1.22.6, ten rounds each, with the bundles made at `f91eba3`. Both finished ok, their imports' checks passed, and they are placed (`d9640f9`, `c019ffc`).
