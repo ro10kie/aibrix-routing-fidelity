@@ -129,7 +129,7 @@ M2_MIN=22          # M2's cases (12 cases x 5 rounds x about 21 s)
 M2_BUILD_MIN=2     # M2's build and pre-checks
 M3_MIN=87          # M3 (5.18): the self-check 5, the idle wait up to 10, 75 windows 65, re-runs 7
 M3_BUILD_MIN=15    # M3's packages, checks, build and helper tests: with SETUP_MIN, 5.18's set-up of 20
-M2PR_MIN=100       # a pull request's M2 (5.24, R4-H): 270 cases x about 21 s, and 30 engine starts
+M2PR_MIN=160       # a pull request's M2 (5.24, R4-H): 270 cases x about 21 s, 60 min more for the warm-ups at 1 s (R4-M (b)), and 30 engine starts
 M2PR_BUILD_MIN=6   # its three builds and pre-checks
 MAIN8=20865462     # main, as the run directories name it
 # Upstream, exactly as bench/vm/bootstrap.sh's AIBRIX_URL: the machine fetches

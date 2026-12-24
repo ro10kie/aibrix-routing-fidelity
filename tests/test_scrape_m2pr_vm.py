@@ -216,7 +216,7 @@ def test_a_pull_requests_m2_fetches_three_commits_and_labels_them(tmp_path):
     assert (f"AIBrix: base {BASE} (upstream), variant {VARIANT} (the pull request's fork), "
             f"head {HEAD} (the pull request's fork)\n") in console
     assert (f"M2 of pull request pr41 at 100, 500 and 1,000 pods: base {BASE[:8]}, variant {VARIANT[:8]}, "
-            f"head {HEAD[:8]}, into m2-scale-{BASE[:8]}: about 6 min of build and 100 min of cases, plus an idle "
+            f"head {HEAD[:8]}, into m2-scale-{BASE[:8]}: about 6 min of build and 160 min of cases, plus an idle "
             "wait of up to 10 min\n") in console
     assert "the import places its results under results/scrape/pr41/" in console
 

@@ -134,8 +134,8 @@ def test_m2pr_printout(repo3, fork3):
         f"head url: {URL}",
         f"run directory: m2-scale-{base[:8]}",
         "M2 of the pull request at 100, 500 and 1,000 pods, base, variant and head (rough times on the",
-        "n2-standard-8 machine): about 5 min of setup, 6 min of build and 100 min of cases,",
-        "plus an idle wait of up to 10 min: about 115 min in all if the wait takes about 3 min as last time.",
+        "n2-standard-8 machine): about 5 min of setup, 6 min of build and 160 min of cases,",
+        "plus an idle wait of up to 10 min: about 175 min in all if the wait takes about 3 min as last time.",
         "",
     ]
     assert f"at the head ({head}) and one at the variant ({variant}):" in lines

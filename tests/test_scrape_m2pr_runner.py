@@ -55,6 +55,7 @@ FAKE_BINARY = r'''#!/bin/bash
 case " $* " in *TestRFScrapeLoopHelpers*) echo "helpers $(pwd)" >> "$RF_T/helpers.log"; exit 0 ;; esac
 echo "startup log line" >&2
 echo "pwd=$(pwd) GOMAXPROCS=$GOMAXPROCS iv=$AIBRIX_POD_METRIC_REFRESH_INTERVAL_MS expect=${AIBRIX_RF_EXPECT_INTERVAL_MS-unset} wl=${AIBRIX_RF_WORKLOAD-unset} role=${AIBRIX_RF_ROLE-unset} commit=${AIBRIX_RF_COMMIT-unset} round=$AIBRIX_RF_ROUND pods=$AIBRIX_RF_PODS seed=$AIBRIX_RF_SAMPLE_SEED enc=$AIBRIX_RF_EXPECT_ENCODING" >> "$RF_T/cases.log"
+echo "pods=$AIBRIX_RF_PODS iv=$AIBRIX_POD_METRIC_REFRESH_INTERVAL_MS warmup=${AIBRIX_RF_WARMUP-unset} args=$*" >> "$RF_T/warmups.log"
 extra=""
 if [ -n "${AIBRIX_RF_ROLE-}" ]; then
   wl="$AIBRIX_RF_WORKLOAD"
@@ -298,7 +299,7 @@ def test_outside_a_smoke_the_variant_and_the_head_carry_the_source_text():
     assert 'echo "aibrix head: ${commit_list[2]}, $VSOURCE"' in text
     # The settings R4-H fixes, which a smoke alone may override.
     assert ('    PODS="100 500 1000"; INTERVALS="50 1000"; WORKLOADS="idle replay completing"\n'
-            '    ROUNDS=5; WARMUP=5s; WINDOW=15s\n') in text
+            '    ROUNDS=5; WARMUP=rule; WINDOW=15s\n') in text
     assert "\n  PROCS=2\n" in text
 
 
@@ -438,3 +439,47 @@ def test_without_m2_roles_the_runner_gives_what_it_gave_before(ins, payload):
     # The old run: one engine, no workload, the case without the new variables.
     assert "-workload" not in logs_old["engine.log"]
     assert "expect=unset wl=unset role=unset commit=unset" in logs_old["cases.log"]
+    # M2's own case keeps its warm-up and its time limit of 2 minutes (the
+    # pull request's cases have 3).
+    assert lines(ins / "warmups.log")
+    assert all(ln.split(" args=")[0].endswith(" warmup=1s") and " -test.timeout 2m" in ln
+               for ln in lines(ins / "warmups.log"))
+
+
+# --- The warm-up of R4-M (b) ---------------------------------------------------
+
+RULE = "warm-up 5s, but at 1000 ms 30s with 500 pods and 60s with 1000 pods (R4-M (b))"
+
+
+def test_a_smoke_can_run_the_warm_up_rule(ins):
+    # WARMUP=rule in a smoke gives each case the run's rule: 5 s, but at
+    # 1000 ms 30 s with 500 pods and 60 s with 1000; every case's time limit is 3 minutes.
+    res = run(ins, WARMUP="rule", PODS="100 500 1000", INTERVALS="50 1000", WORKLOADS="idle", ROUNDS="1")
+    assert res.returncode == 0, res.stderr
+    got = [ln.split(" args=")[0] for ln in lines(ins / "warmups.log")]
+    want = [f"pods={n} iv={iv} warmup={w}" for iv, ws in (("50", ("5s", "5s", "5s")), ("1000", ("5s", "30s", "60s")))
+            for n, w in zip(("100", "500", "1000"), ws) for _ in ROLES]
+    assert got == want
+    assert all(" -test.timeout 3m" in ln for ln in lines(ins / "warmups.log"))
+    meta = (ins / "out" / f"m2-scale-{BASE[:8]}" / "meta.txt").read_text()
+    assert f"; GOMAXPROCS 2; {RULE}; window 2s; rounds 1;" in meta
+    # The run's log names each case's warm-up and its end.
+    assert ", 1000 pods, head bbbbbbbb, warm-up 60s\n" in res.stderr
+    assert "round 1, interval 1000 ms, idle, 1000 pods, head bbbbbbbb: its result line\n" in res.stderr
+
+
+def test_a_smoke_without_the_rule_gives_every_case_one_warm_up(ins):
+    res = run(ins, PODS="500 1000", INTERVALS="1000", WORKLOADS="idle", ROUNDS="1")
+    assert res.returncode == 0, res.stderr
+    assert {ln.split(" args=")[0].split(" warmup=")[1] for ln in lines(ins / "warmups.log")} == {"1s"}
+    meta = (ins / "out" / f"m2-scale-{BASE[:8]}" / "meta.txt").read_text()
+    assert "; GOMAXPROCS 2; warm-up 1s; window 2s; rounds 1;" in meta
+
+
+def test_outside_a_smoke_the_warm_up_is_the_rule():
+    text = RUNNER.read_text()
+    assert "    ROUNDS=5; WARMUP=rule; WINDOW=15s\n" in text
+    assert ('    elif [ "$1" = 1000 ] && [ "$2" = 500 ]; then echo 30s\n'
+            '    elif [ "$1" = 1000 ] && [ "$2" = 1000 ]; then echo 60s\n'
+            '    else echo 5s; fi\n') in text
+    assert f'    WARMUP_TEXT="{RULE}"\n' in text

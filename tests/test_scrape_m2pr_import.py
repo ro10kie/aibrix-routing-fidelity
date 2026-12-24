@@ -10,6 +10,7 @@ lines and its raw.jsonl of rfPRResult records. No Go is called."""
 import hashlib
 import re
 import shutil
+from pathlib import Path
 
 import pytest
 
@@ -62,7 +63,7 @@ def m2pr_meta(harness: str, source: str = si.HEAD_SOURCE) -> str:
         "engine encoding: plain (M2_ENGINE_ENCODING; amendment E5)",
         "pinning: the test on CPUs 2-3",
         "settings: intervals 50 1000 ms (AIBRIX_POD_METRIC_REFRESH_INTERVAL_MS, asserted by the test), 10 workers, "
-        "queue 100, fetch timeout 5 s (asserted by the test); pods 100 500 1000; GOMAXPROCS 2; warm-up 5s; window 15s; "
+        "queue 100, fetch timeout 5 s (asserted by the test); pods 100 500 1000; GOMAXPROCS 2; warm-up 5s, but at 1000 ms 30s with 500 pods and 60s with 1000 pods (R4-M (b)); window 15s; "
         "rounds 2; order: rounds outermost, then interval, then workload, then pods, then the commits",
         "sampling: every pod's KV-cache usage record",
         "cpu: getrusage(RUSAGE_SELF) of the test process",
@@ -305,3 +306,52 @@ def test_the_texts_are_the_runners_when_it_has_the_pull_request_mode():
     assert f"M2PR_PAYLOAD={si.M2PR_PAYLOAD}\n" in maker and f"M2PR_FRAMES={si.M2PR_FRAMES}\n" in maker
     boot = (root / "bench" / "vm" / "bootstrap.sh").read_text()
     assert 'echo "variant: $PR_VARIANT"' in boot
+
+
+# --- The warm-up of R4-M (b) -------------------------------------------------------
+
+def _warmup(round_, interval, pods, value):
+    """Sets warmup_s of the base's record of one case."""
+    def mutate(stage):
+        p = stage / RUN / "raw.jsonl"
+        out = []
+        for line in p.read_text().splitlines():
+            r = sl.json.loads(line)
+            if (r["round"], r["interval_ms"], r["pods"], r["role"]) == (round_, interval, pods, "base"):
+                r["warmup_s"] = value
+            out.append(sl.json.dumps(r))
+        p.write_text("\n".join(out) + "\n")
+    return mutate
+
+
+def test_the_warm_up_rule_gives_each_case_its_warm_up():
+    assert [si.m2pr_warmup_s(iv, n) for iv in (50, 1000) for n in (100, 500, 1000)] == [5, 5, 5, 5, 30, 60]
+    runner = (Path(__file__).resolve().parents[1] / "bench" / "scrape" / "run-scrape-loop.sh").read_text()
+    assert f'WARMUP_TEXT="{si.M2PR_WARMUP_RULE}"' in runner
+
+
+@pytest.mark.parametrize("round_,interval,pods,value", [(1, 1000, 1000, 5.0), (2, 1000, 500, 60.0), (1, 50, 100, 30.0)])
+def test_a_record_with_another_warm_up_than_the_rule_is_refused(tmp_path, repo_m2pr, round_, interval, pods, value):
+    archive = make_m2pr_archive(tmp_path, repo_m2pr, mutate=_warmup(round_, interval, pods, value))
+    with pytest.raises(si.Stop, match=f"{pods} pods, base: warm-up {value} s, the settings line gives"):
+        do_import(repo_m2pr, archive)
+    assert tree(repo_m2pr) == []
+
+
+def test_a_run_whose_settings_line_states_no_rule_is_refused(tmp_path, repo_m2pr):
+    archive = make_m2pr_archive(tmp_path, repo_m2pr, mutate=_edit(f"{RUN}/meta.txt", si.M2PR_WARMUP_RULE, "warm-up 5s"))
+    with pytest.raises(si.Stop, match="states neither the warm-up rule"):
+        do_import(repo_m2pr, archive)
+    assert tree(repo_m2pr) == []
+
+
+def test_a_smoke_may_state_one_warm_up_for_every_case(tmp_path, repo_m2pr):
+    def smoke(stage):
+        _edit(f"{RUN}/meta.txt", si.M2PR_WARMUP_RULE, "warm-up 1s")(stage)
+        meta = stage / RUN / "meta.txt"
+        meta.write_text(meta.read_text() + "smoke: yes, not a result\n")
+        p = stage / RUN / "raw.jsonl"
+        p.write_text("".join(sl.json.dumps({**sl.json.loads(ln), "warmup_s": 1.0}) + "\n"
+                             for ln in p.read_text().splitlines()))
+    do_import(repo_m2pr, make_m2pr_archive(tmp_path, repo_m2pr, mutate=smoke))
+    assert tree(repo_m2pr) == PLACED

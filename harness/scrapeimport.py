@@ -156,8 +156,10 @@ one run directory, `m2-scale-<base8>`, with M2's file set; its meta.txt has
 the `aibrix <role>:` and `binary <role>:` lines of the three commits in place
 of M2's `aibrix:` and `binary:` (check_meta_m2pr: the base from upstream,
 the variant and the head from head_source's text, as for M1's head), and
-its raw.jsonl the records of the three roles with BUNDLE's commits
-(check_m2pr_records). Then harness/scrapeloop.py makes the pull request's
+its raw.jsonl the records of the three roles with BUNDLE's commits, each
+with the warm-up that meta.txt's settings line states for its interval and
+pods: the rule of R4-M (b), which a run outside a smoke must state, or a
+smoke's one warm-up of whole seconds for every case (check_m2pr_records). Then harness/scrapeloop.py makes the pull request's
 table, the privacy scan looks besides for the head url's owner (a fork's URL
 stays in bundle/BUNDLE, which is never placed), and the run is placed under
 results/scrape/<name>/. A `frames:` line without this form is refused.
@@ -243,6 +245,20 @@ META_KEYS_M2PR = (
     "measurement", "aibrix base", "aibrix variant", "aibrix head", "added", "harness", "payload", "frames",
     "workloads", "go", "binary base", "binary variant", "binary head", "fake engine", "machine", "os", "kernel",
     "gce", "unset variables", "engine encoding", "settings", "clock ticks", "allocations", "heap", "done")
+# The warm-up of a case of M2 of a pull request (docs/design.md 5.24, R4-M
+# (b)): 5 s, but at 1,000 ms 30 s with 500 pods and 60 s with 1,000, as
+# bench/scrape/run-scrape-loop.sh's warmup_of gives it and its settings line
+# states it. A run outside a smoke always states this rule; a smoke may state
+# one warm-up for every case instead ("warm-up <seconds>s").
+M2PR_WARMUP_RULE = "warm-up 5s, but at 1000 ms 30s with 500 pods and 60s with 1000 pods (R4-M (b))"
+M2PR_WARMUP_FIXED = re.compile(r"; warm-up (\d+)s; ")
+
+
+def m2pr_warmup_s(interval_ms: int, pods: int) -> float:
+    """The rule's warm-up in seconds for a case of this interval and pods."""
+    return {(1000, 500): 30.0, (1000, 1000): 60.0}.get((interval_ms, pods), 5.0)
+
+
 MODULE = "github.com/vllm-project/aibrix"
 # The toolchain that built the binaries on the machine; its pprof reads them.
 PPROF_TOOLCHAIN = "go1.22.6"
@@ -696,14 +712,33 @@ def check_meta_m2pr(run: Path, pr: dict[str, str], bundle_commit: str) -> None:
 
 def check_m2pr_records(run: Path, pr: dict[str, str]) -> None:
     """raw.jsonl of M2 of a pull request: records of rfPRResult
-    (scrapeloop.load_pr), whose roles have BUNDLE's commits."""
+    (scrapeloop.load_pr), whose roles have BUNDLE's commits, and each with
+    the warm-up that meta.txt's settings line states for its interval and
+    pods: the rule of R4-M (b), which a run outside a smoke must state, or a
+    smoke's one warm-up for every case."""
     try:
-        commits = scrapeloop.pr_commits(scrapeloop.load_pr(run / "raw.jsonl"))
+        records = scrapeloop.load_pr(run / "raw.jsonl")
     except ValueError as e:
         raise Stop(2, f"{run.name}/raw.jsonl: {e}")
+    commits = scrapeloop.pr_commits(records)
     want = {role: pr[role] for role in M2PR_ROLES}
     if commits != want:
         raise Stop(2, f"{run.name}/raw.jsonl: the roles' commits are {commits}, BUNDLE says {want}")
+    meta = _fields((run / "meta.txt").read_text())
+    settings = (meta.get("settings") or [""])[0]
+    fixed = M2PR_WARMUP_FIXED.search(settings)
+    if M2PR_WARMUP_RULE in settings:
+        warmup = m2pr_warmup_s
+    elif fixed and "smoke" in meta:
+        warmup = lambda interval_ms, pods, s=float(fixed.group(1)): s  # noqa: E731
+    else:
+        raise Stop(2, f"{run.name}/meta.txt: the settings line states neither the warm-up rule "
+                      f"{M2PR_WARMUP_RULE!r} nor, in a smoke, one warm-up for every case")
+    for r in records:
+        if r["warmup_s"] != warmup(r["interval_ms"], r["pods"]):
+            raise Stop(2, f"{run.name}/raw.jsonl: round {r['round']}, interval {r['interval_ms']} ms, "
+                          f"{r['workload']}, {r['pods']} pods, {r['role']}: warm-up {r['warmup_s']} s, "
+                          f"the settings line gives {warmup(r['interval_ms'], r['pods'])} s")
 
 
 def pr_roles(pr: dict[str, str]) -> dict[str, str]:

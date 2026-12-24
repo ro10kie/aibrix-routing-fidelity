@@ -73,14 +73,19 @@
 # - Cases: GOMAXPROCS 2; intervals 50 and 1000 ms
 #   (AIBRIX_POD_METRIC_REFRESH_INTERVAL_MS, and AIBRIX_RF_EXPECT_INTERVAL_MS
 #   for the test's check); workloads idle, replay, completing; pods 100, 500,
-#   1000; a 5 s warm-up and a 15 s window; 5 rounds. Order: rounds outermost,
+#   1000; a 5 s warm-up, except at 1000 ms a 30 s one with 500 pods and a
+#   60 s one with 1000 pods, in which every pod is scraped first (5.24, R4-M
+#   (b)); a 15 s window; 5 rounds. Order: rounds outermost,
 #   then interval, then workload, then pods, then the commits: base variant
 #   head in odd rounds, head variant base in even ones. The seed is the one
 #   above, so the three commits of a case share it.
 # - Takes 5 rounds × 2 intervals × 3 workloads × 3 pod counts × 3 commits =
-#   270 cases × about 21 s ≈ 95 minutes, plus 30 engine starts, about 100
-#   minutes in all; and before them the three builds and the checks, about
-#   6 minutes.
+#   270 cases × about 21 s ≈ 95 minutes, plus 25 s more for each of the 45
+#   cases at 1000 ms with 500 pods and 55 s more for each of the 45 with 1000
+#   pods (60 minutes), plus 30 engine starts: about 160 minutes in all; and
+#   before them the three builds and the checks, about 6 minutes. A case's
+#   time limit is 3 minutes (-test.timeout), for the longest case of about
+#   80 s.
 # - Writes into OUT ($OUT_PARENT/m2-scale-<base[:8]>) the same five files;
 #   raw.jsonl holds one line per case (loop_test.go, rfPRResult), and meta.txt
 #   the three commits with their roles, the frames, the workloads and one line
@@ -96,7 +101,9 @@
 #   M2_ENGINE_ENCODING  plain only
 #   SMOKE          1 allows macOS and these overrides: PODS (8), INTERVALS
 #                  (50 1000), WORKLOADS (idle replay completing), ROUNDS (1),
-#                  WARMUP (1s), WINDOW (2s); GOMAXPROCS stays 2. A smoke's
+#                  WARMUP (1s; a duration for every case, whole seconds such
+#                  as 2s if the run is to be imported, or "rule" for the run's
+#                  rule above), WINDOW (2s); GOMAXPROCS stays 2. A smoke's
 #                  commits come from a local repository, as above (a smoke of
 #                  three trees makes a scratch repository whose commits they
 #                  are).
@@ -129,14 +136,29 @@ stop() { echo "run-scrape-loop: $2" >&2; exit "$1"; }
 
 # --- settings ---------------------------------------------------------------
 if [ "$PRMODE" = 1 ]; then
-  # Fixed by 5.24, R4-H; not overridable outside a smoke. GOMAXPROCS is 2 in a
-  # smoke too.
+  # Fixed by 5.24, R4-H, and the warm-up by R4-M (b); not overridable outside
+  # a smoke. GOMAXPROCS is 2 in a smoke too.
   if [ "$SMOKE" = 1 ]; then
     PODS="${PODS:-8}"; INTERVALS="${INTERVALS:-50 1000}"; WORKLOADS="${WORKLOADS:-idle replay completing}"
     ROUNDS="${ROUNDS:-1}"; WARMUP="${WARMUP:-1s}"; WINDOW="${WINDOW:-2s}"
   else
     PODS="100 500 1000"; INTERVALS="50 1000"; WORKLOADS="idle replay completing"
-    ROUNDS=5; WARMUP=5s; WINDOW=15s
+    ROUNDS=5; WARMUP=rule; WINDOW=15s
+  fi
+  # The warm-up rule of 5.24, R4-M (b): at 1000 ms the queue lets a tick
+  # start only about 110 to 130 scrapes, so with 500 and 1000 pods the warm-up
+  # is long enough for every pod to be scraped first. harness/scrapeimport.py
+  # checks each record's warmup_s against the settings line below.
+  warmup_of() {  # $1 the interval in ms, $2 the pods
+    if [ "$WARMUP" != rule ]; then echo "$WARMUP"
+    elif [ "$1" = 1000 ] && [ "$2" = 500 ]; then echo 30s
+    elif [ "$1" = 1000 ] && [ "$2" = 1000 ]; then echo 60s
+    else echo 5s; fi
+  }
+  if [ "$WARMUP" = rule ]; then
+    WARMUP_TEXT="warm-up 5s, but at 1000 ms 30s with 500 pods and 60s with 1000 pods (R4-M (b))"
+  else
+    WARMUP_TEXT="warm-up $WARMUP"
   fi
   PROCS=2
   [ "$M2_ROLES" = "base variant head" ] || stop 2 "M2_ROLES must be 'base variant head'"
@@ -439,7 +461,7 @@ if [ "$PRMODE" = 1 ]; then
     echo "served: the workload's bodies as one engine's /metrics on $MAXPODS ports, one per pod; never compressed, although the gateway's client asks for gzip; no delay; the engine started anew for each round, interval and workload"
     echo "engine encoding: $ENCODING (M2_ENGINE_ENCODING; amendment E5: quoted numbers use plain)"
     echo "pinning: $PINNING"
-    echo "settings: intervals $INTERVALS ms (AIBRIX_POD_METRIC_REFRESH_INTERVAL_MS, asserted by the test), 10 workers, queue 100, fetch timeout 5 s (asserted by the test); pods $PODS; GOMAXPROCS $PROCS; warm-up $WARMUP; window $WINDOW; rounds $ROUNDS; order: rounds outermost, then interval, then workload, then pods, then the commits, base variant head in odd rounds and head variant base in even ones"
+    echo "settings: intervals $INTERVALS ms (AIBRIX_POD_METRIC_REFRESH_INTERVAL_MS, asserted by the test), 10 workers, queue 100, fetch timeout 5 s (asserted by the test); pods $PODS; GOMAXPROCS $PROCS; $WARMUP_TEXT; window $WINDOW; rounds $ROUNDS; order: rounds outermost, then interval, then workload, then pods, then the commits, base variant head in odd rounds and head variant base in even ones"
     echo "sampling: every pod's KV-cache usage record (vllm:kv_cache_usage_perc, read under the payload's model name; written with the scrape's time on every successful scrape), once in each 100 ms slot of the window, $WHEN; age at the time of the read; nearest-rank percentiles"
     echo "cpu: getrusage(RUSAGE_SELF) of the test process, user + system, over the window; includes the workers, the scheduler, the HTTP client, GC, the sampler and the window's count reads; excludes the fake engine"
     echo "scrapes: completed = responses the fake engine finished writing - the increase of the gateway's aibrix_pod_metrics_fetch_failures_total; a second over count_window_s, the time between the engine's two count reads, which encloses the CPU window"
@@ -481,7 +503,7 @@ if [ "$PRMODE" = 1 ]; then
             c="${commit_list[$i]}"; role="${ROLE_LIST[$i]}"
             what="round $r, interval $iv ms, $wl, $n pods, $role ${c:0:8}"
             echo "round $r interval $iv workload $wl pods $n $role: $(rf_state || echo 'state unreadable')" >> "$META"
-            echo "== $(date -u +%H:%M:%SZ) round $r of $ROUNDS, interval $iv ms, $wl, $n pods, $role ${c:0:8}" >&2
+            echo "== $(date -u +%H:%M:%SZ) round $r of $ROUNDS, interval $iv ms, $wl, $n pods, $role ${c:0:8}, warm-up $(warmup_of "$iv" "$n")" >&2
             log="$W/case.err"
             [ "$first" != 1 ] || log="$OUT/startup-log.txt"
             first=0
@@ -489,12 +511,12 @@ if [ "$PRMODE" = 1 ]; then
                   AIBRIX_RF_EXPECT_INTERVAL_MS="$iv" \
                   AIBRIX_RF_SCRAPE_LOOP=1 AIBRIX_RF_ROUND="$r" AIBRIX_RF_PODS="$n" \
                   AIBRIX_RF_ENGINE_BASE_PORT="$BASE_PORT" AIBRIX_RF_ENGINE_CONTROL="127.0.0.1:$CONTROL_PORT" \
-                  AIBRIX_RF_WARMUP="$WARMUP" AIBRIX_RF_WINDOW="$WINDOW" \
+                  AIBRIX_RF_WARMUP="$(warmup_of "$iv" "$n")" AIBRIX_RF_WINDOW="$WINDOW" \
                   AIBRIX_RF_SAMPLE_JITTER="$SAMPLE_JITTER" AIBRIX_RF_SAMPLE_SEED=$(( r * 10000 + PROCS * 1000 + n )) \
                   AIBRIX_RF_EXPECT_GOMAXPROCS="$PROCS" AIBRIX_RF_EXPECT_CPUS="$EXPECT_CPUS" \
                   AIBRIX_RF_EXPECT_ENCODING="$ENCODING" \
                   AIBRIX_RF_WORKLOAD="$wl" AIBRIX_RF_ROLE="$role" AIBRIX_RF_COMMIT="$c" \
-                  $PIN_TEST "$(bin_of "$c")" -test.run '^TestRFScrapeLoop$' -test.v -test.count 1 -test.timeout 2m) \
+                  $PIN_TEST "$(bin_of "$c")" -test.run '^TestRFScrapeLoop$' -test.v -test.count 1 -test.timeout 3m) \
                   > "$W/case.out" 2> "$log"; then
               tail -n 30 "$W/case.out" >&2; tail -n 10 "$log" >&2; stop 1 "$what failed"
             fi
@@ -512,6 +534,7 @@ if [ "$PRMODE" = 1 ]; then
             sed -n 's/^RF_AGES /== /p' "$W/case.out" >&2
             kill -0 "$ENGINE_PID" 2>/dev/null || stop 1 "the fake engine is gone"
             echo "$line" >> "$OUT/raw.jsonl"
+            echo "== $(date -u +%H:%M:%SZ) $what: its result line" >&2
           done
         done
         stop_engine

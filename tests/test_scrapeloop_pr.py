@@ -37,7 +37,7 @@ unset variables: none
 served: the payload on 1000 ports
 engine encoding: plain (M2_ENGINE_ENCODING; amendment E5)
 pinning: the test on CPUs 2-3
-settings: intervals 50 1000 ms (AIBRIX_POD_METRIC_REFRESH_INTERVAL_MS, asserted by the test), 10 workers, queue 100, fetch timeout 5 s (asserted by the test); pods 100 500 1000; GOMAXPROCS 2; warm-up 5s; window 15s; rounds 2; order: rounds outermost
+settings: intervals 50 1000 ms (AIBRIX_POD_METRIC_REFRESH_INTERVAL_MS, asserted by the test), 10 workers, queue 100, fetch timeout 5 s (asserted by the test); pods 100 500 1000; GOMAXPROCS 2; warm-up 5s, but at 1000 ms 30s with 500 pods and 60s with 1000 pods (R4-M (b)); window 15s; rounds 2; order: rounds outermost
 clock ticks: 100 a second (getconf CLK_TCK)
 allocations: runtime.MemStats TotalAlloc and Mallocs of the test process over the window
 heap: after the window's last reading, runtime.GC() then runtime.MemStats HeapAlloc and HeapInuse
@@ -61,7 +61,9 @@ def pr_record(rnd, interval, workload, pods, role, **over):
     r = record(rnd, 2, pods, interval_ms=interval, engine_encoding="plain", engine_gzip_responses=0,
                cpu_user_s=cpu * 0.8, cpu_sys_s=cpu * 0.2, cores=cpu / 15.0,
                scrapes_completed=scrapes, scrapes_per_s=target, target_per_s=target,
-               sample_seed=rnd * 10000 + 2 * 1000 + pods)
+               sample_seed=rnd * 10000 + 2 * 1000 + pods,
+               # The warm-up rule of R4-M (b), as the runner gives it.
+               warmup_s={(1000, 500): 30.0, (1000, 1000): 60.0}.get((interval, pods), 5.0))
     r.update({
         "role": role, "commit": COMMITS[role], "workload": workload,
         "alloc_bytes": 500000.0 * scrapes * SCALE[role], "allocs": 12000.0 * scrapes * SCALE[role],
