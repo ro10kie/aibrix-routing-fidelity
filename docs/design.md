@@ -3808,7 +3808,7 @@ A scrape in the pattern `request_end`, in ms:
 
 Recommendation: (a). A bound does not lower what an ordinary pod keeps: one engine keeps 94.7 KiB under each of the three. It only caps large pods, and those are the pods whose scrapes cost most and for which the reuse saves most. The reply gives both tables, and says that 128 KiB is the smallest of the three that keeps four engines, by 6 %, in case the maintainer weighs the 0.33 MB more. Chosen on 2026-12-24: (a). The round's commit `e87ba821` is therefore its final head, and the runs that remain take it as the head.
 
-**The result for a single scrape, 2026-12-24** (R4-I and R4-G; `results/scrape/pr41/` and `results/scrape/pr42/`; `WORKLOG.md`, 2026-12-24). Two bundles on the same GCP n2-standard-8, one after the other, go1.22.6, ten rounds each: `pr41`, the base `09b0f620` against the round's head `e87ba821`, and `pr42`, the base against the simpler variant `f2bd73d6`. Each has its own base run; the two bases agree within 0.2 %.
+**The result for a single scrape, 2026-12-24** (R4-I and R4-G; `results/scrape/pr41/` and `results/scrape/pr42/`; `WORKLOG.md`, 2026-12-24). Two bundles on the same GCP n2-standard-8, one after the other, go1.22.6, ten rounds each: `pr41`, the base `09b0f620` against the round's head `e87ba821`, and `pr42`, the base against the simpler variant `f2bd73d6`. Each has its own base run; the two bases agree within 0.5 %.
 
 A scrape at 1 CPU, in µs, with the change against the run's own base (`m1-compare.txt` and `m1-compare-BenchmarkPodMetricsScrapeChanging.txt` of each):
 

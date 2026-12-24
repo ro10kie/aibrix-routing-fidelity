@@ -26,7 +26,7 @@ A scrape at 1 CPU, in µs, each against its run's base:
 
 **Checked:** no placed file of either run holds a private string or an address.
 
-**Running** since about 15:50Z: the loop at 100, 500 and 1,000 pods for the base, the simpler variant and the round's head (`runs/rf-scrape-bundle-pr41-m2.tar.gz`), about 175 minutes.
+**Running** since 15:49Z: the loop at 100, 500 and 1,000 pods for the base, the simpler variant and the round's head (`runs/rf-scrape-bundle-pr41-m2.tar.gz`), about 175 minutes.
 
 ## 2026-12-24 — #3993, first review round: the bound stays 256 KiB
 
