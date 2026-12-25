@@ -4,6 +4,12 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-25 — #3993, first review round: the kept scrape of an engine without requests stays as built
+
+Chosen on 2026-12-25: R4-Q (a) (`docs/design.md`, section 5.24). On an engine that has served no request, an unchanged scrape still builds and stores a new kept scrape, because two of its read families have no series and such a family is never kept. That stays as built, for 4 allocations of 2,387 a scrape, and the round's commit `e87ba821` with everything measured at it stays the head. The reply to the review says so, names the two families, and asks whether the maintainer wants it handled.
+
+**Next.** The reading of the three drafts, and the round's push.
+
 ## 2026-12-25 — #3993, first review round: the text and the replies are drafted
 
 The pull request's description for the head `e87ba821`, the reply to the review and the reply to the bot's suggestion are drafted (`runs/pr3818-4/review-round-1/pr-description-round1.md`, `reply-2.md`, `reply-bot.md`). Nothing is posted.
