@@ -4,6 +4,21 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-25 — #3993, first review round: pushed
+
+The round's commit `e87ba821` is on the pull request's branch, one commit on `f7cc36a8`, pushed without a forced update. The description is the round's text and the two replies are posted.
+
+Read through `gh api` at 15:06Z:
+
+- The pull request's head is `e87ba821`, with three commits, and its description is the draft byte for byte, 49,249 characters.
+- The reply to the bot's comment was posted at 15:02Z and the reply to the review at 15:04Z, each the draft as it was. A review was requested again at 15:04Z.
+- Five checks had passed on the new head: the lint and unit tests, the integration tests, the Helm installation smoke, the envoy contracts and the DCO check. One was skipped, and the installation's end-to-end tests were still running.
+- #3818 has no new reference.
+
+**Before the text was posted,** the lengths of the loop's warm-ups were added to the description: 5 s, and at 1 s 30 s with 500 pods and 60 s with 1,000. The check of that sentence reads them from the run's records. Four smaller points stay unsaid in the texts: the scrapes a second and the cores at 1 s as a table, the plan's 0.75 MB at the bound against the measured 0.65 MB, that no payload of higher cardinality was measured, and the one changed line of the random-text test.
+
+**Next.** The reviewer's answer. Nothing more is pushed before it, a fix of CI apart.
+
 ## 2026-12-25 — #3993, first review round: the kept scrape of an engine without requests stays as built
 
 Chosen on 2026-12-25: R4-Q (a) (`docs/design.md`, section 5.24). On an engine that has served no request, an unchanged scrape still builds and stores a new kept scrape, because two of its read families have no series and such a family is never kept. That stays as built, for 4 allocations of 2,387 a scrape, and the round's commit `e87ba821` with everything measured at it stays the head. The reply to the review says so, names the two families, and asks whether the maintainer wants it handled.
