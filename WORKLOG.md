@@ -4,6 +4,14 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-25 — #3993, first review round: the pull request stays by family
+
+Chosen on 2026-12-25: R4-P (a) (`docs/design.md`, section 5.24). The review asked for the simpler approach's numbers to judge the family-level bookkeeping by. With them in, the pull request stays by family, with the round's commit `e87ba821` as its head. The reply gives both columns, says where the simpler approach is ahead (a scrape of an idle engine takes 7 to 11 % less CPU, and its code outside the tests is +108 −8 against +232 −17), and offers the switch if the maintainer weighs the smaller change more.
+
+**Upstream** at 13:57Z: main is `a4c3e742`, seven commits past the pull request's base `09b0f620`, and none of them changes a file under `pkg/metrics` or `pkg/cache`. #3993 is open at `f7cc36a8` with no comment after 2026-12-24 at 00:24Z. `CONTRIBUTING.md`, `AGENTS.md`, `CLAUDE.md` and the pull-request template are the files of 2026-12-23, byte for byte.
+
+**Next.** The pull request's text with the round's numbers, the replies, and the round's push.
+
 ## 2026-12-24 — #3993, first review round: the cluster comparison at the round's head passed
 
 The last measurement of the round (R4-I), by the protocol of section 5.20: the gateway built from the base `09b0f620` and the one built from the round's head `e87ba821`, one after the other on the same engines. The result is `results/gateway-export/pr41/` (`b98466b`).
