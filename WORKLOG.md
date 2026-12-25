@@ -4,6 +4,19 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-25 — #3993, first review round: the text and the replies are drafted
+
+The pull request's description for the head `e87ba821`, the reply to the review and the reply to the bot's suggestion are drafted (`runs/pr3818-4/review-round-1/pr-description-round1.md`, `reply-2.md`, `reply-bot.md`). Nothing is posted.
+
+- **Made by scripts.** The prose is in templates; every table and both blocks of `benchstat` come from the placed files (`runs/pr3818-4/verify-round1/build-description.py`). A second script checks each number of the three texts against its source, 241 checks, and leaves no number of the prose without one (`check-description.py`). It fails for each of six numbers altered in a copy.
+- **The capture again, at the round's tree.** Its 2,400 scrapes through one kept scrape, with the worker's list of metrics, by a test that is not in the patch: every scrape returns what the parse without a cache returns, and the fetcher returns the same result with and without the cache. Idle, all 1,199 scrapes after the first reuse every family; under load 350 do, and 84.6 % of the kept bytes are reused.
+- **How far two scrapes are apart decides what is reused.** In the capture's load phase the share of the kept bytes in unchanged families is 84.6 % for scrapes 50 ms apart, 77.3 % at 100 ms, 56.6 % at 250 ms, 27.0 % at 500 ms and 11.3 % at 1 s. At 1 s every pair has a changed family, where at 50 ms 350 of 1,199 have none.
+- **Found: on an engine that has served no request, R4-C never applies.** In the capture's idle phase each of the 1,199 unchanged scrapes reuses every family and still builds and stores a new kept scrape. The engine's page declares two read families without a series, `http_requests_total` and `http_request_duration_seconds`, and a family without series is never kept, as R4-C's text has it. Against the first commit, which built one at every scrape, that is 4 allocations of 2,387 and about 2 KiB a scrape. It is proposed as R4-Q: as built, and said in the reply.
+- **Corrected in section 5.24:** at 1 s with 1,000 pods the loop makes 11.3 to 11.5 % of the target, not 11 %.
+- **Also checked for the text:** `make licensecheck` on the round's tree; and, outside the protocol, the other series of the session's pages: 28 in S0 with the same values under both images, and in S1 a difference in the gateway's own drain-rate gauge only.
+
+**Next.** The choice of R4-Q, the reading of the three drafts, and the round's push.
+
 ## 2026-12-25 — #3993, first review round: the pull request stays by family
 
 Chosen on 2026-12-25: R4-P (a) (`docs/design.md`, section 5.24). The review asked for the simpler approach's numbers to judge the family-level bookkeeping by. With them in, the pull request stays by family, with the round's commit `e87ba821` as its head. The reply gives both columns, says where the simpler approach is ahead (a scrape of an idle engine takes 7 to 11 % less CPU, and its code outside the tests is +108 −8 against +232 −17), and offers the switch if the maintainer weighs the smaller change more.
