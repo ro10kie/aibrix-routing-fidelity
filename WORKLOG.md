@@ -4,6 +4,16 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-28 — #3993: upstream's main is fixed, and the head's failed check has not run again
+
+Read at 23:16Z, forty-seven minutes after the approval (`docs/design.md`, section 5.24, "After the approval").
+
+- **Upstream's #4069 was merged at 23:06Z;** main is `6fce1066`.
+- **Main since `4a68531a`,** the commit of the local merge check: eight commits, none under `pkg/metrics` or `pkg/cache`, and none in the module files, the lint configuration, the Makefile or a workflow.
+- **The head's checks:** `Go Lint and Unit Tests` still shows the failed run on the merge with the earlier main. The installation's end-to-end tests passed, so every other check of the head passed or was skipped.
+- **Not merged.** The review decision reads `APPROVED`, and nothing is pushed.
+- **What follows:** the failed check needs a run on a merge with the main that holds the fix; the unit tests of `pkg/metrics` have still not run on upstream's CI at this head.
+
 ## 2026-12-28 — #3818, the last pull request: the reference copies, read and proposed
 
 The test-only pull request that takes the copies of replaced code out of the tests of the first two changes is prepared while #3993 waits for its merge (`docs/design.md`, section 5.25). Nothing is built.
