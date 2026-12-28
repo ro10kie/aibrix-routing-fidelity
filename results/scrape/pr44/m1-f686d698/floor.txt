@@ -1,0 +1,11 @@
+File: cache-f686d698.test
+Type: samples
+Time: Dec 28, 2026 at 8:23pm (UTC)
+Duration: 79.53s, Total samples = 6399 
+Active filters:
+   focus=/pkg/cache\.\(\*Store\)\.worker$
+Showing nodes accounting for 382, 5.97% of 6399 total
+Dropped 442 nodes (cum <= 31)
+Showing top 1 nodes out of 187
+      flat  flat%   sum%        cum   cum%
+       382  5.97%  5.97%        382  5.97%  aeshashbody

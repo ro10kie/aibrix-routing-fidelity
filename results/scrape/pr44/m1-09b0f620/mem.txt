@@ -1,0 +1,61 @@
+File: cache-09b0f620.test
+Type: alloc_space
+Time: Dec 28, 2026 at 8:23pm (UTC)
+Showing nodes accounting for 25289.41MB, 96.45% of 26221.38MB total
+Dropped 202 nodes (cum <= 131.11MB)
+      flat  flat%   sum%        cum   cum%
+         0     0%     0%    26015MB 99.21%  github.com/vllm-project/aibrix/pkg/cache.BenchmarkPodMetricsScrape
+       5MB 0.019% 0.019%    26015MB 99.21%  github.com/vllm-project/aibrix/pkg/cache.BenchmarkPodMetricsScrape.func2 (inline)
+         0     0% 0.019%    26015MB 99.21%  testing.(*B).launch
+         0     0% 0.019%    26015MB 99.21%  testing.(*B).runN
+         0     0% 0.019%    26010MB 99.19%  github.com/vllm-project/aibrix/pkg/cache.(*Store).worker
+    2.50MB 0.0095% 0.029%    25997MB 99.14%  github.com/vllm-project/aibrix/pkg/cache.(*Store).worker.func1
+         0     0% 0.029% 23503.75MB 89.64%  github.com/vllm-project/aibrix/pkg/metrics.(*EngineMetricsFetcher).FetchAllTypedMetrics (inline)
+  207.59MB  0.79%  0.82% 23503.75MB 89.64%  github.com/vllm-project/aibrix/pkg/metrics.(*EngineMetricsFetcher).fetchTypedMetrics
+         0     0%  0.82% 20878.23MB 79.62%  github.com/vllm-project/aibrix/pkg/metrics.(*EngineMetricsFetcher).fetchMetricsFromURL
+  457.49MB  1.74%  2.57% 20390.16MB 77.76%  github.com/vllm-project/aibrix/pkg/metrics.parseFamilies
+         0     0%  2.57% 19586.16MB 74.70%  github.com/prometheus/common/expfmt.(*TextParser).TextToMetricFamilies
+ 5109.44MB 19.49% 22.05%  5580.45MB 21.28%  github.com/prometheus/common/expfmt.(*TextParser).startLabelName
+ 5273.71MB 20.11% 42.16%  5273.71MB 20.11%  github.com/prometheus/common/expfmt.(*TextParser).readingLabels
+ 2116.73MB  8.07% 50.24%  2797.26MB 10.67%  github.com/prometheus/common/expfmt.(*TextParser).readingValue
+ 2046.70MB  7.81% 58.04%  2783.73MB 10.62%  github.com/prometheus/common/expfmt.(*TextParser).readingMetricName
+  378.09MB  1.44% 59.48%  1979.75MB  7.55%  github.com/vllm-project/aibrix/pkg/metrics.(*EngineMetricsFetcher).parseModelMetricsFromFamily
+ 1377.02MB  5.25% 64.73%  1839.53MB  7.02%  github.com/prometheus/common/expfmt.(*TextParser).startLabelValue
+ 1835.06MB  7.00% 71.73%  1835.06MB  7.00%  bytes.(*Buffer).String (inline)
+       4MB 0.015% 71.75%  1699.71MB  6.48%  github.com/vllm-project/aibrix/pkg/metrics.(*EngineMetricsFetcher).parseMetricInstance
+ 1374.17MB  5.24% 76.99%  1515.17MB  5.78%  github.com/vllm-project/aibrix/pkg/metrics.GetHistogramValue
+         0     0% 76.99%  1430.41MB  5.46%  github.com/vllm-project/aibrix/pkg/metrics.EmitEngineMetricToPrometheus
+      63MB  0.24% 77.23%  1264.89MB  4.82%  github.com/vllm-project/aibrix/pkg/metrics.EmitMetricToPrometheus
+  242.07MB  0.92% 78.15%  1067.61MB  4.07%  github.com/prometheus/common/expfmt.(*TextParser).setOrCreateCurrentMF
+  680.53MB  2.60% 80.75%   680.53MB  2.60%  github.com/prometheus/common/model.LabelsToSignature
+         0     0% 80.75%   591.27MB  2.25%  github.com/vllm-project/aibrix/pkg/cache.appendSnapshot1m
+  591.27MB  2.25% 83.00%   591.27MB  2.25%  github.com/vllm-project/aibrix/pkg/cache.cleanupOldSnapshots
+         0     0% 83.00%   574.21MB  2.19%  github.com/vllm-project/aibrix/pkg/cache.(*Store).updateRecentMean
+  502.69MB  1.92% 84.92%   551.19MB  2.10%  github.com/vllm-project/aibrix/pkg/metrics.(*histogramCollector).Set
+         0     0% 84.92%   551.19MB  2.10%  github.com/vllm-project/aibrix/pkg/metrics.SetHistogramMetric
+  523.51MB  2.00% 86.92%   523.51MB  2.00%  github.com/prometheus/common/expfmt.(*TextParser).startOfLine
+         0     0% 86.92%   520.71MB  1.99%  github.com/vllm-project/aibrix/pkg/cache.(*Store).calculateMean1m
+      21MB  0.08% 87.00%   429.56MB  1.64%  github.com/vllm-project/aibrix/pkg/metrics.buildMetricLabels
+  408.56MB  1.56% 88.55%   408.56MB  1.56%  github.com/vllm-project/aibrix/pkg/metrics.defaultMetricLabels
+      47MB  0.18% 88.73%   383.07MB  1.46%  github.com/prometheus/common/expfmt.(*TextParser).startComment
+   18.50MB 0.071% 88.80%   378.04MB  1.44%  github.com/vllm-project/aibrix/pkg/metrics.mergeByEngineLabel
+         0     0% 88.80%   378.04MB  1.44%  github.com/vllm-project/aibrix/pkg/metrics.mergeEngineSeries
+         0     0% 88.80%   378.04MB  1.44%  github.com/vllm-project/aibrix/pkg/metrics.mergeFamilyEngines (inline)
+  316.65MB  1.21% 90.01%   357.65MB  1.36%  github.com/vllm-project/aibrix/pkg/metrics.parseHistogramBuckets
+         0     0% 90.01%   343.01MB  1.31%  github.com/vllm-project/aibrix/pkg/metrics.(*familyLineFilter).apply
+  185.01MB  0.71% 90.72%   343.01MB  1.31%  github.com/vllm-project/aibrix/pkg/metrics.(*familyLineFilter).keep
+       8MB 0.031% 90.75%   240.38MB  0.92%  github.com/prometheus/common/expfmt.(*TextParser).reset
+         0     0% 90.75%   232.38MB  0.89%  bufio.NewReader (inline)
+  232.38MB  0.89% 91.63%   232.38MB  0.89%  bufio.NewReaderSize (inline)
+  209.51MB   0.8% 92.43%   209.51MB   0.8%  fmt.Sprintf
+  157.01MB   0.6% 93.03%   198.03MB  0.76%  github.com/vllm-project/aibrix/pkg/metrics.labelKeyWithoutEngine
+         0     0% 93.03%   193.01MB  0.74%  github.com/vllm-project/aibrix/pkg/cache.(*Store).updatePodRecordAt
+         0     0% 93.03%   187.51MB  0.72%  github.com/vllm-project/aibrix/pkg/cache.(*Store).updatePodMetricsFromTypedResultAt
+  180.54MB  0.69% 93.72%   180.54MB  0.69%  github.com/vllm-project/aibrix/pkg/metrics.GetCounterGaugeValue
+  161.52MB  0.62% 94.34%   161.52MB  0.62%  github.com/vllm-project/aibrix/pkg/metrics.withoutEngine (inline)
+  158.01MB   0.6% 94.94%   158.01MB   0.6%  github.com/vllm-project/aibrix/pkg/metrics.(*familyLineFilter).family
+         0     0% 94.94%   142.55MB  0.54%  github.com/vllm-project/aibrix/pkg/metrics.(*EngineMetricsFetcher).parseMetricFromFamily
+         0     0% 94.94%   142.52MB  0.54%  strings.(*Builder).Grow
+  142.52MB  0.54% 95.48%   142.52MB  0.54%  strings.(*Builder).grow
+  138.11MB  0.53% 96.01%   138.11MB  0.53%  github.com/vllm-project/aibrix/pkg/metrics.rawFamiliesToParse
+  114.51MB  0.44% 96.45%   133.01MB  0.51%  fmt.Errorf

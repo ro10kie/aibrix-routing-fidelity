@@ -1,0 +1,80 @@
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/cache
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkPodMetricsScrape     	    1873	    578523 ns/op	  142870 B/op	    2383 allocs/op
+BenchmarkPodMetricsScrape-2   	    1959	    567570 ns/op	  143006 B/op	    2383 allocs/op
+BenchmarkPodMetricsScrape-4   	    2024	    558363 ns/op	  144326 B/op	    2383 allocs/op
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/cache
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkPodMetricsScrape     	    1987	    574403 ns/op	  142859 B/op	    2383 allocs/op
+BenchmarkPodMetricsScrape-2   	    1951	    566989 ns/op	  143086 B/op	    2383 allocs/op
+BenchmarkPodMetricsScrape-4   	    1984	    559553 ns/op	  144577 B/op	    2383 allocs/op
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/cache
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkPodMetricsScrape     	    1933	    574315 ns/op	  142906 B/op	    2383 allocs/op
+BenchmarkPodMetricsScrape-2   	    1922	    578865 ns/op	  142881 B/op	    2383 allocs/op
+BenchmarkPodMetricsScrape-4   	    1893	    567979 ns/op	  143716 B/op	    2383 allocs/op
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/cache
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkPodMetricsScrape     	    1942	    575958 ns/op	  142865 B/op	    2383 allocs/op
+BenchmarkPodMetricsScrape-2   	    1938	    568201 ns/op	  142958 B/op	    2383 allocs/op
+BenchmarkPodMetricsScrape-4   	    1906	    556492 ns/op	  143703 B/op	    2383 allocs/op
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/cache
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkPodMetricsScrape     	    2001	    570973 ns/op	  142871 B/op	    2383 allocs/op
+BenchmarkPodMetricsScrape-2   	    1948	    565902 ns/op	  143234 B/op	    2383 allocs/op
+BenchmarkPodMetricsScrape-4   	    2034	    557370 ns/op	  143995 B/op	    2383 allocs/op
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/cache
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkPodMetricsScrape     	    2041	    580287 ns/op	  142887 B/op	    2382 allocs/op
+BenchmarkPodMetricsScrape-2   	    1898	    572019 ns/op	  143291 B/op	    2383 allocs/op
+BenchmarkPodMetricsScrape-4   	    1947	    560872 ns/op	  144404 B/op	    2383 allocs/op
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/cache
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkPodMetricsScrape     	    1879	    575226 ns/op	  142865 B/op	    2383 allocs/op
+BenchmarkPodMetricsScrape-2   	    1928	    572331 ns/op	  143174 B/op	    2383 allocs/op
+BenchmarkPodMetricsScrape-4   	    1921	    557478 ns/op	  144018 B/op	    2383 allocs/op
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/cache
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkPodMetricsScrape     	    1896	    574232 ns/op	  142893 B/op	    2383 allocs/op
+BenchmarkPodMetricsScrape-2   	    1940	    566436 ns/op	  143019 B/op	    2383 allocs/op
+BenchmarkPodMetricsScrape-4   	    2005	    558952 ns/op	  144128 B/op	    2383 allocs/op
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/cache
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkPodMetricsScrape     	    2066	    571142 ns/op	  142836 B/op	    2382 allocs/op
+BenchmarkPodMetricsScrape-2   	    1970	    573334 ns/op	  142949 B/op	    2383 allocs/op
+BenchmarkPodMetricsScrape-4   	    2001	    560660 ns/op	  143635 B/op	    2383 allocs/op
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/cache
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkPodMetricsScrape     	    2227	    576266 ns/op	  142846 B/op	    2382 allocs/op
+BenchmarkPodMetricsScrape-2   	    1909	    578300 ns/op	  143013 B/op	    2383 allocs/op
+BenchmarkPodMetricsScrape-4   	    1932	    562763 ns/op	  144607 B/op	    2383 allocs/op
+PASS
