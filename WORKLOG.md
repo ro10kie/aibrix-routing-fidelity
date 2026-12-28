@@ -4,6 +4,17 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-28 — #3818, the last pull request: the reference copies, read and proposed
+
+The test-only pull request that takes the copies of replaced code out of the tests of the first two changes is prepared while #3993 waits for its merge (`docs/design.md`, section 5.25). Nothing is built.
+
+- **Agreed upstream:** on #3828 on 2026-12-11, the copy of `GetPercentile` leaves in the last pull request of the series and the edge cases stay as ordinary tests; on #3993 on 2026-12-24, the cleanup is a test-only pull request of its own.
+- **What the two files hold** at `4a68531a`, and at upstream's main of 23:04Z: `histogram_export_test.go`, 543 lines, with two copies, a comparing test of 43 values, another of the sample's 21 histogram series, a concurrency test that takes its expectations from the copies, and a fuzz target; `engine_series_test.go`, 471 lines, with two copies, a comparing test of 11 bodies, another of the sample as one, two and four engines, an allocation test against the copy, and a fuzz target. One test of the second file uses no copy.
+- **A copy has already been in the way:** #3927 changed the merge for `http_requests_total` on 2026-12-21 and had to take that family out of the comparison, because the copy still merges it.
+- **The trees before the two changes** can run new tests: `5303a54b` has `GetPercentile` and the export but not the two functions the first change added; `b443880f` has the merge's two functions, copies a lone series' value and still merges `http_requests_total`. So written-out expectations can be shown to hold on the code they were taken from.
+- **Nothing else upstream meets it:** #3993 changes neither file, and of 68 open pull requests none does.
+- **Proposed, not chosen:** written-out expectations for the edge cases, and for the sample comparisons that need no copy (P5-A (a)); the fuzz targets kept, on properties that need no copy (P5-B (b)); the allocation test dropped (P5-C (a)); `Fixes #3818` (P5-D (a)); the earlier deliberate bugs run again against the new tests (P5-E (a)). It is opened after #3993's merge.
+
 ## 2026-12-28 — #3993: the heap of series with many labels is kept as future work
 
 What the limit on the series leaves open is kept as a piece of work for later (`docs/design.md`, section 5.24, "Kept as future work on 2026-12-28", and section 7). It is not started and not part of #3993.
