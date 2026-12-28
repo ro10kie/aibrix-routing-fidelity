@@ -3966,7 +3966,7 @@ Read through `gh api` at 15:06Z:
 
 By upstream's rule nothing more is pushed until a reviewer responds, a fix of CI apart (`CONTRIBUTING.md:101` to `:103` at `a4c3e742`).
 
-**The second review round, 2026-12-28.** Status: **chosen on 2026-12-28: R4-R (a), R4-S with 1,024 series, R4-T (a), R4-U (b), without an answer in the thread before the push, and R4-V (b). The round's code and tests are built and checked on an export of `e87ba821` ("As built" at the end of this part). They are the fork's commit `f686d698` since 2026-12-28, on a branch outside the pull request, with the benchmark file in a commit `8750863b` on it ("The round's commits" at the end of this part). The pull request's branch is still at `e87ba821`.** The pull request is #3993 at the head `e87ba821`, the head of the first round. Every check of its CI passed, the installation's end-to-end tests last, on 2026-12-25 at 15:19Z.
+**The second review round, 2026-12-28.** Status: **chosen on 2026-12-28: R4-R (a), R4-S with 1,024 series, R4-T (a), R4-U (b), without an answer in the thread before the push, and R4-V (b). The round's code and tests are built and checked on an export of `e87ba821` ("As built" at the end of this part). They are the fork's commit `f686d698` since 2026-12-28, on a branch outside the pull request, with the benchmark file in a commit `8750863b` on it ("The round's commits" at the end of this part). The pull request's branch is still at `e87ba821`. The measurements on the rented machine ran on 2026-12-28 ("The result at the round's commit" at the end of this part); the cluster comparison at `f686d698` has not run.** The pull request is #3993 at the head `e87ba821`, the head of the first round. Every check of its CI passed, the installation's end-to-end tests last, on 2026-12-25 at 15:19Z.
 
 *What the review says* (`runs/pr3818-4/review-round-2/reviews.md`; read through `gh api` on 2026-12-28 at 13:36Z). The maintainer answered the round in two comments on 2026-12-28, at 08:33Z and 08:35Z. He submitted no new review: the one of 2026-12-23 that asks for changes stands, and the review requested on 2026-12-25 is still requested.
 
@@ -4089,6 +4089,50 @@ Recommendation: (b). With each option the build adds what the two points need: t
 The pull request's branch is at `e87ba821`, in the clone and in the fork. It gets `f686d698` in the round's one push, after R4-V.
 
 *On a merge with upstream's main* (`runs/pr3818-4/verify-9b/merge-main/`). Upstream's main `4a68531a` was fetched into the clone. In a repository of its own, made from exports of the base `09b0f620`, of `4a68531a` and of `f686d698`, each with the tree of its commit, the merge of the two onto their base has no conflict: git merges `pkg/cache/informers.go` itself, and the result differs from `4a68531a` in the pull request's nine files, +1,829 −17. On the merged tree `go vet` of the two packages is clean, the 36 package results pass plain, and those of `pkg/metrics` and `pkg/cache` pass under `-race` with no data race.
+
+**The result at the round's commit, 2026-12-28** (R4-V (b); `results/scrape/pr44/`, `pr45/` and `pr46/`; `WORKLOG.md`, 2026-12-28). Three bundles made at `436f2e2`, one after the other on the same GCP n2-standard-8 with four CPUs online, one thread a core, go1.22.6, ten rounds each: `pr44`, the base `09b0f620` against the round's commit `f686d698`, from 20:18Z to 20:27Z; `pr45` and `pr46`, the base against `8750863b`, the commit with the benchmark file, from 20:30Z to 20:37Z and from 20:38Z to 20:44Z. The tooling takes one benchmark at the head only for a bundle, so each of the file's two benchmarks has a bundle of its own.
+
+A scrape at 1 CPU, in µs, with the change against the run's own base (`pr44`: `m1-compare.txt` and `m1-compare-BenchmarkPodMetricsScrapeChanging.txt`); the last column is `pr41`, the first round's head against its own base:
+
+| Body | Base | The round's commit `f686d698` | `e87ba821` in `pr41` |
+|---|---|---|---|
+| `BenchmarkPodMetricsScrape`, unchanged | 1,648.9 | 574.8, −65.14 % | 569.8, −65.28 % |
+| `unchanged` | 1,655.7 | 571.4, −65.49 % | 572.1, −65.23 % |
+| `generating`, 13.02 % of the read bytes | 1,660.9 | 736.9, −55.64 % | 729.3, −56.03 % |
+| `request_end`, 83.12 % | 1,654 | 1,531, −7.44 % | 1,519, −7.70 % |
+| `all` | 1,654 | 1,723, +4.17 % | 1,706, +3.64 % |
+
+- *The round's commit costs a scrape what the first round's head did.* The four patterns move by 0.3 to 0.5 points of a percent, in both directions, which is the spread between two runs: `all` was 4.66 % slower at the first commit, 3.64 % at `e87ba821` and is 4.17 % now. An unchanged scrape makes 2,383 allocations against the base's 12,294, as before, with 71.21 % fewer bytes; `generating` has 60.40 % fewer bytes and `request_end` 2.71 % fewer, and `all` 9.98 % more.
+- *The two other bundles* have the same comparison of the unchanged sample at `8750863b`, whose code is that of `f686d698`: 65.18 % and 65.31 % less time.
+- *The heap of a kept scrape for the sample,* `BenchmarkScrapeCacheMemory` at `f686d698`: 104,207 B (104,200 to 104,212), where `e87ba821` had 104,203 B.
+- *The profile at `f686d698`:* `parseFamilies` takes 34.18 % of the scrape's CPU, the filter's `apply` 24.14 % and the parser 5.08 % (`pr44/m1-f686d698/cpu.focus.txt`), as at `e87ba821`.
+
+The heap that a cache keeps at the limit, `BenchmarkScrapeCacheMemoryOfSeries` at `8750863b` (`pr45/m1-table.md`; medians of ten, with the lowest and the highest):
+
+| Body | Live heap a cache keeps | Heap spans |
+|---|---|---|
+| 937 series of three labels, the review's first body | 582,662 B (582,647 to 582,670) | 695,563 B |
+| 1,024 series of three labels | 642,468 B (642,468 to 642,469) | 773,837 B |
+| 1,025 series of three labels | none: −1,467 B (−1,474 to −1,458) | −2,171 B |
+| 1,024 series of 12 labels | 1,722,187 B (the same in the ten) | 1,929,913 B |
+| 1,024 series of 21 labels | 2,901,074 B (2,901,005 to 2,901,095) | 3,140,772 B |
+
+- The review measured 584 KB for its 937 series; the benchmark has 583 KB.
+- *At the limit a pod keeps 0.64 MB* of series of the review's kind, and one series more keeps nothing.
+- *What the limit leaves open is measured too:* 1.72 MB for 1,024 series of 12 labels and 2.90 MB for 1,024 series of 21 labels, as the laptop probe had them.
+
+A scrape of a body over the limit, 1,861 series in 131,056 bytes, at 1 CPU (`pr46/m1-table.md`; medians of ten):
+
+| Cache | µs a scrape | Bytes a scrape | Allocations |
+|---|---|---|---|
+| A cache | 4,611.6 (4,570.6 to 4,653.5) | 1,753,563 | 60,018.5 |
+| A closed cache | 4,543.1 (4,514.5 to 4,616.0) | 1,622,420 | 60,016 |
+| No cache | 4,538.3 (4,498.6 to 4,612.3) | 1,622,404 | 60,015 |
+
+- *A pod over the limit pays 1.6 % of a scrape's time and 8.1 % of its bytes* for the copies of its read lines that are then dropped: 1.61 % more time than without a cache and 1.51 % more than with a closed cache. The ranges of the ten overlap; in 91 of the 100 pairs of results the scrape with the cache is the slower one. R4-R (a) had put this cost at that of the pattern `all`, 3.64 % for the sample.
+- A closed cache costs what no cache costs, 0.10 % apart.
+
+*Checked.* The import's checks passed for each archive. Apart from the harness, every cell of the three tables and benchstat's changes were recomputed from the raw files (`runs/pr3818-4/verify-round2/recheck_m1.py`): 86, 54 and 46 cells and counts, none different, and one altered value in a copy of each is reported. Each table comes out byte for byte from `harness.scrapebench pr-table` on a copy without it. No round of the three has a steal tick or an apt or dpkg process, and each run waited for an idle machine. No placed file holds a private string, an address or a path of the laptop.
 
 ## 6. Risks
 
