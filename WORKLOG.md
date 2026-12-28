@@ -4,6 +4,22 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-28 — #3993, second review round: built and checked
+
+The round's code and tests are built on an export of `e87ba821`: `runs/pr3818-4/pr4-round2.patch`, sha256 `173402f8…`, `pkg/metrics/family_filter.go` +33 −9 and `pkg/metrics/family_reuse_test.go` +230 −9. Not a commit yet (`docs/design.md`, section 5.24, "As built on 2026-12-28").
+
+- **The limit:** `maxKeptScrapeSeries = 1024`. After the parse `parseReusing` adds up the series of the families the next kept scrape would hold; over the limit it returns the complete result and releases what was kept. 1,024 series are kept, 1,025 are not.
+- **The idle engine:** the kept scrape stays the object it is when every kept family is unchanged and no other read family has series. A declaration without series is parsed at every scrape and not kept.
+- **Tests:** three new ones, among them the regression test the review sketches, with 1,861 series in 131,056 bytes and the published total 1,861; one row of the table of sequences changed and two added.
+- **Two existing tests had to change.** The test of the bound on the lines used a body of 13,795 series, which the new limit no longer keeps: its bodies get a long label, 929 series each, and its steps and expectations stay. The test on random text counted repeats only on a kept scrape that is not nil, 275 before and 109 now, under its floor of 240: it now requires of every repeat that the kept scrape is the object it was, nil included, and counts 558 of them, 75 with a kept family, which get a floor of their own.
+- **Checks on the final files:** 36 package results plain and 36 under `-race`; ten minutes of fuzzing, 6,918,192 executions, no failing input; `golangci-lint` 0 issues. Of 53 deliberate bugs 52 fail a test in both of two runs; the one that fails none is the first round's unchanged family that is parsed again, whose results are right.
+- **Checked a second time** (`runs/pr3818-4/verify-9b/`): the patch applied to a new export gives the built tree; the tests pass plain and under `-race`; 13 other deliberate bugs each fail a test; two minutes of fuzzing, 1,299,828 executions, find nothing.
+- **The review's figures on the round's code,** by the laptop probe, which is no result: 937 series kept with 584.1 KB, 1,861 and 3,707 series not kept, and 0 of 100 replacements for the idle body.
+- **Worse than the choice assumed:** the limit bounds series and not their labels. 1,024 series keep 0.64 MB with three labels each, 1.73 MB with 12 and 2.90 MB with 21, which still fits under the bound on the lines. So a pod can keep more than 3 MB under the two limits, above the review's 2.33 MB, if its series carry over twenty labels. The entry below names 1.7 MB, the figure for 12 labels, and not the most. The sample's read families have 94 label pairs for 34 series.
+- **A benchmark file beside the patch,** not in the pull request (`pr4-series-bench.patch`), measures the heap at the limit, for 12 and 21 labels too, and what a scrape over the limit costs. Its first smoke ran into `go test`'s ten-minute timeout at `-benchtime 100x`, because one iteration of the largest body is 200 scrapes of 231 KB; it passes with a longer timeout.
+
+**Next.** The review of the patch line by line, the commit in the fork, then the measurements of R4-V.
+
 ## 2026-12-28 — #3993, second review round: what is chosen
 
 Chosen on 2026-12-28 (`docs/design.md`, section 5.24, "The second review round").
