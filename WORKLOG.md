@@ -4,6 +4,16 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-28 — #3993, second review round: what is chosen
+
+Chosen on 2026-12-28 (`docs/design.md`, section 5.24, "The second review round").
+
+- **A limit of 1,024 series on a kept scrape,** beside the bound of 256 KiB on its lines (R4-R (a), R4-S). It is counted on the parse when the next kept scrape is built; over it the result is returned as parsed, nothing is kept and what was kept is released. By the probe of the entry below, series of the review's kind then keep 0.64 MB at most, about what a pod of eight engines keeps, which has 202 series. Left open and to be said in the round's reply: the heap of a series grows with its labels, to 1.7 MB at the limit with 12 labels a series.
+- **The kept scrape stays when only declarations without series differ from it** (R4-T (a)), as the review describes it: such a family is parsed at every scrape and not kept.
+- **No answer in the thread before the push** (R4-U (b)). The two points are taken as what the review asks for; the round's reply says what was built.
+- **The evidence at the new head** (R4-V (b)): the single scrape and the cluster comparison again; the loop's figures stay those of `e87ba821`, and the text says so. What the limit costs a pod over it, and the heap at the limit, are measured with a benchmark file beside the patch, not in the pull request.
+- `runs/pr3818-4/work/` is the tree of `e87ba821` file for file, 3,172 files compared by their blobs. The round's code and tests are the build's task 9 (`runs/pr3818-4/brief-9.md`).
+
 ## 2026-12-28 — #3993, second review round: the review, and what is proposed
 
 The maintainer answered the first round in two comments on 2026-12-28, at 08:33Z and 08:35Z (`runs/pr3818-4/review-round-2/reviews.md`). No new review is submitted; the one of 2026-12-23 that asks for changes stands.
