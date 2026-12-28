@@ -4172,6 +4172,14 @@ Read before the push: upstream's main was `f4fdc06e`, seven commits past `4a6853
 
 By upstream's rule nothing more is pushed until a reviewer responds, a fix of CI apart (`CONTRIBUTING.md:101` to `:103` at `f4fdc06e`).
 
+*The checks of the new head,* read from 22:23Z to 22:29Z (`runs/pr3818-4/review-round-2/ci/`). `Go Lint and Unit Tests` failed, and not by this change. The run tested `b05adb40`, GitHub's merge of `f686d698` with main `f4fdc06e`, and main does not compile its gateway tests since `fb80bb26` of 2026-12-28, 20:17Z: `pkg/plugins/gateway/validate_request_test.go:3645`, which that commit adds, assigns three values where `validateResponsesRequest` returns four since #4035 (`pkg/plugins/gateway/validate_request.go:410` at `f4fdc06e`). The pull request changes no file of that package.
+
+- The lint reports that one issue and no other. The unit-test step stops at `go vet` on the same line, so the unit tests did not run in it, those of `pkg/metrics` included. `pkg/cache` ran in the ZMQ step and passed.
+- The DCO check, the envoy contracts, the integration tests and the Helm installation smoke passed; the installation's end-to-end tests were still running.
+- Upstream's #4069, opened by a collaborator at 21:54Z, changes that one line and was open.
+- The local merge check had passed on `4a68531a`, which is before `fb80bb26`.
+- Nothing is pushed for it: the line is upstream's to change, and the check has to run again on this pull request once main compiles.
+
 ## 6. Risks
 
 - The KV-event area is crowded and was recently hardened. Merged fixes include duplicate batches and publisher restarts (#3140), sequence-gap replay (#3203, #3385), late events for evicted indexes (#3114), and stale prefix matches (#3125). Fault-only defects may be rarer than the plan assumed. Checkpoint 1's decision point (fallback to llm-d-router) is past. Checkpoint 2 bears this out: eviction left the view correct, blackouts that the connection notices are repaired, and the two new candidates are a reproduction of the closed #2287 and a half-open subscription that needs a partition longer than the engine's TCP timeout (sections 5.10, 5.13, 5.14).
