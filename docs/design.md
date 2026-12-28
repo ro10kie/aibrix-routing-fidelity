@@ -4189,6 +4189,14 @@ By upstream's rule nothing more is pushed until a reviewer responds, a fix of CI
 
 Nothing is pushed while it waits: the branch needs no change, and a push would start the checks on a main that does not compile.
 
+**Kept as future work on 2026-12-28: the heap of a kept scrape whose series carry many labels.** Not started, and not part of #3993.
+
+- *What is known.* The limit of R4-R (a) counts series, and the heap of a series grows with its labels, by about 0.11 KB a label pair. On the rented machine at `8750863b`, 1,024 series keep 0.64 MB with three labels each, 1.72 MB with 12 and 2.90 MB with 21 (`results/scrape/pr45/`; "The result at the round's commit" above). By the laptop probe, which is no result, 22 labels a series still fit under the bound on the lines, with 3.01 MB, and a histogram family of 1,000 series with two buckets each keeps 1.06 MB (`runs/pr3818-4/verify-9b/probe-worst.log`). So under the two limits a pod can keep several times the 0.64 MB that the limit was chosen for.
+- *What upstream said.* The approving review calls it worth monitoring and not worth more complexity in that pull request ("The approval" above).
+- *What it could be,* neither designed nor chosen: the estimate of the parsed heap from series, label pairs and buckets, as a budget beside or in place of the count (R4-R (b)); or a way to see it on a running gateway, which is what "monitoring" asks for, such as a count of pods whose scrape is not kept.
+- *What comes before any of it.* Whether an engine exports a family the gateway reads with many labels a series: in the sample the read families have 94 label pairs for 34 series. What such a pod costs at the shipped settings. And upstream's own gate: a change of behaviour needs an issue that is accepted before it is implemented.
+- *When.* After #3993 is merged and after the test-only pull request for the reference copies of the first two changes (P4-F (b)).
+
 ## 6. Risks
 
 - The KV-event area is crowded and was recently hardened. Merged fixes include duplicate batches and publisher restarts (#3140), sequence-gap replay (#3203, #3385), late events for evicted indexes (#3114), and stale prefix matches (#3125). Fault-only defects may be rarer than the plan assumed. Checkpoint 1's decision point (fallback to llm-d-router) is past. Checkpoint 2 bears this out: eviction left the view correct, blackouts that the connection notices are repaired, and the two new candidates are a reproduction of the closed #2287 and a half-open subscription that needs a partition longer than the engine's TCP timeout (sections 5.10, 5.13, 5.14).
@@ -4237,5 +4245,6 @@ Other open questions:
 - ~~How the harness observes the routing decision for each request.~~ Answered: the `target-pod` and `request-id` response headers, and the prefix-cache router's log at `-vmodule=router=4` (section 4).
 - Duplicate copies of a block (section 5.10, "Not covered"): by reading, a possible view under-estimate. Not measured.
 - Memory per block of the two prefix indexes (section 5.17, "Kept as future work"): estimated by reading at 0.7 to 0.8 KB and about 0.4 KB. Not measured; not started.
+- The heap of a kept scrape whose series carry many labels (section 5.24, "Kept as future work on 2026-12-28"): under the two limits of #3993 a pod keeps 0.64 MB with three labels a series and 2.90 MB with 21, measured. Future work since 2026-12-28. Not started.
 - Whether the gateway's view of each instance's load stays correct (section 5.4): future work since 2026-12-10. Not started.
 - Whether the gateway exposes its index state directly. None was found. The harness reads the gateway's per-request match from its log instead (section 4).
