@@ -1,0 +1,11 @@
+File: cache-8750863b.test
+Type: samples
+Time: Dec 28, 2026 at 8:34pm (UTC)
+Duration: 79.13s, Total samples = 6388 
+Active filters:
+   focus=/pkg/cache\.\(\*Store\)\.worker$
+Showing nodes accounting for 403, 6.31% of 6388 total
+Dropped 420 nodes (cum <= 31)
+Showing top 1 nodes out of 190
+      flat  flat%   sum%        cum   cum%
+       403  6.31%  6.31%        403  6.31%  aeshashbody

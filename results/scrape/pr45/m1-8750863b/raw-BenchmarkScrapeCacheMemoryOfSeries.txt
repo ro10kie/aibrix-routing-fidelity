@@ -1,0 +1,100 @@
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/metrics
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkScrapeCacheMemoryOfSeries/series=937         	       2	 606697205 ns/op	    582650 heap-alloc-B/cache	    695869 heap-inuse-B/cache
+BenchmarkScrapeCacheMemoryOfSeries/series=1024        	       2	 658546506 ns/op	    642468 heap-alloc-B/cache	    769106 heap-inuse-B/cache
+BenchmarkScrapeCacheMemoryOfSeries/series=1025        	       2	 540460674 ns/op	     -1459 heap-alloc-B/cache	     -2130 heap-inuse-B/cache
+BenchmarkScrapeCacheMemoryOfSeries/series=1024,labels=12         	       1	2482330511 ns/op	   1722187 heap-alloc-B/cache	   1929626 heap-inuse-B/cache
+BenchmarkScrapeCacheMemoryOfSeries/series=1024,labels=21         	       1	7330948665 ns/op	   2901035 heap-alloc-B/cache	   3097313 heap-inuse-B/cache
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/metrics
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkScrapeCacheMemoryOfSeries/series=937         	       2	 600904654 ns/op	    582647 heap-alloc-B/cache	    695583 heap-inuse-B/cache
+BenchmarkScrapeCacheMemoryOfSeries/series=1024        	       2	 649554121 ns/op	    642468 heap-alloc-B/cache	    775332 heap-inuse-B/cache
+BenchmarkScrapeCacheMemoryOfSeries/series=1025        	       2	 543565144 ns/op	     -1473 heap-alloc-B/cache	     -2335 heap-inuse-B/cache
+BenchmarkScrapeCacheMemoryOfSeries/series=1024,labels=12         	       1	2474869860 ns/op	   1722187 heap-alloc-B/cache	   1956086 heap-inuse-B/cache
+BenchmarkScrapeCacheMemoryOfSeries/series=1024,labels=21         	       1	7241574827 ns/op	   2901095 heap-alloc-B/cache	   3132211 heap-inuse-B/cache
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/metrics
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkScrapeCacheMemoryOfSeries/series=937         	       2	 560879037 ns/op	    582670 heap-alloc-B/cache	    694723 heap-inuse-B/cache
+BenchmarkScrapeCacheMemoryOfSeries/series=1024        	       2	 656922008 ns/op	    642468 heap-alloc-B/cache	    774062 heap-inuse-B/cache
+BenchmarkScrapeCacheMemoryOfSeries/series=1025        	       2	 537529850 ns/op	     -1458 heap-alloc-B/cache	     -2007 heap-inuse-B/cache
+BenchmarkScrapeCacheMemoryOfSeries/series=1024,labels=12         	       1	2491272024 ns/op	   1722187 heap-alloc-B/cache	   1922417 heap-inuse-B/cache
+BenchmarkScrapeCacheMemoryOfSeries/series=1024,labels=21         	       1	7417230822 ns/op	   2901034 heap-alloc-B/cache	   3194634 heap-inuse-B/cache
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/metrics
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkScrapeCacheMemoryOfSeries/series=937         	       2	 623674062 ns/op	    582650 heap-alloc-B/cache	    693535 heap-inuse-B/cache
+BenchmarkScrapeCacheMemoryOfSeries/series=1024        	       2	 664788220 ns/op	    642469 heap-alloc-B/cache	    771359 heap-inuse-B/cache
+BenchmarkScrapeCacheMemoryOfSeries/series=1025        	       2	 551651767 ns/op	     -1460 heap-alloc-B/cache	     -2294 heap-inuse-B/cache
+BenchmarkScrapeCacheMemoryOfSeries/series=1024,labels=12         	       1	2501698460 ns/op	   1722187 heap-alloc-B/cache	   1930199 heap-inuse-B/cache
+BenchmarkScrapeCacheMemoryOfSeries/series=1024,labels=21         	       1	7555586941 ns/op	   2901058 heap-alloc-B/cache	   3149332 heap-inuse-B/cache
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/metrics
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkScrapeCacheMemoryOfSeries/series=937         	       2	 608227376 ns/op	    582650 heap-alloc-B/cache	    695214 heap-inuse-B/cache
+BenchmarkScrapeCacheMemoryOfSeries/series=1024        	       2	 658810413 ns/op	    642468 heap-alloc-B/cache	    774881 heap-inuse-B/cache
+BenchmarkScrapeCacheMemoryOfSeries/series=1025        	       2	 545404128 ns/op	     -1473 heap-alloc-B/cache	     -2335 heap-inuse-B/cache
+BenchmarkScrapeCacheMemoryOfSeries/series=1024,labels=12         	       1	2491509233 ns/op	   1722187 heap-alloc-B/cache	   1928151 heap-inuse-B/cache
+BenchmarkScrapeCacheMemoryOfSeries/series=1024,labels=21         	       1	7532514933 ns/op	   2901058 heap-alloc-B/cache	   3151708 heap-inuse-B/cache
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/metrics
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkScrapeCacheMemoryOfSeries/series=937         	       2	 604704521 ns/op	    582663 heap-alloc-B/cache	    695542 heap-inuse-B/cache
+BenchmarkScrapeCacheMemoryOfSeries/series=1024        	       2	 656757648 ns/op	    642468 heap-alloc-B/cache	    773448 heap-inuse-B/cache
+BenchmarkScrapeCacheMemoryOfSeries/series=1025        	       2	 546944782 ns/op	     -1473 heap-alloc-B/cache	     -2335 heap-inuse-B/cache
+BenchmarkScrapeCacheMemoryOfSeries/series=1024,labels=12         	       1	2490090677 ns/op	   1722187 heap-alloc-B/cache	   1933148 heap-inuse-B/cache
+BenchmarkScrapeCacheMemoryOfSeries/series=1024,labels=21         	       1	7229637686 ns/op	   2901089 heap-alloc-B/cache	   3129999 heap-inuse-B/cache
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/metrics
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkScrapeCacheMemoryOfSeries/series=937         	       2	 605299588 ns/op	    582660 heap-alloc-B/cache	    697508 heap-inuse-B/cache
+BenchmarkScrapeCacheMemoryOfSeries/series=1024        	       2	 656133194 ns/op	    642468 heap-alloc-B/cache	    775660 heap-inuse-B/cache
+BenchmarkScrapeCacheMemoryOfSeries/series=1025        	       2	 543335295 ns/op	     -1460 heap-alloc-B/cache	     -2130 heap-inuse-B/cache
+BenchmarkScrapeCacheMemoryOfSeries/series=1024,labels=12         	       1	2486904066 ns/op	   1722187 heap-alloc-B/cache	   1929462 heap-inuse-B/cache
+BenchmarkScrapeCacheMemoryOfSeries/series=1024,labels=21         	       1	7490120280 ns/op	   2901005 heap-alloc-B/cache	   3151135 heap-inuse-B/cache
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/metrics
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkScrapeCacheMemoryOfSeries/series=937         	       2	 606130153 ns/op	    582667 heap-alloc-B/cache	    697344 heap-inuse-B/cache
+BenchmarkScrapeCacheMemoryOfSeries/series=1024        	       2	 654788249 ns/op	    642468 heap-alloc-B/cache	    773612 heap-inuse-B/cache
+BenchmarkScrapeCacheMemoryOfSeries/series=1025        	       2	 541690240 ns/op	     -1473 heap-alloc-B/cache	     -2171 heap-inuse-B/cache
+BenchmarkScrapeCacheMemoryOfSeries/series=1024,labels=12         	       1	2460561696 ns/op	   1722187 heap-alloc-B/cache	   1954447 heap-inuse-B/cache
+BenchmarkScrapeCacheMemoryOfSeries/series=1024,labels=21         	       1	7268697178 ns/op	   2901095 heap-alloc-B/cache	   3116401 heap-inuse-B/cache
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/metrics
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkScrapeCacheMemoryOfSeries/series=937         	       2	 608499250 ns/op	    582663 heap-alloc-B/cache	    697508 heap-inuse-B/cache
+BenchmarkScrapeCacheMemoryOfSeries/series=1024        	       2	 655330974 ns/op	    642469 heap-alloc-B/cache	    775414 heap-inuse-B/cache
+BenchmarkScrapeCacheMemoryOfSeries/series=1025        	       2	 544749538 ns/op	     -1460 heap-alloc-B/cache	     -2130 heap-inuse-B/cache
+BenchmarkScrapeCacheMemoryOfSeries/series=1024,labels=12         	       1	2481092636 ns/op	   1722187 heap-alloc-B/cache	   1944371 heap-inuse-B/cache
+BenchmarkScrapeCacheMemoryOfSeries/series=1024,labels=21         	       1	7507310561 ns/op	   2901092 heap-alloc-B/cache	   3177841 heap-inuse-B/cache
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/metrics
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkScrapeCacheMemoryOfSeries/series=937         	       2	 607413868 ns/op	    582663 heap-alloc-B/cache	    695173 heap-inuse-B/cache
+BenchmarkScrapeCacheMemoryOfSeries/series=1024        	       2	 654999036 ns/op	    642468 heap-alloc-B/cache	    773284 heap-inuse-B/cache
+BenchmarkScrapeCacheMemoryOfSeries/series=1025        	       2	 542415212 ns/op	     -1474 heap-alloc-B/cache	     -2171 heap-inuse-B/cache
+BenchmarkScrapeCacheMemoryOfSeries/series=1024,labels=12         	       1	2492685100 ns/op	   1722187 heap-alloc-B/cache	   1919877 heap-inuse-B/cache
+BenchmarkScrapeCacheMemoryOfSeries/series=1024,labels=21         	       1	7270153016 ns/op	   2901095 heap-alloc-B/cache	   3097477 heap-inuse-B/cache
+PASS
