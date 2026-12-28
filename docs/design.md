@@ -4156,7 +4156,7 @@ A scrape of a body over the limit, 1,861 series in 131,056 bytes, at 1 CPU (`pr4
 - *The loop's pages declare no family without series.* Its `idle` workload serves one response of the capture's load phase, and neither that page nor any of the 1,200 replayed responses declares a family without a sample line; the most sample lines in one is 450 (`runs/pr3818-4/verify-round2/capture/pages.log`). R4-V's table put about 4 allocations a scrape on the idle workload for R4-T (a). That does not hold: the round's commit changes nothing that the loop measures, and the description says so.
 - *The first round's offer of 128 KiB is dropped.* Its description said that 128 KiB is a change of one line, with the tests passing at 64 and at 128 KiB. With the round's two new tests that is no longer so: their bodies are sized for 256 KiB, the fetch test's being the review's 131,056 bytes, and their own size requirements fail with a smaller bound (`verify-round2/bound-64-128.log`). The sentence is gone from the description, and the reply says so.
 - *The capture's replay at the round's tree,* a laptop probe (`verify-round2/capture/probe.log`): of the 1,199 idle scrapes after the first, each leaves the kept scrape the object it was, where none did at `e87ba821`; under load 350 of the 1,199 do, as before.
-- `make licensecheck` passes on the round's tree, and the tests of the first round's deliberate bug that fails no test are as before: 12,359 allocations against 2,480.
+- `make licensecheck` passes on the round's tree.
 
 ## 6. Risks
 
