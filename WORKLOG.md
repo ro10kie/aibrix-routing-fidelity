@@ -4,6 +4,24 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-28 — #3993, second review round: the review, and what is proposed
+
+The maintainer answered the first round in two comments on 2026-12-28, at 08:33Z and 08:35Z (`runs/pr3818-4/review-round-2/reviews.md`). No new review is submitted; the one of 2026-12-23 that asks for changes stands.
+
+- **The reuse by family stays.** He takes the loaded replay's figures as the case for it, and the tests and the four changing-scrape benchmarks passed for him locally.
+- **A first point, which he ranks first: the kept parse of a body of high cardinality.** The bound counts the bytes of the lines. On bodies of `http_requests_total` series with three labels and a handler of its own each, he measures 584 KB of live heap a pod for 937 series in 65,515 bytes, 1.17 MB for 1,861 series and 2.33 MB for 3,707 series in 262,122 bytes, which is under the bound; 3,721 series are over it and keep nothing. He asks for a limit on the number of series or a budget on an estimate of the parsed memory, with a regression test.
+- **A second point, which he calls non-blocking: the kept scrape of an engine without requests,** which is built again at every scrape (the entry of 2026-12-25 on it). He measures 0 of 100 replacements of the kept scrape for one gauge, and 100 of 100 for the same gauge with two `TYPE` lines without series.
+
+**Checked.**
+
+- A laptop probe on a scratch export of `e87ba821`, which is no result (`runs/pr3818-4/review-round-2/probe/`), gives his figures: 584.1, 1,169.5 and 2,333.8 KB and nothing for the fourth body, and 0 of 100 and 100 of 100. The sample keeps 2.5 to 2.7 bytes of heap for a byte of read lines, his bodies 8.9, and series with 12 labels 12.4. A pod of eight engines keeps 588.9 KB with 202 series.
+- The first round measured no body of higher cardinality than the sample's, and its description gives the sample's ratio only.
+- `http_requests_total` is a family the worker reads (`pkg/metrics/metrics.go:277` at `e87ba821`).
+- Upstream's main is `4a68531a`, 20 commits past `a4c3e742`. One of the pull request's files changed there, `pkg/cache/informers.go` (#4010), outside the body of the function that holds the pull request's lines, and GitHub reports the pull request as mergeable. Not checked: its tests on a merge with that commit.
+- Every check of the head `e87ba821` passed; the installation's end-to-end tests finished on 2026-12-25 at 15:19Z. Upstream's rule files are the blobs of 2026-12-25.
+
+**Proposed, not chosen** (`docs/design.md`, section 5.24, "The second review round"): a limit of 1,024 series on a kept scrape beside the bound on the lines (R4-R (a), R4-S); the kept scrape stays when only declarations without series differ from it (R4-T (a)); a short answer in the thread before the build (R4-U (a)); the single scrape and the cluster comparison again at the new head, and the loop's figures left at `e87ba821` (R4-V (b)).
+
 ## 2026-12-25 — #3993, first review round: pushed
 
 The round's commit `e87ba821` is on the pull request's branch, one commit on `f7cc36a8`, pushed without a forced update. The description is the round's text and the two replies are posted.
