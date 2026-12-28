@@ -4,6 +4,18 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-28 — #3993, second review round: one check fails, on a compile error of upstream's main
+
+`Go Lint and Unit Tests` failed on the round's head `f686d698` (`runs/pr3818-4/review-round-2/ci/`). The cause is not in the pull request.
+
+- **What ran.** GitHub's merge of the head with main `f4fdc06e`, `b05adb40`.
+- **What fails.** `pkg/plugins/gateway/validate_request_test.go:3645`: three variables for the four values that `validateResponsesRequest` returns. #4035 gave the function its fourth value on 2026-12-28 at 03:30Z, and `fb80bb26`, merged at 20:17Z, added a test written for three. Main has not compiled its gateway tests since. The pull request changes no file of that package.
+- **In the job.** The lint has that one issue and no other. The unit-test step stops at `go vet` on the same line, so no unit test ran in it, the ones of `pkg/metrics` included; `pkg/cache` ran in the ZMQ step and passed. The other finished checks passed, and the installation's end-to-end tests were still running at 22:29Z.
+- **Upstream's fix** is #4069, one line, opened at 21:54Z and open.
+- The local merge check of this round ran on `4a68531a`, before the break, and passed.
+
+**Next.** Nothing is pushed for it. The check has to run again on the pull request once main compiles.
+
 ## 2026-12-28 — #3993, second review round: pushed
 
 The round's commit `f686d698` is on the pull request's branch, one commit on `e87ba821`, pushed without a forced update at about 22:11Z. The description is the round's text, and the reply is posted.
