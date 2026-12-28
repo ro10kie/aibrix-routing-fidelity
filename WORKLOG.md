@@ -4,6 +4,15 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-28 — #3993: the heap of series with many labels is kept as future work
+
+What the limit on the series leaves open is kept as a piece of work for later (`docs/design.md`, section 5.24, "Kept as future work on 2026-12-28", and section 7). It is not started and not part of #3993.
+
+- **Known:** 1,024 series keep 0.64 MB with three labels each, 1.72 MB with 12 and 2.90 MB with 21 (`results/scrape/pr45/`); by the laptop probe 22 labels still fit under the bound on the lines, with 3.01 MB.
+- **Upstream:** the approving review calls it worth monitoring and not worth more complexity in that pull request.
+- **Before any change:** whether an engine exports such families at all, what it costs at the shipped settings, and an issue that upstream accepts.
+- **When:** after the merge of #3993 and after the test-only pull request for the reference copies.
+
 ## 2026-12-28 — #3993 approved at the second round's commit
 
 The maintainer approved the pull request at `f686d698` on 2026-12-28 at 22:29Z, eighteen minutes after the round's push (`runs/pr3818-4/review-round-2/approval.md`; read at 22:34Z).
