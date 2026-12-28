@@ -4,6 +4,15 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-28 — #3993: the maintainer merged main into the branch, and the checks run again
+
+Read at 23:38Z (`docs/design.md`, section 5.24, "The branch updated").
+
+- **At 23:27Z the maintainer merged main `6fce1066` into the pull request's branch on GitHub.** The new head is `8c9a05ae`, a merge commit whose first parent is `f686d698`. The pull request's own diff is unchanged, +1,829 −17 over nine files.
+- **The approval stands** at the new head.
+- **The checks run again.** At 23:38Z four had passed and one was skipped; `Go Lint and Unit Tests` and the installation's end-to-end tests were running. It is the first run of the unit tests of `pkg/metrics` on upstream's CI with the round's commit.
+- **Not merged.** Nothing is pushed; the laptop's clone of the fork has the branch one commit behind GitHub's.
+
 ## 2026-12-28 — #3993: upstream's main is fixed, and the head's failed check has not run again
 
 Read at 23:16Z, forty-seven minutes after the approval (`docs/design.md`, section 5.24, "After the approval").
