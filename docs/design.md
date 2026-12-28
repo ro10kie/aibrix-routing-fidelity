@@ -4196,6 +4196,14 @@ Nothing is pushed while it waits: the branch needs no change, and a push would s
 - The review decision reads `APPROVED`, and GitHub reports the pull request as mergeable. A review request of 23:14Z is open; the approval stands.
 - The pull request is open and not merged, and nothing is pushed.
 
+**The branch updated, 2026-12-28, 23:27Z** (read with `gh api` at 23:38Z). The maintainer merged main into the pull request's branch on GitHub: `8c9a05ae`, a merge of `f686d698` with `6fce1066`. The pull request is open and not merged.
+
+- Its own diff is what it was, +1,829 −17 over nine files, now against `6fce1066`.
+- The approval stands at the new head, and the review decision reads `APPROVED`.
+- The checks run again on the new head. At 23:38Z the DCO check, the envoy contracts, the integration tests and the Helm installation smoke had passed and one check was skipped; `Go Lint and Unit Tests` and the installation's end-to-end tests were running.
+- The measured and cluster-tested commit is still `f686d698`, the merge's first parent. The local merge check was made on `4a68531a`, and main has no change under `pkg/metrics` or `pkg/cache` from there to `6fce1066`, so for those two packages the merged tree is the one that was checked.
+- The fork's clone on the laptop has the branch at `f686d698`, one commit behind the branch on GitHub. Nothing is pushed from it.
+
 **Kept as future work on 2026-12-28: the heap of a kept scrape whose series carry many labels.** Not started, and not part of #3993.
 
 - *What is known.* The limit of R4-R (a) counts series, and the heap of a series grows with its labels, by about 0.12 KB a label pair, its text included. On the rented machine at `8750863b`, 1,024 series keep 0.64 MB with three labels each, 1.72 MB with 12 and 2.90 MB with 21 (`results/scrape/pr45/`; "The result at the round's commit" above). By the laptop probe, which is no result, 22 labels a series still fit under the bound on the lines, with 3.01 MB, and a histogram family of 1,000 series with two buckets each keeps 1.06 MB (`runs/pr3818-4/verify-9b/probe-worst.log`). So under the two limits a pod can keep several times the 0.64 MB that the limit was chosen for.
@@ -4206,7 +4214,7 @@ Nothing is pushed while it waits: the branch needs no change, and a push would s
 
 ### 5.25 The fifth pull request for #3818: the reference copies leave the tests
 
-Status: **proposed on 2026-12-28 and not chosen: P5-A to P5-E. Nothing is built.** The last step of the series: a test-only pull request, prepared while #3993 waits for its merge and opened after it (P5-F).
+Status: **chosen on 2026-12-28: P5-B (a), the two fuzz targets leave with the copies. Proposed and not chosen: P5-A, P5-C, P5-D and P5-E. Nothing is built.** The last step of the series: a test-only pull request, prepared while #3993 waits for its merge and opened after it (P5-F).
 
 **What was agreed.**
 
@@ -4230,7 +4238,7 @@ Status: **proposed on 2026-12-28 and not chosen: P5-A to P5-E. Nothing is built.
 
 **What the tests have to hold afterwards,** whichever options are chosen.
 
-- Each of the 43 values and of the 11 bodies, and the sample, is still the input of a test.
+- Each of the 43 values and of the 11 bodies, the sample, and the one body that #3927 added to a fuzz target's seeds, is still the input of a test.
 - No test holds a copy of replaced code, and no helper works a result out by the steps of the code under test.
 - What the tests expect is what the replaced code gave. That is shown once, in the build. The new histogram file passes as it is on the tree before the first change, which means that it calls `GetPercentile` and the export and not the two functions that change added. The new merge file passes on the tree before the second change, except for what came later: that a lone series' value is not copied (the second change), and that `http_requests_total` comes back as parsed (#3927).
 - A NaN is expected as a NaN, whatever its bits. The copies ran on the same machine as the code; a written-out expectation does not.
@@ -4259,7 +4267,15 @@ Recommendation: (a).
 | (a) They go with the copies | As in #3973's round, which was approved. The smallest pull request, and nothing in it that the agreement does not name | #3818 names fuzzing among the ways each change is shown, and the first three changes then have no fuzz target in the tree: the third change's left in its review. Generated inputs are in the pull requests' history only |
 | (b) They stay and check what needs no copy. Histograms: on any value, the export sets and deletes its three gauges as `GetPercentile` returns and fails, with the values compared where they do not depend on the map's order. Merges: no parsed series is written; a family that carries the `engine` label comes back without it, with one series for each set of the other labels; a histogram family's counts add up to the same before and after | Generated inputs stay, on what the two changes rest on: one parse in the place of three, and no write into a parsed series, which #3818 names for the second change. The checks are those of the tables, run on generated input. #3993 keeps a fuzz target that compares two paths of today's code, and neither of its review rounds asked for it to go | More test code than the agreement names, in a pull request that is about taking code out. Weaker than the comparison was: the merged values are stated by the table only. The reviewer may ask for them to go; then they go, in one more round |
 
-Recommendation: (b).
+*What fuzzing does upstream.* The Makefile and the workflows run no `-fuzz` (`git grep` at `4a68531a`), and without it a fuzz test runs its seed corpus only (`go doc testing.F`, go1.22.6). So in CI a target is its seeds, and generated inputs run when someone asks for them. The tree has four other fuzz targets.
+
+Recommendation: (b). Chosen on 2026-12-28: (a).
+
+*With (a):*
+
+- The targets' seeds go with them. Today they run as tests in every run: seven values, and 23 bodies, which are the 11 edge bodies as one and as three engines and the body that #3927 added. That body is another change's test input, so it stays: as a row of the table of edge cases, which expects `http_requests_total` as parsed. Where a deliberate bug of P5-E is caught by a seed and by no row of the tables, a row is added for it.
+- The description says that the two targets compared with the copies and left with them, as #3973's did.
+- No fuzzing is part of this pull request's evidence.
 
 **P5-C. The allocation test of the merge.** `TestMergeFamilyEnginesAllocations` compares with the copy.
 
@@ -4289,7 +4305,7 @@ Recommendation: (a), since P5-F has it opened after #3993's merge.
 
 Recommendation: (a).
 
-*The rest of the evidence is not a choice.* The new files pass on upstream's main and on its merge with #3993's head, plain and under `-race`, repeated; on the trees before the two changes, as said above; `gofmt`, `go vet`, the lint and the licence check; with P5-B (b), ten minutes of fuzzing for each target. No benchmark and no cluster run: no code that runs changes, and the pull request reports `not_required`. Its description names what the tests protect: the percentiles and the three gauges that an export sets or deletes, and the merge's values, its labels and that it writes into no parsed series.
+*The rest of the evidence is not a choice.* The new files pass on upstream's main and on its merge with #3993's head, plain and under `-race`, repeated; on the trees before the two changes, as said above; `gofmt`, `go vet`, the lint and the licence check; and the statements of the code under test that the package's tests reach are those they reached before (`go test -coverprofile`). No benchmark and no cluster run: no code that runs changes, and the pull request reports `not_required`. Its description names what the tests protect: the percentiles and the three gauges that an export sets or deletes, and the merge's values, its labels and that it writes into no parsed series.
 
 **P5-F. When and on what.** Not a choice. One pull request for both files, as "a separate test-only PR" has it. It is opened after #3993's merge, as #3993's description says. It is built, checked and read before: the patch is made on an export of upstream's main, where the two files are what they are at #3993's head, and it is applied to the main that holds #3993 for the commit in the fork.
 
