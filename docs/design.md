@@ -4189,6 +4189,13 @@ By upstream's rule nothing more is pushed until a reviewer responds, a fix of CI
 
 Nothing is pushed while it waits: the branch needs no change, and a push would start the checks on a main that does not compile.
 
+**After the approval, read on 2026-12-28 at 23:16Z** (`gh api`). Upstream's #4069, the fix of that one line, was merged at 23:06Z, and main is `6fce1066`.
+
+- Since `4a68531a`, the commit of the local merge check, main has eight commits. None changes a file under `pkg/metrics` or `pkg/cache`, the module files, the lint configuration, the Makefile or a workflow.
+- The checks of the head are as they were. `Go Lint and Unit Tests` shows its failed run on the merge with the earlier main and has not run again. The installation's end-to-end tests passed, so every other check of the head passed or was skipped.
+- The review decision reads `APPROVED`, and GitHub reports the pull request as mergeable. A review request of 23:14Z is open; the approval stands.
+- The pull request is open and not merged, and nothing is pushed.
+
 **Kept as future work on 2026-12-28: the heap of a kept scrape whose series carry many labels.** Not started, and not part of #3993.
 
 - *What is known.* The limit of R4-R (a) counts series, and the heap of a series grows with its labels, by about 0.12 KB a label pair, its text included. On the rented machine at `8750863b`, 1,024 series keep 0.64 MB with three labels each, 1.72 MB with 12 and 2.90 MB with 21 (`results/scrape/pr45/`; "The result at the round's commit" above). By the laptop probe, which is no result, 22 labels a series still fit under the bound on the lines, with 3.01 MB, and a histogram family of 1,000 series with two buckets each keeps 1.06 MB (`runs/pr3818-4/verify-9b/probe-worst.log`). So under the two limits a pod can keep several times the 0.64 MB that the limit was chosen for.
