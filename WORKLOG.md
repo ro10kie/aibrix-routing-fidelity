@@ -4,6 +4,17 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-28 — #3993, second review round: the text and the reply are drafted
+
+The pull request's description for the round's commit and the reply to the second review are drafted (`runs/pr3818-4/review-round-2/pr-description-round2.md`, 60,116 characters, and `reply-3.md`). Not posted.
+
+- **Built and checked as in the first round.** The tables come from the placed files (`runs/pr3818-4/verify-round2/build-description.py`); a checker of its own sets 253 points against their sources and leaves no number of the prose unchecked (`check-description.py`). 24 altered numbers each fail it.
+- **The loop's figures need no caveat for the idle engine.** The loop's `idle` workload serves a response of the capture's load phase. Neither it nor any of the 1,200 replayed responses declares a family without a sample line (`verify-round2/capture/pages.log`). The entry on what is chosen and section 5.24's R4-V assumed that the round's second point changes the idle workload's allocations; it changes nothing the loop measures.
+- **The offer of 128 KiB is dropped.** The first round's description said that the tests pass with 64 and with 128 KiB in the constant's place. The round's two new tests are sized for 256 KiB and stop at their own size requirements with a smaller bound (`verify-round2/bound-64-128.log`). The sentence is gone, and the reply says so.
+- **On the captured idle engine the kept scrape now stays.** The capture's replay through the round's code, a laptop probe: each of the 1,199 idle scrapes after the first leaves the kept scrape the object it was, where none did at `e87ba821` (`verify-round2/capture/probe.log`).
+
+**Next.** The texts are read and edited; then the round's one push, the description and the reply.
+
 ## 2026-12-28 — #3993, second review round: the cluster comparison at the round's commit passed
 
 The last measurement of the round (R4-V (b)), by the protocol of section 5.20: the gateway built from the base `09b0f620` and the one built from the round's commit `f686d698`, one after the other on the same engines. The result is `results/gateway-export/pr44/` (`11d845d`).
