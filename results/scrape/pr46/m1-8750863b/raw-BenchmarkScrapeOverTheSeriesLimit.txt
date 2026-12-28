@@ -1,0 +1,80 @@
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/metrics
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkScrapeOverTheSeriesLimit/cache=cache         	     262	   4582224 ns/op	 1753561 B/op	   60019 allocs/op
+BenchmarkScrapeOverTheSeriesLimit/cache=closed        	     265	   4543832 ns/op	 1622419 B/op	   60016 allocs/op
+BenchmarkScrapeOverTheSeriesLimit/cache=none          	     265	   4498568 ns/op	 1622399 B/op	   60015 allocs/op
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/metrics
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkScrapeOverTheSeriesLimit/cache=cache         	     255	   4653495 ns/op	 1753555 B/op	   60018 allocs/op
+BenchmarkScrapeOverTheSeriesLimit/cache=closed        	     259	   4615989 ns/op	 1622420 B/op	   60016 allocs/op
+BenchmarkScrapeOverTheSeriesLimit/cache=none          	     255	   4592631 ns/op	 1622403 B/op	   60015 allocs/op
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/metrics
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkScrapeOverTheSeriesLimit/cache=cache         	     261	   4644158 ns/op	 1753580 B/op	   60019 allocs/op
+BenchmarkScrapeOverTheSeriesLimit/cache=closed        	     262	   4542277 ns/op	 1622422 B/op	   60016 allocs/op
+BenchmarkScrapeOverTheSeriesLimit/cache=none          	     261	   4539991 ns/op	 1622401 B/op	   60015 allocs/op
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/metrics
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkScrapeOverTheSeriesLimit/cache=cache         	     261	   4591602 ns/op	 1753566 B/op	   60019 allocs/op
+BenchmarkScrapeOverTheSeriesLimit/cache=closed        	     261	   4548610 ns/op	 1622429 B/op	   60016 allocs/op
+BenchmarkScrapeOverTheSeriesLimit/cache=none          	     261	   4551352 ns/op	 1622414 B/op	   60015 allocs/op
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/metrics
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkScrapeOverTheSeriesLimit/cache=cache         	     260	   4570642 ns/op	 1753546 B/op	   60018 allocs/op
+BenchmarkScrapeOverTheSeriesLimit/cache=closed        	     265	   4522868 ns/op	 1622399 B/op	   60015 allocs/op
+BenchmarkScrapeOverTheSeriesLimit/cache=none          	     262	   4524044 ns/op	 1622426 B/op	   60016 allocs/op
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/metrics
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkScrapeOverTheSeriesLimit/cache=cache         	     262	   4617329 ns/op	 1753565 B/op	   60018 allocs/op
+BenchmarkScrapeOverTheSeriesLimit/cache=closed        	     260	   4518700 ns/op	 1622417 B/op	   60016 allocs/op
+BenchmarkScrapeOverTheSeriesLimit/cache=none          	     264	   4612340 ns/op	 1622398 B/op	   60015 allocs/op
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/metrics
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkScrapeOverTheSeriesLimit/cache=cache         	     262	   4605821 ns/op	 1753557 B/op	   60018 allocs/op
+BenchmarkScrapeOverTheSeriesLimit/cache=closed        	     265	   4548551 ns/op	 1622419 B/op	   60016 allocs/op
+BenchmarkScrapeOverTheSeriesLimit/cache=none          	     262	   4521235 ns/op	 1622405 B/op	   60015 allocs/op
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/metrics
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkScrapeOverTheSeriesLimit/cache=cache         	     260	   4624391 ns/op	 1753563 B/op	   60018 allocs/op
+BenchmarkScrapeOverTheSeriesLimit/cache=closed        	     262	   4556315 ns/op	 1622432 B/op	   60016 allocs/op
+BenchmarkScrapeOverTheSeriesLimit/cache=none          	     261	   4561123 ns/op	 1622420 B/op	   60016 allocs/op
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/metrics
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkScrapeOverTheSeriesLimit/cache=cache         	     261	   4628376 ns/op	 1753562 B/op	   60019 allocs/op
+BenchmarkScrapeOverTheSeriesLimit/cache=closed        	     261	   4529080 ns/op	 1622428 B/op	   60016 allocs/op
+BenchmarkScrapeOverTheSeriesLimit/cache=none          	     264	   4536652 ns/op	 1622406 B/op	   60015 allocs/op
+PASS
+goos: linux
+goarch: amd64
+pkg: github.com/vllm-project/aibrix/pkg/metrics
+cpu: Intel(R) Xeon(R) CPU @ 2.60GHz
+BenchmarkScrapeOverTheSeriesLimit/cache=cache         	     261	   4579536 ns/op	 1753568 B/op	   60019 allocs/op
+BenchmarkScrapeOverTheSeriesLimit/cache=closed        	     264	   4514472 ns/op	 1622404 B/op	   60015 allocs/op
+BenchmarkScrapeOverTheSeriesLimit/cache=none          	     266	   4508784 ns/op	 1622403 B/op	   60015 allocs/op
+PASS
