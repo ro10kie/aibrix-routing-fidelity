@@ -4,6 +4,22 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-28 — #3993, second review round: pushed
+
+The round's commit `f686d698` is on the pull request's branch, one commit on `e87ba821`, pushed without a forced update at about 22:11Z. The description is the round's text, and the reply is posted.
+
+Read through `gh api` at 22:15Z:
+
+- The head is `f686d698`, with four commits. The description is the draft byte for byte once the line ends are set alike, 60,116 characters.
+- The reply was posted at 22:14Z: the draft, with a mention of the reviewer before its first word.
+- A review is still requested from the reviewer.
+- The DCO check and the envoy contracts had passed on the new head; the lint and unit tests, the integration tests and the two installation checks were still running.
+- #3818 has no new reference.
+
+Before the push: upstream's main was `f4fdc06e`, seven commits past the one of the local merge check, with no change under `pkg/metrics` or `pkg/cache`; `CONTRIBUTING.md` had changed in its community links only.
+
+**Next.** The reviewer's answer. Nothing more is pushed before it, a fix of CI apart.
+
 ## 2026-12-28 — #3993, second review round: the text and the reply are drafted
 
 The pull request's description for the round's commit and the reply to the second review are drafted (`runs/pr3818-4/review-round-2/pr-description-round2.md`, 60,116 characters, and `reply-3.md`). Not posted.
