@@ -4,6 +4,15 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-28 — #3993, second review round: committed in the fork, and checked on a merge with main
+
+- **The round's commit** is `f686d698`, made on 2026-12-28 at 20:05Z on `e87ba821`: the two files of `runs/pr3818-4/pr4-round2.patch`, +263 −18, one sign-off, no issue number. Its tree is `73005de2…`, the tree the patch gave on a new export in a repository of its own.
+- **The benchmark file** is a commit of its own on it, `8750863b`, tree `b7a0acd0…`, for measuring and not for the pull request.
+- **Where they are.** On two branches of the fork outside the pull request, pushed on 2026-12-28. The pull request's branch stays at `e87ba821` until the round's one push.
+- **On a merge with upstream's main `4a68531a`** (`runs/pr3818-4/verify-9b/merge-main/`): no conflict, git merges `pkg/cache/informers.go` itself; `go vet` is clean; 36 package results pass plain, and `pkg/metrics` and `pkg/cache` under `-race`. The merge was made in a repository of its own from three exports, each with the tree of its commit.
+
+**Next.** The measurements of R4-V (b): the single scrape at `f686d698` and the two benchmarks of `8750863b` on the rented machine, and the cluster comparison at `f686d698`.
+
 ## 2026-12-28 — #3993, second review round: built and checked
 
 The round's code and tests are built on an export of `e87ba821`: `runs/pr3818-4/pr4-round2.patch`, sha256 `173402f8…`, `pkg/metrics/family_filter.go` +33 −9 and `pkg/metrics/family_reuse_test.go` +230 −9. Not a commit yet (`docs/design.md`, section 5.24, "As built on 2026-12-28").
