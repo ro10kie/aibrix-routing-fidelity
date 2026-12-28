@@ -4,6 +4,30 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-28 — #3993, second review round: the cluster comparison at the round's commit passed
+
+The last measurement of the round (R4-V (b)), by the protocol of section 5.20: the gateway built from the base `09b0f620` and the one built from the round's commit `f686d698`, one after the other on the same engines. The result is `results/gateway-export/pr44/` (`11d845d`).
+
+**The run**, on 2026-12-28 from 21:22Z to 21:23Z, in one session (`runs/gwexport-8`), with no repeat and every command at exit 0. The harness was at `57c7c5f`. The node was started at 21:20Z and stopped at 21:24Z.
+
+1. The engines were recreated as `cluster/vllm/vllm.yaml` has them: two new pods, restart count 0.
+2. S0 under the base's image, then under the head's: 235 histogram lines for each engine pod and no percentile line, both times.
+3. 20 requests with `random`, all 200, 11 served by one engine and 9 by the other. The engines' histogram lines stayed unchanged for 10 s after 10.5 s.
+4. S1 under the head's image, then under the base's: 241 histogram lines and 36 percentile lines for each engine pod, both times. The head's gateway pod was the one of S0.
+5. The gateway was set back to the pinned commit's image, and the node was stopped.
+
+**The result.** Both states are valid and neither has a difference. The two reductions of S0 are byte-identical: 470 lines in 11 families, every value 0. So are the two of S1: 554 lines in 12 families, 72 of them percentile lines, 502 with a value other than 0.
+
+**The idle path ran on real pages.** In S0 each engine's page declares `http_requests_total` and `http_request_duration_seconds` without a sample, the case the round's second point is about.
+
+**Checked a second time** with the first round's script, which shares no code with the harness (`runs/gwexport-8-log/recheck.py`): each of the four reductions it makes is the placed file, line for line; the pods, the images and the order of the steps are as the protocol has them; with one value altered in a copy it reports the difference. No placed file holds a private string or an address.
+
+**The image.** The head's is `sha256:7dc87145…`, built on 2026-12-28 at 21:19Z with the clone at `f686d698` and no tracked change. Its gateway binary (sha256 `082d6de4…`) differs from the one of `e87ba821` and has the same function names, as a round that adds no function gives.
+
+**Not reached by the comparison:** an engine's page here has 51 to 57 KB, far under both limits, and no engine pod is deleted. The round's tests cover the limits.
+
+**Next.** The pull request's text with the round's numbers, the reply, and the round's push.
+
 ## 2026-12-28 — #3993, second review round: the measurements on the rented machine
 
 Three bundles made at `436f2e2`, one after the other on the GCP n2-standard-8 of the earlier runs, go1.22.6, ten rounds each, all finished ok: `pr44` from 20:18Z to 20:27Z, `pr45` from 20:30Z to 20:37Z, `pr46` from 20:38Z to 20:44Z. The results are placed in `results/scrape/pr44/`, `pr45/` and `pr46/` (`6b94a64`, `c04efc0`, `f0c1346`); the tables are in `docs/design.md`, section 5.24, "The result at the round's commit".
