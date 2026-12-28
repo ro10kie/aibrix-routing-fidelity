@@ -4,6 +4,17 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-28 — #3993 approved at the second round's commit
+
+The maintainer approved the pull request at `f686d698` on 2026-12-28 at 22:29Z, eighteen minutes after the round's push (`runs/pr3818-4/review-round-2/approval.md`; read at 22:34Z).
+
+- He verified the limit on the series, the release of the cache and the reuse for an idle engine on his own, and finds 1,024 series beside 256 KiB reasonable for the engines that are expected.
+- **The heap of series with many labels stays as it is:** worth monitoring, in his words, and not worth more complexity in this pull request. The estimate that the reply offered is not asked for.
+- **The failed check** he finds unrelated and reproducible on main, to be resolved apart from this pull request before the merge.
+- Not merged at 22:34Z: main is `f4fdc06e`, which does not compile its gateway tests, and upstream's #4069 is open.
+
+**Next.** The merge, once main compiles and the check has run again; then the test-only pull request that takes the reference copies of the first two changes out.
+
 ## 2026-12-28 — #3993, second review round: one check fails, on a compile error of upstream's main
 
 `Go Lint and Unit Tests` failed on the round's head `f686d698` (`runs/pr3818-4/review-round-2/ci/`). The cause is not in the pull request.
