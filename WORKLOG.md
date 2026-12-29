@@ -4,6 +4,16 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-28 — #3818, the last pull request: the rework passes on both architectures
+
+The two test files after the rework, checked a second time on fresh exports (`docs/design.md`, section 5.25, "The rework and the second check of it"; `runs/pr3818-5/verify-1b/`). The patch is `1feab7c9…`: +514 −540 over the two files. Times are of 2026-12-29, UTC.
+
+- **What changed:** a written percentile is required within a relative 1e-12 (NaN as NaN, infinities and zeros exactly); 13 cells hold the exact decimal of their arithmetic, 0.988 for 0.9880000000000001; the export test requires one histogram series and nothing gathered beside the histogram and its gauges; a thirteenth row of bodies, a family without the `engine` label.
+- **On both architectures:** the nine tests of the two files pass on arm64 and, compiled for x86-64, under Rosetta, on `4a68531a` and on its merge with #3993's commit; on `5303a54b` the histogram file passes on both; on `b443880f` the same two requirements fail on both, as they should.
+- **The table by another route:** 119 written cells computed again in Python. Every error and special value is what the file writes; 36 values equal the exact rational result of their arithmetic and 20 are a bound returned as it is; all are within a relative 4.1e-16 of the float64 results of both architectures.
+- **Deliberate bugs:** 33 of the second check's 34 fail a test of the two files; the 34th cannot change what is exported. The build's 62: none passes the comparison within rounding that failed the comparison by bits.
+- **Not verified:** the patch on upstream's main `d0218f20` itself, since the fork's clone is not synchronised; the two files and the code under test are the same blobs there. Not yet read line by line.
+
 ## 2026-12-28 — #3818, the last pull request: the first build passes on the laptop and fails on x86-64
 
 The two test files were rewritten without the copies and checked a second time on fresh exports (`docs/design.md`, section 5.25, "The first build and what the second check found"; `runs/pr3818-5/verify-1/`). Times are of 2026-12-29, UTC.
