@@ -4221,7 +4221,7 @@ Nothing is pushed while it waits: the branch needs no change, and a push would s
 
 ### 5.25 The fifth pull request for #3818: the reference copies leave the tests
 
-Status: **chosen on 2026-12-28: P5-A (a), P5-B (a), P5-C (a), P5-D (a) and P5-E (a). Built and checked a second time on 2026-12-29, the patch `3a0f559e…` ("The rework and the second check of it" at the end of this section). It is the fork's commit `680b1f4d` since 2026-12-29, on a branch from the main that holds #3993, and is not pushed; the pull request's text is drafted ("The commit in the fork" and "The pull request's text" at the end of this section).** The last step of the series: a test-only pull request. #3993, which it follows, was merged on 2026-12-28 at 23:53Z (P5-F).
+Status: **chosen on 2026-12-28: P5-A (a), P5-B (a), P5-C (a), P5-D (a) and P5-E (a). Built and checked a second time on 2026-12-29, the patch `3a0f559e…` ("The rework and the second check of it" at the end of this section). It is the fork's commit `680b1f4d` since 2026-12-29, on a branch from the main that holds #3993, and is open as vllm-project/aibrix#4082 since 2026-12-29 at 03:16Z ("The commit in the fork", "The pull request's text" and "The pull request" at the end of this section).** The last step of the series: a test-only pull request. #3993, which it follows, was merged on 2026-12-28 at 23:53Z (P5-F).
 
 **What was agreed.**
 
@@ -4352,6 +4352,13 @@ Recommendation: (a). Chosen on 2026-12-28: (a).
 
 - 82 statements of it are checked against the commit, the two files before and after, the logs and the bugs' results, and each of 26 altered statements fails the check.
 - *The deliberate bugs in one count.* 96 from the two lists, 62 and 34. The tests of the two files failed for 82 before and fail for 87 now. One is caught no longer, the extra copy at every join. Six are caught now and were not. Eight fail neither: five cannot change what is exported or merged, one fails another test of the package, and two change how the histogram collector's `Set` treats a negative count and a bound with spaces, which no test of the package states.
+
+**The pull request, 2026-12-29** (`runs/pr3818-5/posted/`; read with `gh api` at 03:19Z). The branch was pushed and the pull request opened at 03:16Z as vllm-project/aibrix#4082: head `680b1f4d`, base main at `7a2a25fe`, one commit, two files, +513 −540, not a draft, and open to edits by maintainers.
+
+- The title is the drafted one. The description is the draft but for one sentence: "Two test files, +513 −540." reads "Two test files." as posted.
+- #3818 has the comment that the pull request is up (03:18Z); the description links it with `Fixes #3818`.
+- Before it was posted: upstream's main was still `7a2a25fe`, the branch's parent; none of 68 open pull requests changed either file; #3818 was open with `triage/accepted`; the four rule files were the blobs read before.
+- The checks, three minutes after the opening: the DCO check had passed, one check was skipped, and the others were queued or running, `Go Lint and Unit Tests` among them. It will be the first run of the two files on x86-64 Linux.
 
 ## 6. Risks
 
