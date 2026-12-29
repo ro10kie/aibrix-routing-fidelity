@@ -4221,7 +4221,7 @@ Nothing is pushed while it waits: the branch needs no change, and a push would s
 
 ### 5.25 The fifth pull request for #3818: the reference copies leave the tests
 
-Status: **chosen on 2026-12-28: P5-A (a), P5-B (a), P5-C (a), P5-D (a) and P5-E (a). Built and checked a second time on 2026-12-29, the patch `3a0f559e…` ("The rework and the second check of it" at the end of this section). It is not yet read line by line and not committed in the fork.** The last step of the series: a test-only pull request. #3993, which it follows, was merged on 2026-12-28 at 23:53Z (P5-F).
+Status: **chosen on 2026-12-28: P5-A (a), P5-B (a), P5-C (a), P5-D (a) and P5-E (a). Built and checked a second time on 2026-12-29, the patch `3a0f559e…` ("The rework and the second check of it" at the end of this section). It is the fork's commit `680b1f4d` since 2026-12-29, on a branch from the main that holds #3993, and is not pushed; the pull request's text is drafted ("The commit in the fork" and "The pull request's text" at the end of this section).** The last step of the series: a test-only pull request. #3993, which it follows, was merged on 2026-12-28 at 23:53Z (P5-F).
 
 **What was agreed.**
 
@@ -4341,6 +4341,17 @@ Recommendation: (a). Chosen on 2026-12-28: (a).
 - *Not done by the build:* the arithmetic by hand, which a safeguard stopped in the first task. The second check did it, for the 12 pages and for the percentile table.
 - *Open.* The fork's clone is not synchronised, so the patch is not yet tried on upstream's main `d0218f20` itself; the two files are the same blobs there. The thirteenth row goes beyond the agreed list of inputs; it is kept (chosen on 2026-12-29).
 - *One comment more* (`runs/pr3818-5/brief-1c.md`, `report-1c.md`; `runs/pr3818-5/verify-1c/`). The constants' comment named "-0", which no cell writes, and names it no longer. The patch is now `3a0f559e608162842de2701e92d9dec2be0c50b3ed56b6b13b133e497934c95b`: `histogram_export_test.go` 428 lines (+267 −382), `engine_series_test.go` 559 (+246 −158). Against the rework it differs in that comment and nothing else. Checked again on fresh exports: on `4a68531a` and on the merge, `pkg/metrics` and `pkg/cache` plain and under `-race` on arm64, the nine tests ten times on arm64 and five times compiled for x86-64; the histogram file on `5303a54b` on both architectures; on `b443880f` the two expected failures on both.
+
+**The commit in the fork, 2026-12-29** (read with `git log`, `git diff` and `git ls-tree`). The fork's main was synchronised to upstream's `7a2a25fe`, which is #3993's merge commit `d0218f20` and one commit more, #4070; that commit changes no file under `pkg/metrics` or `pkg/cache`. The patch is the commit `680b1f4d0bc61cffe70e99f25fcbc71a9368f720` on a branch from that main: one commit, two files, +513 −540, one sign-off, and no issue number in its message. It is not pushed.
+
+- Its tree, `78a52d6b…`, is the tree of the export of `7a2a25fe` with the patch applied, on which the checks had run before the commit (`runs/pr3818-5/verify-main/`): `gofmt`, `go vet` and `go build ./...`; `pkg/metrics` and `pkg/cache` plain and under `-race`; the nine tests ten times and once shuffled; compiled for x86-64, the nine tests five times and the whole of `pkg/metrics` once.
+- Statement coverage of `types.go`, `custom_metrics.go` and `engine_series.go` by the package's tests, on `7a2a25fe` and on the commit: 279 of 305 blocks are reached in both, and they are the same blocks.
+- The lint ran again on the final files, in the tree of `4a68531a`: no issue (`runs/pr3818-5/lint-1d.log`).
+
+**The pull request's text, drafted on 2026-12-29** (`runs/pr3818-5/pr-title.txt`, `pr-description.md`, `check-description.py`). Upstream's rule files were read again at `7a2a25fe` and are the blobs of section 5.25's reading. The title is `[Misc] Remove the reference copies from the metric tests`: the template's list of prefixes has none for tests. The description follows the template: the problem; what changed; what the tests protect; where they differ from the comparison, which is the rounding, the tables shown on the replaced code and what is no longer compared; the deliberate bugs; `Fixes #3818`; and `not_required` for the cluster, with the other checks.
+
+- 82 statements of it are checked against the commit, the two files before and after, the logs and the bugs' results, and each of 26 altered statements fails the check.
+- *The deliberate bugs in one count.* 96 from the two lists, 62 and 34. The tests of the two files failed for 82 before and fail for 87 now. One is caught no longer, the extra copy at every join. Six are caught now and were not. Eight fail neither: five cannot change what is exported or merged, one fails another test of the package, and two change how the histogram collector's `Set` treats a negative count and a bound with spaces, which no test of the package states.
 
 ## 6. Risks
 
