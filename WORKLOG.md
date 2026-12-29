@@ -4,6 +4,18 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-28 — #3818, the last pull request: what is chosen
+
+All five by `docs/design.md`, section 5.25: P5-A (a), P5-B (a), P5-C (a), P5-D (a) and P5-E (a). Nothing is built.
+
+- **In the place of the comparison with a copy (P5-A (a)):** written-out expectations for the 43 values and the 11 bodies; for the sample, the export held to `GetPercentile`, and a page of several engines held to the one-engine page it was built from.
+- **The two fuzz targets leave with the copies (P5-B (a)),** as #3973's did. Upstream's CI runs no `-fuzz`, so a target is its seeds there. One seed is another change's test input, the `http_requests_total` body of #3927, and stays as a row of the table.
+- **The allocation test of the merge leaves (P5-C (a)).** That a lone series' value is not copied is still required by a test.
+- **`Fixes #3818` (P5-D (a)),** since the pull request is opened after #3993's merge.
+- **The deliberate bugs of the two builds run again against the new tests (P5-E (a)).**
+- **What shows that the written numbers are the replaced code's:** the new files run on the trees before the two changes, `5303a54b` and `b443880f`.
+- **A correction to the reading:** `custom_metrics.go` is not the same blob at #3993's head and on main; main's `980dd4c0` changed its counter code. The histogram export is the same in both.
+
 ## 2026-12-28 — #3993: the maintainer merged main into the branch, and the checks run again
 
 Read at 23:38Z (`docs/design.md`, section 5.24, "The branch updated").
