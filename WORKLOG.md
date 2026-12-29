@@ -4,6 +4,17 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-28 — #3818, the last pull request: committed in the fork, and its text is drafted
+
+The patch is the fork's commit `680b1f4d` on a branch from upstream's main `7a2a25fe`, which holds #3993; it is not pushed (`docs/design.md`, section 5.25, "The commit in the fork" and "The pull request's text"). Times are of 2026-12-29, UTC.
+
+- **One comment more** after the rework: the constants' comment named "-0", which no cell writes. The final patch is `3a0f559e…`, +513 −540 over the two files.
+- **On upstream's main itself:** the export of `7a2a25fe` with the patch has the commit's tree. There `gofmt`, `go vet` and `go build ./...` are clean; `pkg/metrics` and `pkg/cache` pass plain and under `-race`; the nine tests pass ten times, shuffled, and compiled for x86-64.
+- **Coverage:** the package's tests reach the same 279 of 305 blocks of `types.go`, `custom_metrics.go` and `engine_series.go` before and after.
+- **Deliberate bugs, both lists together:** 96; the two files' tests failed for 82 before and fail for 87 now. One is caught no longer (an extra copy, allocations only), six are caught now and were not, eight fail neither. Two of the eight are gaps that are older than this change: the histogram collector's `Set` with a negative count and with a bound that has spaces, which no test of the package states.
+- **The text:** title and description by upstream's template, `Fixes #3818`, `not_required` for the cluster. 82 of its statements are checked by a script against the commit, the files and the logs; 26 altered statements each fail it.
+- **Not verified:** nothing on upstream's CI yet; the branch is not pushed.
+
 ## 2026-12-28 — #3818, the last pull request: the rework passes on both architectures
 
 The two test files after the rework, checked a second time on fresh exports (`docs/design.md`, section 5.25, "The rework and the second check of it"; `runs/pr3818-5/verify-1b/`). The patch is `1feab7c9…`: +514 −540 over the two files. Times are of 2026-12-29, UTC.
