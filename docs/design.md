@@ -4214,7 +4214,7 @@ Nothing is pushed while it waits: the branch needs no change, and a push would s
 
 ### 5.25 The fifth pull request for #3818: the reference copies leave the tests
 
-Status: **chosen on 2026-12-28: P5-B (a), the two fuzz targets leave with the copies. Proposed and not chosen: P5-A, P5-C, P5-D and P5-E. Nothing is built.** The last step of the series: a test-only pull request, prepared while #3993 waits for its merge and opened after it (P5-F).
+Status: **chosen on 2026-12-28: P5-A (a), P5-B (a), P5-C (a), P5-D (a) and P5-E (a). Nothing is built.** The last step of the series: a test-only pull request, prepared while #3993 waits for its merge and opened after it (P5-F).
 
 **What was agreed.**
 
@@ -4253,7 +4253,7 @@ Status: **chosen on 2026-12-28: P5-B (a), the two fuzz targets leave with the co
 | (c) The expectations in golden files under `testdata` | Short test files | The expectations move out of sight, and new files have to be kept in step with the tests. #3973's review asked for expected values in tables |
 | (d) The edge cases only; the tests on the sample go | The smallest pull request | The sample is the one real page these tests have |
 
-Recommendation: (a).
+Recommendation: (a). Chosen on 2026-12-28: (a).
 
 *What (a) means for each file.*
 
@@ -4284,7 +4284,7 @@ Recommendation: (b). Chosen on 2026-12-28: (a).
 | (a) It goes | #3973's review: "Keep the allocation comparisons in the benchmarks so compiler changes or further improvements don't break CI over an exact count" (R3-C). What it stood for is still required by `TestMergeEngineSeriesWritesNoParsedSeries`: on the one-engine sample each merged series holds its parsed value, so nothing was copied | No allocation count for the merge alone; the scrape's benchmark counts a whole scrape |
 | (b) It becomes a benchmark of the merge | The count stays visible | New benchmark code in a cleanup |
 
-Recommendation: (a).
+Recommendation: (a). Chosen on 2026-12-28: (a).
 
 **P5-D. How the pull request names the issue.**
 
@@ -4293,7 +4293,7 @@ Recommendation: (a).
 | (a) `Fixes #3818`: the series is complete with it, and the merge closes the RFC | Upstream's rule for a pull request on an accepted issue (`CONTRIBUTING.md:82`, `:83`). It is the last step that was agreed | Only right once #3993 is merged |
 | (b) `Part of #3818`, as the four before it, with a line that the series is complete with it | Right in any order | The maintainers close the RFC by hand |
 
-Recommendation: (a), since P5-F has it opened after #3993's merge.
+Recommendation: (a), since P5-F has it opened after #3993's merge. Chosen on 2026-12-28: (a).
 
 **P5-E. The deliberate bugs.**
 
@@ -4303,7 +4303,7 @@ Recommendation: (a), since P5-F has it opened after #3993's merge.
 | (b) A new, smaller list | Less work | No comparison with before |
 | (c) None | The least | A change to tests with nothing that says the tests still bite |
 
-Recommendation: (a).
+Recommendation: (a). Chosen on 2026-12-28: (a).
 
 *The rest of the evidence is not a choice.* The new files pass on upstream's main and on its merge with #3993's head, plain and under `-race`, repeated; on the trees before the two changes, as said above; `gofmt`, `go vet`, the lint and the licence check; and the statements of the code under test that the package's tests reach are those they reached before (`go test -coverprofile`). No benchmark and no cluster run: no code that runs changes, and the pull request reports `not_required`. Its description names what the tests protect: the percentiles and the three gauges that an export sets or deletes, and the merge's values, its labels and that it writes into no parsed series.
 
