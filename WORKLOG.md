@@ -4,6 +4,15 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-28 — #3818, the last pull request: opened as #4082
+
+Opened on 2026-12-29 at 03:16Z (`docs/design.md`, section 5.25, "The pull request"; `runs/pr3818-5/posted/`).
+
+- **What is open:** #4082, the fork's commit `680b1f4d` on upstream's main `7a2a25fe`: one commit, two test files, +513 −540. It links #3818 with `Fixes`, so its merge closes the RFC.
+- **The text as posted** is the drafted title and description; one sentence of the description lost its two numbers.
+- **The checks** had just started when read at 03:19Z: the DCO check passed, the others were queued or running.
+- **Not verified:** the result of upstream's CI, which runs the two files on x86-64 Linux for the first time. Here they ran for x86-64 only under Rosetta on the laptop.
+
 ## 2026-12-28 — #3818, the last pull request: committed in the fork, and its text is drafted
 
 The patch is the fork's commit `680b1f4d` on a branch from upstream's main `7a2a25fe`, which holds #3993; it is not pushed (`docs/design.md`, section 5.25, "The commit in the fork" and "The pull request's text"). Times are of 2026-12-29, UTC.
