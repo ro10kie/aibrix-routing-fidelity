@@ -4,6 +4,16 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-28 — #3818, the last pull request: the first build passes on the laptop and fails on x86-64
+
+The two test files were rewritten without the copies and checked a second time on fresh exports (`docs/design.md`, section 5.25, "The first build and what the second check found"; `runs/pr3818-5/verify-1/`). Times are of 2026-12-29, UTC.
+
+- **What held:** the patch on `4a68531a` and on its merge with #3993's commit, with the tests of `pkg/metrics` and `pkg/cache` plain and under `-race`; the new histogram file on `5303a54b` as it is; on `b443880f` only the two requirements that came later fail.
+- **What failed:** compiled for x86-64 and run under Rosetta, `TestGetPercentileOnEdgeCases` fails in six rows, nine cells. The written values are the laptop's: go1.22.6 fuses the interpolation's multiply with its add and subtract on arm64 (`FMADDD`, `FNMSUBD`) and not on amd64, so the last bit differs. Upstream's CI is x86-64, so the pull request would have failed its unit tests.
+- **How it was found:** not by a test. The table was computed again in Python from the algorithm's description, and 9 of 108 cells differed in their last digits; the run for x86-64 then failed in exactly those. The old tests compared the code with a copy on the same machine and could not show it.
+- **Deliberate bugs, 34 of the second check's own:** the new tests fail for all that the old tests failed for, but one, which only the allocation test saw: a family without the `engine` label merged like the others. Four fail the new tests and passed the old: they are in helpers that the copy called too.
+- **What follows:** the build goes back once (`runs/pr3818-5/brief-1b.md`): written percentiles compared to within rounding, a row for the family without the label, two requirements of the old export test restored, and a run for x86-64 in every check from now on.
+
 ## 2026-12-28 — #3993 merged: the four changes of #3818 are on upstream's main
 
 Read on 2026-12-29 at 01:30Z (`docs/design.md`, section 5.24, "The merge").
