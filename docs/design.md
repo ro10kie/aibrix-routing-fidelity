@@ -4221,7 +4221,7 @@ Nothing is pushed while it waits: the branch needs no change, and a push would s
 
 ### 5.25 The fifth pull request for #3818: the reference copies leave the tests
 
-Status: **chosen on 2026-12-28: P5-A (a), P5-B (a), P5-C (a), P5-D (a) and P5-E (a). Built and checked a second time on 2026-12-29, the patch `3a0f559e…` ("The rework and the second check of it" at the end of this section). It is the fork's commit `680b1f4d` since 2026-12-29, on a branch from the main that holds #3993, was opened as vllm-project/aibrix#4082 on 2026-12-29 at 03:16Z, and was merged the same day at 03:58Z as `61db396e` ("The commit in the fork", "The pull request's text", "The pull request" and "The merge" at the end of this section). #3818 itself is still open.** The last step of the series: a test-only pull request. #3993, which it follows, was merged on 2026-12-28 at 23:53Z (P5-F).
+Status: **chosen on 2026-12-28: P5-A (a), P5-B (a), P5-C (a), P5-D (a) and P5-E (a). Built and checked a second time on 2026-12-29, the patch `3a0f559e…` ("The rework and the second check of it" at the end of this section). It is the fork's commit `680b1f4d` since 2026-12-29, on a branch from the main that holds #3993, was opened as vllm-project/aibrix#4082 on 2026-12-29 at 03:16Z, and was merged the same day at 03:58Z as `61db396e` ("The commit in the fork", "The pull request's text", "The pull request" and "The merge" at the end of this section). #3818 was closed as completed on 2026-12-29 at 13:05Z.** The last step of the series: a test-only pull request. #3993, which it follows, was merged on 2026-12-28 at 23:53Z (P5-F).
 
 **What was agreed.**
 
@@ -4366,6 +4366,7 @@ Recommendation: (a). Chosen on 2026-12-28: (a).
 - On upstream's main the two files are the blobs of the fork's commit, `1fb3ca9b…` and `a401df26…`.
 - With it the series of #3818 is merged: #3828, #3893, #3973, #3993 and #4082.
 - *The RFC is still open.* The description's `Fixes #3818` linked the pull request as closing the issue, and the merge did not close it. The same is seen on #3728: #3774, which closes it by the same kind of link, was merged on 2026-12-07 at 06:53Z, and the issue was closed at 15:23Z. So P5-D (a) did not have the effect it was chosen for, and the RFC waits for a maintainer to close it.
+- *Closed on 2026-12-29 at 13:05Z,* as completed and by hand (read at 13:07Z). With that nothing of #3818 is open upstream.
 
 ## 6. Risks
 
