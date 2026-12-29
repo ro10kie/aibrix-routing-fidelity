@@ -4,6 +4,16 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-29 — #4082 merged: the series of #3818 is on upstream's main
+
+Read at 12:55Z (`docs/design.md`, section 5.25, "The merge").
+
+- **Merged at 03:58Z** as one commit, `61db396e`, forty-two minutes after it was opened: two test files, +513 −540. The approval has no text, and there was no review comment.
+- **Every check of the head passed,** `Go Lint and Unit Tests` among them: the first run of the two files on x86-64 Linux. The first build, which compared written percentiles by their bits, would have failed there.
+- **The series:** #3828, #3893, #3973, #3993 and #4082 are merged. No test of the series holds a copy of replaced code any more.
+- **A correction** to the entry of 2026-12-28 on the opening of #4082, which says that its merge closes the RFC: it did not. #3818 is open. `Fixes #3818` linked the pull request as closing the issue, and upstream did not close the issue at the merge; #3728 was likewise closed some hours after the merge of #3774.
+- **What follows:** the RFC waits for a maintainer to close it. Nothing upstream is waited for by the future work recorded on 2026-12-28, the heap of kept scrapes whose series carry many labels.
+
 ## 2026-12-28 — #3818, the last pull request: opened as #4082
 
 Opened on 2026-12-29 at 03:16Z (`docs/design.md`, section 5.25, "The pull request"; `runs/pr3818-5/posted/`).
