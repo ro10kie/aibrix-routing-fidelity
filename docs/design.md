@@ -4339,7 +4339,7 @@ Recommendation: (a). Chosen on 2026-12-28: (a).
 - *The second check's 34 deliberate bugs* against the final files: 33 fail a test of the two files, the family without the label now by the thirteenth row; the one that fails none is the export ignoring the parse error.
 - *The build's own checks:* 62 deliberate bugs, of which the comparison within rounding lets none through that the comparison by bits caught; one of them, the family without the label, also fails a test of the fetcher, before and after (`TestEngineMetricsFetcher_SGLangDPPools`), so the statement above that no value test had such an input holds for the two files only. Coverage of the code under test loses no block; the lint has no issue; three workflows ran, with eight agents.
 - *Not done by the build:* the arithmetic by hand, which a safeguard stopped in the first task. The second check did it, for the 12 pages and for the percentile table.
-- *Open.* The fork's clone is not synchronised, so the patch is not yet tried on upstream's main `d0218f20` itself; the two files are the same blobs there. The constants' comment names "-0", which no cell writes. The thirteenth row goes beyond the agreed list of inputs and can be dropped.
+- *Open.* The fork's clone is not synchronised, so the patch is not yet tried on upstream's main `d0218f20` itself; the two files are the same blobs there. The constants' comment names "-0", which no cell writes; it goes back to the build for that one comment. The thirteenth row goes beyond the agreed list of inputs; it is kept (chosen on 2026-12-29).
 
 ## 6. Risks
 
