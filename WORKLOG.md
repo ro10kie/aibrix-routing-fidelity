@@ -4,6 +4,16 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-28 — #3993 merged: the four changes of #3818 are on upstream's main
+
+Read on 2026-12-29 at 01:30Z (`docs/design.md`, section 5.24, "The merge").
+
+- **Merged on 2026-12-28 at 23:53Z** by the maintainer as one commit, `d0218f20`, on `6fce1066`: nine files, +1,829 −17.
+- **The checks of the merged head passed,** `Go Lint and Unit Tests` among them: the unit tests of `pkg/metrics` ran on upstream's CI with the round's code for the first time. The installation's end-to-end tests passed too.
+- **The series:** #3828, #3893, #3973 and #3993 are merged. #3818 is open; the test-only pull request for the reference copies is to close it.
+- **For that pull request:** on the new main its two files, the code they test and the sample are unchanged, so what is built on `4a68531a` applies there. The fork is not synchronised yet.
+- **Its brief went to the build session** (`runs/pr3818-5/brief-1.md`); nothing of the build is checked yet.
+
 ## 2026-12-28 — #3818, the last pull request: what is chosen
 
 All five by `docs/design.md`, section 5.25: P5-A (a), P5-B (a), P5-C (a), P5-D (a) and P5-E (a). Nothing is built.
