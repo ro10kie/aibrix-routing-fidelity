@@ -4221,7 +4221,7 @@ Nothing is pushed while it waits: the branch needs no change, and a push would s
 
 ### 5.25 The fifth pull request for #3818: the reference copies leave the tests
 
-Status: **chosen on 2026-12-28: P5-A (a), P5-B (a), P5-C (a), P5-D (a) and P5-E (a). Built and checked a second time on 2026-12-29, the patch `1feab7c9…` ("The rework and the second check of it" at the end of this section). It is not yet read line by line and not committed in the fork.** The last step of the series: a test-only pull request. #3993, which it follows, was merged on 2026-12-28 at 23:53Z (P5-F).
+Status: **chosen on 2026-12-28: P5-A (a), P5-B (a), P5-C (a), P5-D (a) and P5-E (a). Built and checked a second time on 2026-12-29, the patch `3a0f559e…` ("The rework and the second check of it" at the end of this section). It is not yet read line by line and not committed in the fork.** The last step of the series: a test-only pull request. #3993, which it follows, was merged on 2026-12-28 at 23:53Z (P5-F).
 
 **What was agreed.**
 
@@ -4339,7 +4339,8 @@ Recommendation: (a). Chosen on 2026-12-28: (a).
 - *The second check's 34 deliberate bugs* against the final files: 33 fail a test of the two files, the family without the label now by the thirteenth row; the one that fails none is the export ignoring the parse error.
 - *The build's own checks:* 62 deliberate bugs, of which the comparison within rounding lets none through that the comparison by bits caught; one of them, the family without the label, also fails a test of the fetcher, before and after (`TestEngineMetricsFetcher_SGLangDPPools`), so the statement above that no value test had such an input holds for the two files only. Coverage of the code under test loses no block; the lint has no issue; three workflows ran, with eight agents.
 - *Not done by the build:* the arithmetic by hand, which a safeguard stopped in the first task. The second check did it, for the 12 pages and for the percentile table.
-- *Open.* The fork's clone is not synchronised, so the patch is not yet tried on upstream's main `d0218f20` itself; the two files are the same blobs there. The constants' comment names "-0", which no cell writes; it goes back to the build for that one comment. The thirteenth row goes beyond the agreed list of inputs; it is kept (chosen on 2026-12-29).
+- *Open.* The fork's clone is not synchronised, so the patch is not yet tried on upstream's main `d0218f20` itself; the two files are the same blobs there. The thirteenth row goes beyond the agreed list of inputs; it is kept (chosen on 2026-12-29).
+- *One comment more* (`runs/pr3818-5/brief-1c.md`, `report-1c.md`; `runs/pr3818-5/verify-1c/`). The constants' comment named "-0", which no cell writes, and names it no longer. The patch is now `3a0f559e608162842de2701e92d9dec2be0c50b3ed56b6b13b133e497934c95b`: `histogram_export_test.go` 428 lines (+267 −382), `engine_series_test.go` 559 (+246 −158). Against the rework it differs in that comment and nothing else. Checked again on fresh exports: on `4a68531a` and on the merge, `pkg/metrics` and `pkg/cache` plain and under `-race` on arm64, the nine tests ten times on arm64 and five times compiled for x86-64; the histogram file on `5303a54b` on both architectures; on `b443880f` the two expected failures on both.
 
 ## 6. Risks
 
