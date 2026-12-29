@@ -4,6 +4,10 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-29 — #3818 closed
+
+The RFC was closed as completed at 13:05Z, by hand, nine hours after the merge of #4082 (`docs/design.md`, section 5.25, "The merge"). Nothing of it is open upstream: its four changes and the test cleanup are merged. The README states the cleanup as merged and the RFC as closed.
+
 ## 2026-12-29 — #4082 merged: the series of #3818 is on upstream's main
 
 Read at 12:55Z (`docs/design.md`, section 5.25, "The merge").
