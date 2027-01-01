@@ -4,6 +4,20 @@ Dated entries, newest first. Failed attempts stay in the log.
 
 Entry headings carry the local date of the work, and times inside entries are UTC, so an event near midnight UTC can carry two dates.
 
+## 2026-12-31 — The heap of kept scrapes with many labels: the engines read, nothing proposed upstream for now
+
+The first precondition of the future work of 2026-12-28 was checked by reading (`docs/design.md`, section 5.24, "The first of those checked on 2026-12-31"). No engine was run and nothing was measured. Times are of 2027-01-01, UTC: the sources were read between 00:05Z and 00:40Z.
+
+- **Upstream's main, `a1e6580a`:** the two limits are as merged. #4125 removed `family_reuse_test.go`; the tests of the series limit are in `family_filter_test.go` now. #4113 added two histograms of scrape time. No issue or pull request is about what a kept scrape holds, outside #3818 and #3993.
+- **vLLM and TensorRT-LLM:** two or three fixed labels a series, and no option that adds any. vLLM's one read series of many labels is `vllm:cache_config_info`, one for each engine index, with 22 labels in upstream's sample.
+- **SGLang:** five to seven labels on the scheduler's series, and two or three on the request series, one more with `is_streaming`. Two server options add more: `--extra-metric-labels` puts each of its pairs on every series, and the allowed custom labels and the priority get their values from each request, so they add series.
+- **The `gen_ai_server_*` names** are in the gateway's registry, and a pod's scrape does not ask for them. Their exporter gives each series the labels of the engine's own and none more.
+- **vllm-omni:** by its documentation, one label on the two families that are read. **xLLM:** its source was not found; two families are read for it.
+- **A first reading was wrong in one point:** it took every family of the registry as read, and so counted the `gen_ai_server_*` families, `sglang:num_requests_total` and `trtllm_request_success_total` in. A pod's scrape asks only for the 46 names of three lists in `pkg/cache/cache_metrics.go`, and no name among them maps to any of these.
+- **What follows, by reasoning:** no engine read here has about a thousand one-line series of some twenty labels, which is what the measured 2.90 MB are. What adds series in SGLang adds them to histograms of 18 to 23 bounds, so such a page meets the bound on the lines long before it has 1,024 series, and over that bound nothing is kept.
+- **Chosen:** nothing is proposed upstream for now. The item stays future work.
+- **Not verified:** no page of a running SGLang or TensorRT-LLM engine was captured; the engines were read at the head of their main branches, not at a release.
+
 ## 2026-12-29 — #3818 closed
 
 The RFC was closed as completed at 13:05Z, by hand, nine hours after the merge of #4082 (`docs/design.md`, section 5.25, "The merge"). Nothing of it is open upstream: its four changes and the test cleanup are merged. The README states the cleanup as merged and the RFC as closed.
